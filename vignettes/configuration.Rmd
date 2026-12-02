@@ -1514,6 +1514,8 @@ an operation that needs the credential fails with advice to call `api_login()`.
 
 The token is kept for the session and in a per-user cache file (mode 0600)
 under `tools::R_user_dir(<package>, 'cache')`, never in the package or project.
+Windows has no POSIX file modes, so there the cache file relies on the user
+profile's permissions.
 It is refreshed with its refresh token shortly before it expires. When the
 provider refuses the refresh, the cached token is removed and a new sign-in is
 required; a network error leaves it in place. The token is sent only to the

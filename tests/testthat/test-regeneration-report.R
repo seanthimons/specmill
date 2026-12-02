@@ -33,9 +33,13 @@ regeneration_report_acceptance <- function() {
       report$files$owner[report$files$file == 'R/demo_other.R'],
       'old'
     ),
-    identical(tree_state(root), before),
-    identical(list.files(tempdir()), temp_before)
+    identical(tree_state(root), before)
   )
+  # Name new session temp entries so an intermittent failure is diagnosable (#331).
+  temp_added <- setdiff(list.files(tempdir()), temp_before)
+  if (length(temp_added)) {
+    stop('regeneration_report() left temp files: ', toString(temp_added))
+  }
   # An edited orphan is flagged as something prune would refuse.
   other <- file.path(root, 'R/demo_other.R')
   cat('# edited\n', file = other, append = TRUE)

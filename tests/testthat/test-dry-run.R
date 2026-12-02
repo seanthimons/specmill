@@ -148,7 +148,9 @@ dry_run_acceptance <- function() {
   stopifnot(inherits(tryCatch(runtime$get_item('widget'), error = identity), 'error'))
   runtime$requestclient_run_verbose(FALSE)
   messages <- character()
-  stopifnot(identical(capture(runtime$get_item('widget'))$request_number, 10L), !length(messages))
+  stopifnot(identical(capture(runtime$get_item('widget'))$request_number, 10L))
+  # Name an unexpected message so an intermittent failure is diagnosable (#331).
+  if (length(messages)) stop('Quiet request emitted: ', toString(messages))
   # Two attached clients have distinct controls, preserving package case and dots.
   other_root <- tempfile('other-client-')
   on.exit(unlink(other_root, recursive = TRUE), add = TRUE)
