@@ -1,3 +1,43 @@
+## specmill 0.5.2 (2026-12-02)
+
+#### Bug fixes
+
+- omit resolver-served operations from the server override report (#339)
+  ([b247793](https://github.com/seanthimons/specmill/tree/b247793a9cc2279ea1b2433877b7c235a670c78e))
+- treat an empty security requirement without schemes as no
+  authentication (#338)
+  ([4f75bb7](https://github.com/seanthimons/specmill/tree/4f75bb7e9b414c68249d75981dda48e70aa17565))
+
+#### Tests
+
+- compare the worker cache path without normalizing it on Windows (#331)
+  ([d1f6c34](https://github.com/seanthimons/specmill/tree/d1f6c34dbb81ebbb83bff830f9f12cc25f6f9a8d))
+- ignore the httr2 throttle wait notice in the quiet request check
+  (#331)
+  ([636e5b6](https://github.com/seanthimons/specmill/tree/636e5b6b97761a9f76eb43d86077e03104b09a3c))
+- set the worker library path directly so Windows workers load the test
+  client (#331)
+  ([d2af28c](https://github.com/seanthimons/specmill/tree/d2af28c58241c24037a828cf17c149992405d8f1))
+- skip the token cache mode check on Windows and report intermittent
+  failure causes (#331)
+  ([f28dff7](https://github.com/seanthimons/specmill/tree/f28dff7ec9123bef36a4c729e0491555cef06522))
+
+#### Docs
+
+- document a narrow Gitleaks rule for manifest digests (#312)
+  ([14f62bd](https://github.com/seanthimons/specmill/tree/14f62bd613010b41e006924201e838c9dcd09ce8))
+- derive session option names from the dry-run prefix (#336)
+  ([7e00163](https://github.com/seanthimons/specmill/tree/7e00163e641e58df9ad5623e81c4d86595b95f18))
+
+#### Other changes
+
+- fingerprint audit digests under published commits and drop rewritten
+  ones (#308)
+  ([71cc6b8](https://github.com/seanthimons/specmill/tree/71cc6b82bad3ff69e22f8536ec1baffeb0947181))
+
+Full set of changes:
+[`v0.5.1...v0.5.2`](https://github.com/seanthimons/specmill/compare/v0.5.1...v0.5.2)
+
 ## specmill 0.5.1 (2026-11-25)
 
 #### Bug fixes
