@@ -167,6 +167,12 @@ non_blocking_acceptance <- function() {
   profile <- 'specmill-non-blocking'
   mirai::daemons(1L, .compute = profile)
   withr::defer(mirai::daemons(0L, .compute = profile))
+  # R_LIBS does not reach the worker on Windows, so set its library path too (#331).
+  mirai::everywhere(
+    .libPaths(c(library, .libPaths())),
+    library = library,
+    .compute = profile
+  )
   # Runs the event loop until the promise settles, as Shiny does between events.
   settle <- function(promise) {
     state <- new.env()
