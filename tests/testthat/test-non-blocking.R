@@ -222,13 +222,14 @@ non_blocking_acceptance <- function() {
     ),
     .compute = profile
   )))
+  # The worker's disk store is inside the workspace, not a real user cache.
+  # Compare raw paths: on Windows normalizePath() expands the existing
+  # workspace's short name but not the cache path, which does not exist yet (#331).
+  if (!startsWith(remote$value$cache, file.path(workspace, 'user-cache'))) {
+    stop('Worker cache is outside the workspace: ', remote$value$cache)
+  }
   stopifnot(
     remote$value$pid != Sys.getpid(),
-    # The worker's disk store is inside the workspace, not a real user cache.
-    startsWith(
-      normalizePath(remote$value$cache, winslash = '/', mustWork = FALSE),
-      normalizePath(workspace, winslash = '/')
-    ),
     identical(remote$value$result$key, 'alpha'),
     remote$value$result$n == 1L
   )
