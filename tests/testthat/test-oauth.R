@@ -385,10 +385,13 @@ test_that('OAuth authorization-code login, refresh, scopes and logout', {
   flag('withhold', 'admin')
   expect_true(client$api_login())
   expect_true(file.exists(cache()))
-  expect_identical(
-    format(file.info(cache())$mode),
-    '600'
-  )
+  # Windows has no POSIX modes; Sys.chmod() only sets the read-only flag (#331).
+  if (.Platform$OS.type != 'windows') {
+    expect_identical(
+      format(file.info(cache())$mode),
+      '600'
+    )
+  }
   expect_identical(client$items()$token, 'at-1')
   expect_identical(client$either()$token, 'at-1')
   expect_true(client$public()$ok)

@@ -167,6 +167,12 @@ non_blocking_acceptance <- function() {
   profile <- 'specmill-non-blocking'
   mirai::daemons(1L, .compute = profile)
   withr::defer(mirai::daemons(0L, .compute = profile))
+  # R_LIBS does not reach the worker on Windows, so set its library path too (#331).
+  mirai::everywhere(
+    .libPaths(c(library, .libPaths())),
+    library = library,
+    .compute = profile
+  )
   # Runs the event loop until the promise settles, as Shiny does between events.
   settle <- function(promise) {
     state <- new.env()
@@ -189,11 +195,18 @@ non_blocking_acceptance <- function() {
     stopifnot(isTRUE(state$done))
     state
   }
+  # Report why a worker rejected instead of a bare is.null() failure (#331).
+  fulfilled <- function(state) {
+    if (!is.null(state$error)) {
+      stop('Worker rejected: ', conditionMessage(state$error), call. = FALSE)
+    }
+    state
+  }
   # The call returns at once and the session keeps running while the worker
   # waits for the service.
   task <- mirai::mirai(noblockclient::slow_read(), .compute = profile)
   pending <- mirai::unresolved(task)
-  slow <- settle(task)
+  slow <- fulfilled(settle(task))
   stopifnot(
     pending,
     slow$ticks > 1L,
@@ -201,14 +214,14 @@ non_blocking_acceptance <- function() {
     slow$value$n == 1L
   )
   # The worker is another process and sends the credential it inherited.
-  remote <- settle(mirai::mirai(
+  remote <- fulfilled(settle(mirai::mirai(
     list(
       result = noblockclient::in_memory(q = 'a'),
       pid = Sys.getpid(),
       cache = tools::R_user_dir('noblockclient', 'cache')
     ),
     .compute = profile
-  ))
+  )))
   stopifnot(
     remote$value$pid != Sys.getpid(),
     # The worker's disk store is inside the workspace, not a real user cache.
@@ -228,10 +241,10 @@ non_blocking_acceptance <- function() {
     grepl('503', conditionMessage(failed$error), fixed = TRUE)
   )
   # A disk store is shared between the worker and the session.
-  stored <- settle(mirai::mirai(
+  stored <- fulfilled(settle(mirai::mirai(
     noblockclient::on_disk(q = 'a'),
     .compute = profile
-  ))
+  )))
   stopifnot(
     identical(noblockclient::on_disk(q = 'a'), stored$value),
     counts()[['/disk']] == 1L
@@ -239,10 +252,10 @@ non_blocking_acceptance <- function() {
   # A memory store belongs to one process: the session asks again, the worker
   # still has its own entry.
   local_again <- noblockclient::in_memory(q = 'a')
-  remote_again <- settle(mirai::mirai(
+  remote_again <- fulfilled(settle(mirai::mirai(
     noblockclient::in_memory(q = 'a'),
     .compute = profile
-  ))
+  )))
   stopifnot(
     local_again$n == 2L,
     identical(remote_again$value, remote$value$result),

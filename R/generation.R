@@ -3624,9 +3624,19 @@ print.specmill_generation <- function(x, ...) {
   for (file in Filter(function(file) file$action == 'remove', x$files)) {
     cat('  ', file$file, '\n', sep = '')
   }
-  if (length(x$server_diagnostics)) {
+  # A configured client resolver supplies the host for these operations (#339).
+  resolved <- vapply(
+    Filter(function(op) !is.null(op$server_resolver), x$operations),
+    function(op) paste(op$id, op$key),
+    character(1)
+  )
+  unresolved <- Filter(
+    function(diagnostic) !paste(diagnostic$id, diagnostic$key) %in% resolved,
+    x$server_diagnostics
+  )
+  if (length(unresolved)) {
     cat('Server selection requires an explicit override at runtime:\n')
-    for (diagnostic in x$server_diagnostics) {
+    for (diagnostic in unresolved) {
       cat('  ', diagnostic$key, ': ', diagnostic$reason, '\n', sep = '')
     }
   }

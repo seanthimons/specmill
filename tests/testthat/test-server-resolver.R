@@ -169,6 +169,31 @@ server_resolver_acceptance <- function() {
   }
   run('apply')
   run('check')
+  # Resolver-served operations are not reported as needing an override (#339).
+  plan <- run('plan')
+  resolved_keys <- vapply(
+    Filter(function(op) !is.null(op$server_resolver), plan$operations),
+    `[[`,
+    character(1),
+    'key'
+  )
+  printed <- utils::capture.output(print(plan))
+  start <- grep('Server selection requires', printed, fixed = TRUE)
+  # The section's entries are the indented lines that follow its heading.
+  section <- character()
+  if (length(start)) {
+    rest <- printed[-seq_len(start)]
+    section <- rest[cumsum(!startsWith(rest, '  ')) == 0L]
+  }
+  stopifnot(
+    length(resolved_keys) > 0L,
+    length(plan$server_diagnostics) > 0L,
+    !any(vapply(
+      resolved_keys,
+      function(key) any(grepl(key, section, fixed = TRUE)),
+      logical(1)
+    ))
+  )
   code <- function(file) {
     paste(readLines(file.path(root, 'R', file)), collapse = '\n')
   }

@@ -415,6 +415,35 @@ arguments and return values. Keep these policies client-specific.
 credentials without logging values or making requests. They cannot prove a key
 is authorized. Offline generation and fixed contract tests need no live key.
 
+### Scan the manifest for secrets
+
+`.specmill/manifest.json` records inputs and outputs as 64-character lowercase
+SHA-256 digests keyed by file path. Gitleaks' default `generic-api-key` rule can
+report these digests as credentials. Allow only the manifest's digest lines, and
+only for that rule, in the client's `.gitleaks.toml`:
+
+```toml
+[extend]
+useDefault = true
+
+# SHA-256 digests in the specmill manifest are not credentials. Allow only
+# whole "key": "<sha256>" lines in that file, for generic-api-key alone.
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "specmill manifest SHA-256 digests"
+condition = "AND"
+paths = ['''^\.specmill/manifest\.json$''']
+regexTarget = "line"
+regexes = ['''^\s*"[^"]+": "[0-9a-f]{64}",?\s*$''']
+```
+
+Keep the allowlist on the rule. A top-level `[allowlist]` path entry skips the
+whole file before any rule runs, which also hides provider-specific tokens.
+Do not exclude generated files, the whole manifest, or historical fingerprints.
+With this rule, a generated manifest scans clean, while a non-hex token in the
+manifest and a digest-shaped value in any other file are still reported.
+
 ### Gate an upstream schema publication
 
 A publisher can use `read_operations()` directly on the candidate local schema,

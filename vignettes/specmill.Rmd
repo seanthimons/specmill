@@ -321,7 +321,9 @@ Existing client-owned helpers require an explicit update to adopt these controls
 
 Commit the schema, YAML policy, client helper, generated source/help/tests,
 `.specmill/manifest.json`, and `.specmill/helpers/` together. Keep the manifest tracked: it establishes which
-output can be updated safely. Keep credentials outside tracked files. Add a
+output can be updated safely. Keep credentials outside tracked files. If
+Gitleaks reports the manifest's SHA-256 digests, use the
+[narrow manifest rule](maintenance.html#scan-the-manifest-for-secrets). Add a
 package test runner as shown in the testing guide.
 
 When a schema or policy changes, repeat **plan -> review -> apply -> check ->
