@@ -150,6 +150,8 @@ dry_run_acceptance <- function() {
   messages <- character()
   stopifnot(identical(capture(runtime$get_item('widget'))$request_number, 10L))
   # Name an unexpected message so an intermittent failure is diagnosable (#331).
+  # A slow runner can hit the throttle; httr2, not the client, prints that wait.
+  messages <- grep('for throttling delay$', trimws(messages), value = TRUE, invert = TRUE)
   if (length(messages)) stop('Quiet request emitted: ', toString(messages))
   # Two attached clients have distinct controls, preserving package case and dots.
   other_root <- tempfile('other-client-')
