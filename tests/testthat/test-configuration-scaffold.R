@@ -346,3 +346,25 @@ test_that('configuration scaffold proposes deterministic, protected client confi
   configuration_scaffold_acceptance()
   succeed()
 })
+
+test_that('an empty security requirement without schemes scaffolds no authentication (#338)', {
+  workspace <- tempfile('empty-security-')
+  dir.create(workspace)
+  on.exit(unlink(workspace, recursive = TRUE), add = TRUE)
+  schema <- file.path(workspace, 'openapi.json')
+  writeLines(
+    '{"openapi":"3.0.3","info":{"title":"Anon","version":"1"},
+    "servers":[{"url":"https://api.example.org"}],"security":[],
+    "paths":{"/version":{"get":{"operationId":"getVersion","security":[],
+    "responses":{"200":{"description":"ok"}}}}}}',
+    schema
+  )
+  plan <- specmill::configure_client(
+    file.path(workspace, 'client'),
+    schema,
+    package = 'anonclient'
+  )
+  config <- plan$files[['specmill.yml']]
+  expect_match(config, '# authentication: {}', fixed = TRUE)
+  expect_no_match(config, '(?m)^authentication:', perl = TRUE)
+})

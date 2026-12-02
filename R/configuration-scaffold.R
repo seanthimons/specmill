@@ -267,7 +267,7 @@ configuration_proposal <- function(
     source$security_declared() ||
       any(vapply(
         parsed$operations,
-        function(op) !is.null(op[['security']]),
+        function(op) length(op[['security']]) > 0L,
         logical(1)
       ))
   ) {

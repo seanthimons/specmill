@@ -4539,7 +4539,7 @@ authentication_envvars <- function(document, package) {
   schemes <- document$components$securitySchemes %or%
     document$securityDefinitions %or%
     list()
-  ids <- sort(names(schemes), method = 'radix')
+  ids <- sort(as.character(names(schemes)), method = 'radix')
   supported <- vapply(
     ids,
     function(id) {
@@ -5361,7 +5361,7 @@ openapi_configuration_source <- function(schema) {
         document$components$securitySchemes %or% document$securityDefinitions
       ) >
         0L ||
-        !is.null(document[['security']])
+        length(document[['security']]) > 0L
     },
     authentication = function(package) authentication_envvars(document, package)
   )
