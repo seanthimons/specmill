@@ -21,6 +21,8 @@ through \pkg{V8}, against the OpenAPI Initiative schemas bundled in
 \code{inst/validation}. OAS 3.1 and 3.2 Schema Objects are checked against the
 default JSON Schema 2020-12 dialect of their version; a document declaring another
 \code{jsonSchemaDialect} is still checked against the default one.
+Empty strings in \code{info.contact.url} and \code{info.contact.email} are treated as
+omitted during validation. Other values are checked normally.
 
 Structural checks catch wrong types, missing required fields, unknown fields and
 invalid keywords. They do not cover rules the specification states only in

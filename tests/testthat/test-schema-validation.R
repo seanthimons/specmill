@@ -205,7 +205,7 @@ schema_validation_acceptance <- function() {
   writeLines(
     c(
       'openapi: 3.0.3',
-      'info: {title: api, version: "1"}',
+      'info: {title: api, version: "1", contact: {email: "", url: ""}}',
       'paths: {}',
       'tags: []',
       'x-map: {}'
@@ -248,6 +248,28 @@ schema_validation_acceptance <- function() {
   applied <- specmill::generate_client(root, spec, mode = 'apply')
   stopifnot(length(applied$operations) == 3L)
   specmill::generate_client(root, spec, mode = 'check')
+  document <- make_schema(version = '3.1.0')
+  document$info$contact <- list(name = '', email = '', url = '')
+  jsonlite::write_json(document, schema, auto_unbox = TRUE)
+  applied <- specmill::generate_client(root, spec, mode = 'apply')
+  stopifnot(
+    validate()$status == 'passed',
+    length(applied$operations) == 3L,
+    identical(
+      jsonlite::read_json(schema)$info$contact,
+      document$info$contact
+    )
+  )
+  document$info$contact <- list(email = 'invalid', url = NULL)
+  jsonlite::write_json(document, schema, auto_unbox = TRUE, null = 'null')
+  invalid_contact <- validate()
+  stopifnot(
+    invalid_contact$status == 'invalid',
+    setequal(
+      vapply(invalid_contact$findings, `[[`, character(1), 'source_location'),
+      c('#/info/contact/email', '#/info/contact/url')
+    )
+  )
   make_schema('operation')
   hashes <- snapshot()
   planned <- plan(spec)
