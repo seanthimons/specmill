@@ -218,6 +218,13 @@ function clean(errors) {
 }
 
 function validate_document(version, document) {
+  // Some publishers emit placeholders for optional contact fields.
+  // This document is a validation copy, so input hashes and parsing keep the source values.
+  var contact = document.info && document.info.contact;
+  if (contact) {
+    if (contact.url === "") delete contact.url;
+    if (contact.email === "") delete contact.email;
+  }
   var official = validators[version][0], explain = validators[version][1];
   if (official(document)) return [];
   if (explain && !explain(document)) {
