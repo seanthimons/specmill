@@ -1,3 +1,13 @@
+## specmill 0.5.3 (2026-12-05)
+
+#### Bug fixes
+
+- allow empty OpenAPI contact fields (#342)
+  ([5d303ee](https://github.com/seanthimons/specmill/tree/5d303ee848b9e700053b33ae6dd1ae174accf378))
+
+Full set of changes:
+[`v0.5.2...v0.5.3`](https://github.com/seanthimons/specmill/compare/v0.5.2...v0.5.3)
+
 ## specmill 0.5.2 (2026-12-02)
 
 #### Bug fixes
