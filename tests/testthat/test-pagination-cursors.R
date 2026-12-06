@@ -205,11 +205,15 @@ pagination_cursors_acceptance <- function() {
       length(counts()$calls) == before + if (path == '/repeat') 2 else 3
     )
   }
-  error(retrieve('/bad'), 'single non-missing string')
+  # Numeric tokens are opaque values: /bad's integer 42 is sent once, then
+  # its repeat is detected by value.
+  before <- length(counts()$calls)
+  error(retrieve('/bad'), 'Repeated pagination')
+  stopifnot(length(counts()$calls) == before + 2)
   error(retrieve('/failure'), '503')
   # A supplied initial cursor also participates in repeat detection.
   error(retrieve('/repeat', start = 'opaque +/='), 'Repeated pagination')
-  for (bad in list(NA_character_, 2, c('a', 'b'))) {
+  for (bad in list(NA_character_, Inf, NA_integer_, c('a', 'b'), list('a'))) {
     before <- length(counts()$calls)
     error(retrieve(start = bad), 'single non-missing string')
     stopifnot(length(counts()$calls) == before)

@@ -274,3 +274,29 @@ test_that('pagination companion functions page through responses', {
   pagination_companion_acceptance()
   succeed()
 })
+test_that('numeric cursors stay opaque and repeat by value', {
+  # CTX-style keyset: the next cursor is an integer unrelated to the position.
+  pages <- list(`1` = list(n = 802L), `802` = list(n = 1L))
+  sent <- list()
+  fetch <- function(cursor) {
+    sent[[length(sent) + 1L]] <<- cursor
+    list(data = 1, n = pages[[as.character(cursor)]]$n)
+  }
+  run <- function(start) {
+    specmill::paginated(
+      fetch,
+      mode = 'cursor',
+      parameter = 'cursor',
+      start = start,
+      items = function(x) x$data,
+      next_cursor = function(x) x$n
+    )
+  }
+  # The double start 1 and the integer reset 1L are the same token.
+  expect_error(run(1), 'Repeated pagination cursor')
+  expect_identical(sent, list(1, 802L))
+  expect_error(run(NaN), 'finite number')
+  expect_error(run(c(1, 2)), 'finite number')
+  pages <- list(`1` = list(n = TRUE))
+  expect_error(run(1), 'finite number')
+})
