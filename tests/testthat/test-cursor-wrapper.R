@@ -36,7 +36,12 @@ cursor_wrapper_acceptance <- function() {
           )
           # CTX /chemical/all keyset: integer next, reset to 1 on an empty page.
           if (req$PATH_INFO == '/int') {
-            after <- unname(c('1' = 802L, '802' = 1419L)[value$`next`])
+            # 3e9 exceeds the integer range, so it arrives as a double.
+            after <- unname(c(
+              '1' = 802,
+              '802' = 1419,
+              '1419' = 3e9
+            )[value$`next`])
             return(json(list(
               size = 2L,
               `next` = if (is.na(after)) 1L else after,
@@ -432,8 +437,11 @@ cursor_wrapper_acceptance <- function() {
     'query'
   )
   stopifnot(
-    identical(queries, c('?next=1', '?next=802', '?next=1419')),
-    NROW(rows) == 2L
+    identical(
+      queries,
+      c('?next=1', '?next=802', '?next=1419', '?next=3000000000')
+    ),
+    NROW(rows) == 3L
   )
   service$operations[['GET /int']]$pagination$start <- 'one'
   fails <- function(fn, pattern) {

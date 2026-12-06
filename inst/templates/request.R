@@ -83,6 +83,8 @@ api_request <- function(method, path, path_params, query, body, headers = base::
   if (valid_url) valid_url <- !base::is.null(base::tryCatch(curl::curl_parse_url(base_url), error = function(e) NULL)) &&
     !base::grepl(':0$', base::sub('^https?://([^/]+).*$', '\\1', base_url))
   if (!valid_url) call_error('base_url must be absolute HTTP(S) without credentials, query, fragment, or unresolved variables')
+  # as.character() writes whole doubles such as 3e9 as '3e+09'; send exact digits.
+  wire_text <- function(x) if (base::is.numeric(x) && base::length(x) == 1L && base::is.finite(x) && x == base::trunc(x)) base::sprintf('%.0f', x + 0) else base::as.character(x)
   encode_parameter <- function(value, p) {
     if (base::is.null(value)) {
       if (base::isTRUE(p$required)) base::stop('Required parameter: ', p$name)
@@ -99,7 +101,7 @@ api_request <- function(method, path, path_params, query, body, headers = base::
         string = base::is.character(x), boolean = base::is.logical(x),
         number = base::is.numeric(x), integer = base::is.numeric(x) && x == base::trunc(x), FALSE), base::logical(1)))
       if (!valid) base::stop('Parameter must contain finite, non-null scalars of its declared type: ', p$name)
-      if (base::is.logical(x)) if (x) 'true' else 'false' else base::as.character(x)
+      if (base::is.logical(x)) if (x) 'true' else 'false' else wire_text(x)
     }
     if (base::is.object(value) || !base::is.null(base::dim(value))) base::stop('Parameter must be a plain vector or list: ', p$name)
     keys <- base::names(value)
@@ -182,7 +184,7 @@ api_request <- function(method, path, path_params, query, body, headers = base::
     if (base::length(body) > batch$max_items) base::stop('Batch exceeds max_items (', batch$max_items, '); split the input into smaller requests')
   }
   for (name in base::names(path_params)) {
-    path <- base::gsub(base::paste0('{', name, '}'), utils::URLencode(base::as.character(path_params[[name]]), reserved = TRUE), path, fixed = TRUE)
+    path <- base::gsub(base::paste0('{', name, '}'), utils::URLencode(wire_text(path_params[[name]]), reserved = TRUE), path, fixed = TRUE)
   }
   request <- httr2::request(base_url)
   request <- httr2::req_method(request, method)
@@ -233,7 +235,7 @@ api_request <- function(method, path, path_params, query, body, headers = base::
         content_type <- enc$contentType
         if (base::is.null(content_type)) content_type <- if (base::identical(item$format, 'binary')) 'application/octet-stream' else if (base::identical(item$type, 'object')) 'application/json' else 'text/plain'
         scalar <- function(x) {
-          if (base::is.logical(x)) { if (x) 'true' else 'false' } else base::as.character(x)
+          if (base::is.logical(x)) { if (x) 'true' else 'false' } else wire_text(x)
         }
         if (array && !base::is.null(enc$collection_format) && enc$collection_format != 'multi') {
           delimiter <- base::switch(enc$collection_format, csv = ',', ssv = ' ', tsv = '\t', pipes = '|')

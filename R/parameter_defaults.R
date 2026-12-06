@@ -26,18 +26,23 @@ parameter_default <- function(p) {
 parameter_default_encoder <- function() {
   request <- parse(text = request_helper_template())[[1L]][[3L]]
   statements <- as.list(body(eval(request, baseenv())))
-  encoder <- Filter(
+  # encode_parameter() calls the template's wire_text(), so take both.
+  wanted <- Filter(
     function(x) {
       is.call(x) &&
         identical(x[[1L]], as.name('<-')) &&
-        identical(x[[2L]], as.name('encode_parameter'))
+        as.character(x[[2L]])[1L] %in% c('encode_parameter', 'wire_text')
     },
     statements
   )
-  if (length(encoder) != 1L) {
+  runtime <- new.env(parent = baseenv())
+  for (x in wanted) {
+    eval(x, runtime)
+  }
+  if (!is.function(runtime$encode_parameter)) {
     stop('Missing parameter encoder in request template')
   }
-  eval(encoder[[1L]][[3L]], baseenv())
+  runtime$encode_parameter
 }
 
 parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
