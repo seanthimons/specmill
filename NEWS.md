@@ -1,3 +1,18 @@
+## specmill 0.5.4 (2026-12-06)
+
+#### New features
+
+- support integer and number cursor parameters (#344)
+  ([59b25f5](https://github.com/seanthimons/specmill/tree/59b25f5a461d84c46117ba92c0e763227b37c61f))
+
+#### Bug fixes
+
+- send whole numbers without scientific notation
+  ([216190a](https://github.com/seanthimons/specmill/tree/216190ac111deb22ef05243d85b73198e855078c))
+
+Full set of changes:
+[`v0.5.3...v0.5.4`](https://github.com/seanthimons/specmill/compare/v0.5.3...v0.5.4)
+
 ## specmill 0.5.3 (2026-12-05)
 
 #### Bug fixes
