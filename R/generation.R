@@ -36,13 +36,20 @@ pagination_settings <- function(operation, pagination, explicit) {
     !length(hit) ||
       !isTRUE(
         hit[[1L]]$schema$type %in%
-          (if (cursor) 'string' else c('integer', 'number'))
+          (if (cursor) {
+            c('string', 'integer', 'number')
+          } else {
+            c('integer', 'number')
+          })
       )
   ) {
     if (length(explicit)) {
       stop(
         if (cursor) {
-          'pagination.parameter must name a string path, query or client '
+          paste0(
+            'pagination.parameter must name a string, integer or number ',
+            'path, query or client '
+          )
         } else {
           'pagination.parameter must name an integer or number path or query '
         },
@@ -53,6 +60,24 @@ pagination_settings <- function(operation, pagination, explicit) {
     return(NULL)
   }
   p <- hit[[1L]]
+  if (
+    cursor &&
+      !is.null(pagination[['start']]) &&
+      (is.character(pagination[['start']]) !=
+        identical(p$schema$type, 'string') ||
+        identical(p$schema$type, 'integer') &&
+          pagination[['start']] != trunc(pagination[['start']]))
+  ) {
+    if (!length(explicit)) {
+      return(NULL)
+    }
+    stop(
+      'pagination.start must match the type of cursor parameter ',
+      p$name,
+      ': ',
+      operation$id
+    )
+  }
   required <- isTRUE(p$public_required %or% p$required)
   if (!is.null(pagination[['start']]) && required) {
     stop(
@@ -2563,6 +2588,21 @@ generate_client <- function(
       if (!is.null(op$paginate)) {
         if (identical(operation_spec$implementation, 'existing')) {
           stop('pagination requires a generated implementation: ', op$id)
+        }
+        # Cursors may be numbers at run time, so a client cursor input must be
+        # checked against its declared type before the first request.
+        if (
+          identical(op$paginate$mode, 'cursor') &&
+            identical(op$paginate$location, 'client')
+        ) {
+          for (index in seq_along(op$parameters)) {
+            if (
+              identical(op$parameters[[index]]$name, op$paginate$parameter) &&
+                identical(op$parameters[[index]]$location, 'client')
+            ) {
+              op$parameters[[index]]$constrained <- TRUE
+            }
+          }
         }
         taken <- c(
           parameter_names(op$parameters),

@@ -15,7 +15,8 @@
 #'   Required in offset mode, where it sets the stride.
 #' @param start Nonnegative integer first page number or offset. Required because
 #'   APIs differ on whether numbering starts at zero or one. In cursor mode, an
-#'   opaque string or NULL for the initial call. NULL is passed explicitly.
+#'   opaque string, a single number for an integer or number cursor parameter,
+#'   or NULL for the initial call. NULL is passed explicitly.
 #' @param items Function extracting a list, atomic vector, or data frame of items
 #'   from each response. Use `identity` for a top-level collection. NULL is an
 #'   error; return an empty collection for an empty page.
@@ -23,8 +24,9 @@
 #' @param max_items Positive integer maximum number of retained items. Default
 #'   10000. NULL removes the item cap. The last page is sliced if necessary;
 #'   the request size stays fixed.
-#' @param next_cursor Cursor-mode function extracting the next opaque string from
-#'   a response. NULL or an empty string means completion. Repeated tokens error.
+#' @param next_cursor Cursor-mode function extracting the next opaque string or
+#'   single number from a response. NULL or an empty string means completion.
+#'   Repeated tokens error; numbers are compared by value, never incremented.
 #' @param completed Optional function of `(response, state)` returning one logical
 #'   value. State contains position, requests, item_count, and page_size. Select
 #'   total/last-page or nested hasNext metadata explicitly in this function.
@@ -137,7 +139,7 @@ paginated <- function(
     if (!is.function(next_cursor)) {
       stop('cursor mode requires next_cursor')
     }
-    pagination_token(start)
+    pagination_token(start, numeric = TRUE)
     if (is.null(size_parameter) != is.null(page_size)) {
       stop('Supply size_parameter and page_size together')
     }
@@ -251,8 +253,15 @@ paginated <- function(
   requests <- 0
   position <- start
   seen <- new.env(hash = TRUE, parent = emptyenv())
+  # Numeric cursors are keyed by value, so 1L and 1 count as the same token.
+  cursor_key <- function(value) {
+    digest::digest(
+      if (is.numeric(value)) as.double(value) else value,
+      algo = 'sha256'
+    )
+  }
   if (cursor && !is.null(start) && nzchar(start)) {
-    seen[[digest::digest(start, algo = 'sha256')]] <- TRUE
+    seen[[cursor_key(start)]] <- TRUE
   }
   repeat {
     args <- set_path(args, parameter, position)
@@ -343,12 +352,12 @@ paginated <- function(
     }
     if (cursor) {
       position <- next_cursor(response)
-      pagination_token(position)
+      pagination_token(position, numeric = TRUE)
       if (is.null(position) || !nzchar(position)) {
         reason <- 'no_next_cursor'
         break
       }
-      key <- digest::digest(position, algo = 'sha256')
+      key <- cursor_key(position)
       if (exists(key, envir = seen, inherits = FALSE)) {
         stop('Repeated pagination cursor or link')
       }
@@ -382,14 +391,19 @@ paginated <- function(
   if (is.null(format)) result else format(result)
 }
 
-# Tokens are opaque strings. Do not coerce numbers or print their values in errors.
-pagination_token <- function(value) {
+# Tokens are opaque: never coerce them or print their values in errors. Cursors
+# may also be single finite numbers (integer keysets); links are always strings.
+pagination_token <- function(value, numeric = FALSE) {
+  if (numeric && is.numeric(value) && length(value) == 1L && is.finite(value)) {
+    return(invisible(value))
+  }
   if (
     !is.null(value) &&
       (!is.character(value) || length(value) != 1L || is.na(value))
   ) {
     stop(
-      'Pagination cursor or link must be NULL or a single non-missing string'
+      'Pagination cursor or link must be NULL or a single non-missing string',
+      if (numeric) ' or finite number'
     )
   }
   invisible(value)

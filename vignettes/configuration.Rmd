@@ -2600,8 +2600,10 @@ be present once the levels are merged. On an operation with `batch.fan_out` or
 and the results are then combined; `all_pages = FALSE` sends one request per item.
 `on_error: drop` applies per item, so a failure on a later page drops that item
 and its earlier pages. `pagination` needs a generated implementation. Cursor
-mode accepts a string path, query or explicit client parameter and reviewed
-`next_cursor`, `items` and `completed` callbacks. See the cursor example in
+mode accepts a string, integer or number path, query or explicit client
+parameter and reviewed `next_cursor`, `items` and `completed` callbacks. A cursor
+`start` must match the parameter's type: a string for a string parameter, a
+number for a numeric one. See the cursor example in
 `vignette('paged-wrappers')` for GET queries and complete POST body bindings.
 Offset paging, item caps and page-size arguments still use the companion
 functions in retained code, described below.
@@ -2804,8 +2806,33 @@ must be omitted or adapted for these fetches.
 function. The default `start = NULL` is passed explicitly on the first call. Use
 `start = ''` if the operation requires an empty string instead. Supply a resume
 token explicitly when resuming. `size_parameter` and `page_size` may both be NULL
-when the companion fixes the size itself. Cursor values must be strings or NULL;
-they are never decoded, modified, inferred from item IDs, or treated as URLs.
+when the companion fixes the size itself. Cursor values must be NULL, a single
+string, or a single finite number; they are never decoded, modified, incremented,
+inferred from item IDs, or treated as URLs. Numeric cursors are compared by
+value, so `1` and `1L` count as the same token when detecting repeats.
+
+Integer keyset cursors use the same mode. CTX `GET /chemical/all` takes an int64
+query parameter `next` and returns `{size, total, next, data}`; the next cursor is
+`body$next`, and the end of the data is an empty `data` with `next` reset to 1.
+A short page is not the end, and `next` is not `page + 1`, so page mode does not
+fit:
+
+```yaml
+operations:
+  GET /chemical/all:
+    pagination:
+      mode: cursor
+      parameter: next          # integer query parameter
+      start: 1                 # or omit it to send no cursor on the first call
+      items: ctx_all_items     # client function: function(x) x$data
+      next_cursor: ctx_all_next  # client function: function(x) x[['next']]
+      max_pages: 2000
+```
+
+The empty page stops retrieval before `next_cursor` runs, so the reset to 1 is
+never followed. With `stop_on_empty: false` the reset is a repeat: with
+`start: 1` it raises an error at once; without `start` the first page is fetched
+again and the following cursor raises the error. Keep the default here.
 
 AMOS development and staging return a `results` array and a `pagination` object
 containing `hasNext`, `limit`, and `nextCursor`. Configure a generated GET wrapper

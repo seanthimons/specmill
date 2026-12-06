@@ -46,7 +46,8 @@ Required in offset mode, where it sets the stride.}
 
 \item{start}{Nonnegative integer first page number or offset. Required because
 APIs differ on whether numbering starts at zero or one. In cursor mode, an
-opaque string or NULL for the initial call. NULL is passed explicitly.}
+opaque string, a single number for an integer or number cursor parameter,
+or NULL for the initial call. NULL is passed explicitly.}
 
 \item{items}{Function extracting a list, atomic vector, or data frame of items
 from each response. Use \code{identity} for a top-level collection. NULL is an
@@ -58,8 +59,9 @@ error; return an empty collection for an empty page.}
 10000. NULL removes the item cap. The last page is sliced if necessary;
 the request size stays fixed.}
 
-\item{next_cursor}{Cursor-mode function extracting the next opaque string from
-a response. NULL or an empty string means completion. Repeated tokens error.}
+\item{next_cursor}{Cursor-mode function extracting the next opaque string or
+single number from a response. NULL or an empty string means completion.
+Repeated tokens error; numbers are compared by value, never incremented.}
 
 \item{completed}{Optional function of \verb{(response, state)} returning one logical
 value. State contains position, requests, item_count, and page_size. Select

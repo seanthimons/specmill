@@ -152,8 +152,10 @@ combined result. A `pre_request` hook must not change the page argument; see
 
 ## Reviewed cursor paging
 
-Generated wrappers accept `pagination.mode: cursor` for a string query/path input,
-or an explicit client input used by a complete request binding. Use the client
+Generated wrappers accept `pagination.mode: cursor` for a string, integer or
+number query/path input, or an explicit client input used by a complete request
+binding. Integer keyset cursors, such as CTX `GET /chemical/all`'s `next`, are
+passed through unchanged; see `vignette('configuration')`. Use the client
 input for a POST facade whose request mapping places its cursor in the body.
 No response field names or cursor locations are inferred.
 
@@ -184,8 +186,9 @@ cursor_limit <- function(state, limit) {
 ```
 
 The next cursor is opaque: NULL or an empty string ends iteration. Repeated
-nonempty cursors, NA, non-string values and multi-entry cursors abort before
-another request. A NULL initial GET cursor and an empty
+nonempty cursors (numbers compared by value), NA, non-finite numbers, other
+values and multi-entry cursors abort before another request. A client cursor
+input is checked against its declared type. A NULL initial GET cursor and an empty
 initial POST cursor retain their public defaults. `all_pages = FALSE` sends one
 request and applies `items` to that response. Automatic paging retains each raw
 page for `completed` and `next_cursor`, and combines the extracted items.

@@ -697,11 +697,15 @@ validate_settings <- function(
     if (
       cursor &&
         !is.null(pagination$start) &&
-        (!is.character(pagination$start) ||
-          length(pagination$start) != 1L ||
-          is.na(pagination$start))
+        !(length(pagination$start) == 1L &&
+          (is.character(pagination$start) &&
+            !is.na(pagination$start) ||
+            is.numeric(pagination$start) && is.finite(pagination$start)))
     ) {
-      stop('pagination.start must be NULL or one nonmissing cursor string')
+      stop(
+        'pagination.start must be NULL or one nonmissing cursor string or ',
+        'finite number'
+      )
     }
     for (field in if (cursor) 'max_pages' else c('start', 'max_pages')) {
       value <- pagination[[field]]

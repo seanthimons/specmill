@@ -34,6 +34,20 @@ cursor_wrapper_acceptance <- function() {
             query = req$QUERY_STRING,
             body = text
           )
+          # CTX /chemical/all keyset: integer next, reset to 1 on an empty page.
+          if (req$PATH_INFO == '/int') {
+            # 3e9 exceeds the integer range, so it arrives as a double.
+            after <- unname(c(
+              '1' = 802,
+              '802' = 1419,
+              '1419' = 3e9
+            )[value$`next`])
+            return(json(list(
+              size = 2L,
+              `next` = if (is.na(after)) 1L else after,
+              data = if (is.na(after)) list() else list(list(id = value$`next`))
+            )))
+          }
           kind <- sub('^/(get|post)/', '', req$PATH_INFO)
           cursor <- value$cursor
           first <- is.null(cursor) || identical(cursor, '')
@@ -122,6 +136,17 @@ cursor_wrapper_acceptance <- function() {
             responses = list('200' = list(description = 'OK'))
           )
         ),
+        '/int' = list(
+          get = list(
+            operationId = 'int_cursor',
+            parameters = list(list(
+              name = 'next',
+              `in` = 'query',
+              schema = list(type = 'integer', format = 'int64')
+            )),
+            responses = list('200' = list(description = 'OK'))
+          )
+        ),
         '/post/{kind}' = list(
           post = list(
             operationId = 'post_cursor',
@@ -157,6 +182,8 @@ cursor_wrapper_acceptance <- function() {
     c(
       'cursor_items <- function(page) api_request_table(page$results)',
       'cursor_next <- function(page) page$pagination$nextCursor',
+      'int_items <- function(page) page$data',
+      'int_next <- function(page) page[["next"]]',
       'cursor_done <- function(page, state) identical(page$pagination$hasNext, FALSE)',
       'cursor_limit <- function(result, limit) warning(paste("legacy limit", limit), call. = FALSE)',
       'run_hook <- function(fn_name, hook_type, state) { if (hook_type == "post_combine") { stopifnot(is.null(attr(state$result, "pagination"))); return(state$result) }; state }',
@@ -388,14 +415,49 @@ cursor_wrapper_acceptance <- function() {
     inherits(error, 'error'),
     identical(conditionMessage(error), 'format sentinel')
   )
-  validate <- getFromNamespace('validate_settings', 'specmill')
+  # Integer keyset cursors pass through unchanged and stop on the empty page.
+  service$operations[['GET /int']] <- list(
+    pagination = list(
+      mode = 'cursor',
+      parameter = 'next',
+      start = 1L,
+      next_cursor = 'int_next',
+      items = 'int_items',
+      metadata = FALSE
+    )
+  )
+  run()
+  load()
+  sent <- length(history())
+  rows <- env$int_cursor()
+  queries <- vapply(
+    utils::tail(history(), -sent),
+    `[[`,
+    character(1),
+    'query'
+  )
+  stopifnot(
+    identical(
+      queries,
+      c('?next=1', '?next=802', '?next=1419', '?next=3000000000')
+    ),
+    NROW(rows) == 3L
+  )
+  service$operations[['GET /int']]$pagination$start <- 'one'
   fails <- function(fn, pattern) {
     error <- tryCatch(fn(), error = identity)
     stopifnot(inherits(error, 'error'), grepl(pattern, conditionMessage(error)))
   }
+  fails(function() run('plan'), 'must match the type of cursor parameter')
+  service$operations[['GET /int']]$pagination$start <- 1.5
+  fails(function() run('plan'), 'must match the type of cursor parameter')
+  service$operations[['GET /int']] <- NULL
+  validate <- getFromNamespace('validate_settings', 'specmill')
   validate(list(pagination = list(start = 'opaque')), 'inherited cursor start')
+  validate(list(pagination = list(mode = 'cursor', start = 1)), 'int cursor')
   for (bad in list(
-    list(mode = 'cursor', start = 1),
+    list(mode = 'cursor', start = Inf),
+    list(mode = 'cursor', start = c(1, 2)),
     list(mode = 'cursor', start = NA_character_),
     list(mode = 'cursor', warn_errors = NA),
     list(mode = 'cursor', error_policy = 'drop')
