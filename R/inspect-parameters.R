@@ -84,12 +84,15 @@ parameter_use_table <- function(records) {
     parameter_description = text('parameter_description'),
     schema_description = text('schema_description'),
     public_name_source = text('public_name_source'),
+    public_type_source = text('public_type_source'),
     required_source = text('required_source'),
     reviewed_examples_source = text('reviewed_examples_source'),
     schema_default_state = text('schema_default_state'),
     default_state = text('default_state'),
     default_source = text('default_source'),
-    default_problem = text('default_problem')
+    default_problem = text('default_problem'),
+    masked_default_problem = text('masked_default_problem'),
+    exclusion_source = text('exclusion_source')
   )
   for (field in c(
     'bindings',
@@ -101,10 +104,18 @@ parameter_use_table <- function(records) {
     'schema_example',
     'parameter_examples',
     'schema_examples',
-    'reviewed_examples'
+    'reviewed_examples',
+    'example_evidence'
   )) {
     result[[field]] <- unname(lapply(records, '[[', field))
   }
+  result$has_example <- vapply(
+    result$example_evidence,
+    function(evidence) {
+      any(vapply(evidence, function(x) is.null(x$problem), logical(1)))
+    },
+    logical(1)
+  )
   result <- result[
     order(result$parameter_id, result$use_id, method = 'radix'),
     ,
@@ -367,6 +378,10 @@ parameter_use <- function(
     'nullable',
     'minItems',
     'maxItems',
+    'minProperties',
+    'maxProperties',
+    'additionalProperties',
+    'const',
     'uniqueItems',
     'items',
     'properties',
@@ -385,7 +400,7 @@ parameter_use <- function(
   examples <- lapply(policy$docs$examples, function(call) {
     call[intersect(public_name, names(call))]
   })
-  list(
+  row <- list(
     parameter_id = paste(
       api,
       raw$location %or% p$location,
@@ -431,6 +446,13 @@ parameter_use <- function(
         if (client) origin(setting) else 'generated'
       )
     },
+    public_type_source = if (isTRUE(p$pagination_control)) {
+      'generated'
+    } else if (!is.null(p$public_type)) {
+      field_origin('type')
+    } else {
+      'schema'
+    },
     required_source = if (isTRUE(p$pagination_control)) {
       'generated'
     } else if (!is.null(p$public_env)) {
@@ -455,8 +477,25 @@ parameter_use <- function(
       schema[intersect('example', names(schema))]
     },
     schema_examples = schema[['examples']],
-    reviewed_examples = examples
+    reviewed_examples = examples,
+    exclusion_source = if (status == 'excluded') {
+      field_origin('exclude', origin('exclude_parameters'))
+    }
   )
+  row$example_evidence <- parameter_example_evidence(row, schema)
+  if (
+    !is.null(raw) &&
+      status != 'excluded' &&
+      !is.null(schema[['default']]) &&
+      !source %in% c('none', 'schema')
+  ) {
+    problems <- parameter_default_diagnostics(
+      list(parameters = list(raw)),
+      native_transport = status != 'mapped'
+    )
+    if (length(problems)) row$masked_default_problem <- problems[[1L]]$reason
+  }
+  row
 }
 
 parameter_operation_uses <- function(
@@ -538,6 +577,17 @@ parameter_operation_uses <- function(
 #'   * `operations` includes the selection status and reason for each
 #'     service and route, including excluded routes and parsing failures
 #'     with no reliable input records.
+#'   * `conflicts` lists different declarations within each `parameter_id`.
+#'     Rows with the same `field`, `layer` and `variant` within a parameter
+#'     agree. Compare the typed `value` and its `state` in the schema and
+#'     effective interface. `overridden` marks local policy on that field.
+#'   * `missing` lists absent or placeholder descriptions and examples,
+#'     individual invalid values and external examples that were not read.
+#'     An invalid upstream default hidden by local policy is `masked_invalid`.
+#'   * `overrides` lists explicit public names, types, requiredness, exclusions,
+#'     descriptions, examples and defaults with their `evidence_source`.
+#'     Compare `upstream` and `value` with their states. Each view joins to
+#'     `uses` by `use_id`. An empty view retains its columns.
 #' @details
 #' For flat projects the package (or `default`) identifies the API. For nested
 #' projects the API name and service (group ID) come from the API file.
@@ -557,6 +607,11 @@ parameter_operation_uses <- function(
 #' when present, including an explicit null. Plural examples are kept separately.
 #' `reviewed_examples` preserves one input map per documentation call, including
 #' empty maps where that argument was omitted. No example becomes a default.
+#' `example_evidence` records each reviewed and inline candidate with its
+#' source and any validation problem. `has_example` means at least one
+#' usable value was declared. A declared default, an enum member and a
+#' synthesized test value do not count as explicit examples. Plural examples
+#' still require review before choosing one. No external example is fetched.
 #' Paging controls are client inputs. A rejected default keeps its declared
 #' value and public name for review, with the validation reason in
 #' `default_problem` and an `unsupported` status for that operation.
@@ -570,6 +625,8 @@ parameter_operation_uses <- function(
 #' \dontrun{
 #' inventory <- inspect_parameters('path/to/client')
 #' subset(inventory$uses, location == 'query' & name == 'limit')
+#' subset(inventory$conflicts, field == 'default' & layer == 'schema')
+#' subset(inventory$missing, problem == 'invalid')
 #' }
 #' @seealso [inspect_client()], [generate_client()]
 #' @export
@@ -687,5 +744,12 @@ inspect_parameters <- function(
     drop = FALSE
   ]
   rownames(routes) <- NULL
-  list(parameters = distinct_parameters(uses), uses = uses, operations = routes)
+  c(
+    list(
+      parameters = distinct_parameters(uses),
+      uses = uses,
+      operations = routes
+    ),
+    parameter_review(uses)
+  )
 }

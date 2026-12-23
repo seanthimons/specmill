@@ -32,6 +32,17 @@ inapplicable. Check \code{status} before treating a use as a public argument.
 \item \code{operations} includes the selection status and reason for each
 service and route, including excluded routes and parsing failures
 with no reliable input records.
+\item \code{conflicts} lists different declarations within each \code{parameter_id}.
+Rows with the same \code{field}, \code{layer} and \code{variant} within a parameter
+agree. Compare the typed \code{value} and its \code{state} in the schema and
+effective interface. \code{overridden} marks local policy on that field.
+\item \code{missing} lists absent or placeholder descriptions and examples,
+individual invalid values and external examples that were not read.
+An invalid upstream default hidden by local policy is \code{masked_invalid}.
+\item \code{overrides} lists explicit public names, types, requiredness, exclusions,
+descriptions, examples and defaults with their \code{evidence_source}.
+Compare \code{upstream} and \code{value} with their states. Each view joins to
+\code{uses} by \code{use_id}. An empty view retains its columns.
 }
 }
 \description{
@@ -57,6 +68,11 @@ distinguishes \code{absent}, \code{null} and \code{value}. \code{default_state} 
 when present, including an explicit null. Plural examples are kept separately.
 \code{reviewed_examples} preserves one input map per documentation call, including
 empty maps where that argument was omitted. No example becomes a default.
+\code{example_evidence} records each reviewed and inline candidate with its
+source and any validation problem. \code{has_example} means at least one
+usable value was declared. A declared default, an enum member and a
+synthesized test value do not count as explicit examples. Plural examples
+still require review before choosing one. No external example is fetched.
 Paging controls are client inputs. A rejected default keeps its declared
 value and public name for review, with the validation reason in
 \code{default_problem} and an \code{unsupported} status for that operation.
@@ -71,6 +87,8 @@ verification. See the \href{https://seanthimons.github.io/specmill/articles/main
 \dontrun{
 inventory <- inspect_parameters('path/to/client')
 subset(inventory$uses, location == 'query' & name == 'limit')
+subset(inventory$conflicts, field == 'default' & layer == 'schema')
+subset(inventory$missing, problem == 'invalid')
 }
 }
 \seealso{
