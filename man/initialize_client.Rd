@@ -77,6 +77,12 @@ input validation and authentication still apply, and returned requests may
 contain credentials. Verbose messages contain method and HTTP status only.
 Multi-API clients share one set of controls. Existing helpers and clients require
 manual adoption; regeneration never overwrites client-owned runtime files.
+
+The scaffold includes \code{sitrep: {}} in \code{specmill.yml}. Generating wrappers
+and documentation adds one exported \verb{<package>_sitrep()} for all services.
+Its offline report shows package and session details, target sources and
+credential presence. It never includes credential values. Existing clients
+adopt the report by adding the same top-level setting and regenerating.
 }
 \note{
 Service YAML includes explicit operation allowlists and editable names, including unsupported operations. Name collisions and unsupported transports require review before wrapper generation; initialization does not resolve them. Inspect attr(result, 'configuration')$diagnostics, or preview with configure_client() before initialization.

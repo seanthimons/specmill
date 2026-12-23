@@ -24,6 +24,12 @@
 #' contain credentials. Verbose messages contain method and HTTP status only.
 #' Multi-API clients share one set of controls. Existing helpers and clients require
 #' manual adoption; regeneration never overwrites client-owned runtime files.
+#'
+#' The scaffold includes `sitrep: {}` in `specmill.yml`. Generating wrappers
+#' and documentation adds one exported `<package>_sitrep()` for all services.
+#' Its offline report shows package and session details, target sources and
+#' credential presence. It never includes credential values. Existing clients
+#' adopt the report by adding the same top-level setting and regenerating.
 #' @param root Destination client directory; it may be created when absent.
 #' @param schema Local JSON, YAML, or YML schema, or a reviewed data frame returned by configure_apis for multiple APIs. Multi-API setup requires an existing root containing those schemas, and a new package. Each included API receives a separate request helper, namespaced function names and credential identities.
 #' @param package New R package name, for example `catalogueclient`. Must agree with an existing DESCRIPTION when supplied.

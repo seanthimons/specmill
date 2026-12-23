@@ -8,6 +8,52 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
+## Client diagnostics
+
+After initialization, generate and install the client. Each package has one
+report for all its services. The prefix keeps the package's case and dots.
+Run the example below with your package name.
+
+```{r client-diagnostics, eval=FALSE}
+report <- catalogueclient::catalogueclient_sitrep()
+report$checks
+report$credentials
+catalogueclient::catalogueclient_sitrep(online = FALSE, log_file = 'client-report.txt')
+```
+
+The default call stays offline and creates no file. An explicit log path
+receives the same text as the console and replaces any previous contents.
+The UTC timestamp, version, R platform, verbose setting and effective dry-run
+flag describe this session. A set variable means only that it is nonempty.
+The report never inspects OAuth tokens, prompts, authenticates or validates
+credentials. It lists configured variable names and service IDs, so use
+non-sensitive identifiers and review a log before sharing it.
+
+Each row of `checks` has a stable ID, service, target source, outcome, reason,
+HTTP status and elapsed milliseconds. The latter two are missing for a
+skipped service. A default comes from the schema. An override comes from the
+initialized transport or the package's request option. Local-only, ambiguous
+or unknown targets are unresolved. A skipped service with no approved probe
+provides no evidence about service availability.
+
+To adopt this in an older YAML project, reserve the package-prefixed name
+and `R/api_sitrep.R`, then add the top-level `sitrep` entry below. Leave it
+absent to keep existing projects unchanged. Plan, apply and check with
+`generate_client(root, config = 'specmill.yml', mode = ...)`, then reinstall.
+The report and its help are generated. The request helper and option setters
+remain client-owned. Resolve collisions before applying.
+
+To give callers a working hint after a transport failure or a 5xx response,
+merge the optional `error_hint` into your existing request controls. Use the
+exact function name for your package and a helper that supports error hints.
+
+```yaml
+sitrep: {}
+defaults:
+  request_controls:
+    error_hint: Run catalogueclient::catalogueclient_sitrep() for diagnostics.
+```
+
 ## Supported input and transport
 
 specmill reads local JSON, YAML, and YML documents in OpenAPI 3.0, 3.1 or 3.2

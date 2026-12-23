@@ -81,6 +81,14 @@ on verified routes. Regeneration preserves that policy without hand-editing wrap
 See [adapt inconsistent authentication metadata](https://seanthimons.github.io/specmill/articles/configuration.html#adapt-inconsistent-authentication-metadata)
 for the combined recipe, compatibility checks, and query-secret limits.
 
+## Diagnose an installed client
+
+Run `catalogueclient::catalogueclient_sitrep()` for an offline report of the
+installed version, request settings, target sources and credential presence.
+The function returns the report invisibly. It writes a log only when you
+supply `log_file`. For existing projects and error hints see
+[client diagnostics](https://seanthimons.github.io/specmill/articles/troubleshooting.html#client-diagnostics).
+
 ## Generated client request controls
 
 New clients include exported session controls prefixed with their package name:
