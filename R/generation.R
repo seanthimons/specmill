@@ -2183,12 +2183,7 @@ generate_client <- function(
   }
   runtime_definitions <- client_definitions(root)
   if (!is.null(sitrep)) {
-    report_name <- paste0(project$package, '_sitrep')
-    existing <- runtime_definitions[[report_name]]
-    if (tolower(report_name) %in% tolower(operation_names) ||
-        (!is.null(existing) && basename(existing$file_path) != 'api_sitrep.R')) {
-      stop('Client sitrep name collision: ', report_name, '. Supply a distinct name.')
-    }
+    check_sitrep_name(root, project$package, operation_names, baseline$files)
   }
   controls <- names(Filter(function(x) basename(x$file_path) == 'api_options.R', runtime_definitions))
   if (any(operation_names %in% controls)) {

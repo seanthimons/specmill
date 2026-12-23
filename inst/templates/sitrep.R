@@ -21,34 +21,45 @@ CLIENT_PREFIX_sitrep <- function(online = FALSE, log_file = NULL) {
       base::length(log_file) == 1L && !base::is.na(log_file) && base::nzchar(log_file))) {
     base::stop('log_file must be one nonempty path', call. = FALSE)
   }
-  prefix <- base::tolower(base::sub('_DRY_RUN$', '', settings$dry_env))
-  option <- function(key, default) base::getOption(base::paste0(prefix, '.', key), default)
-  dry <- option('dry_run', base::tolower(base::Sys.getenv(settings$dry_env)) %in% base::c('true', '1', 'yes'))
-  verbose <- option('run_verbose', FALSE)
-  if (!flag(dry) || !flag(verbose)) {
-    base::stop('dry_run and run_verbose options must be TRUE or FALSE', call. = FALSE)
+  session <- function(service) {
+    key <- service$dry_env
+    if (base::is.na(key)) {
+      return(base::list(dry = NA, verbose = NA, target = 'unresolved'))
+    }
+    prefix <- base::tolower(base::sub('_DRY_RUN$', '', key))
+    option <- function(name, default) base::getOption(base::paste0(prefix, '.', name), default)
+    dry <- option('dry_run', base::tolower(base::Sys.getenv(key)) %in% base::c('true', '1', 'yes'))
+    verbose <- option('run_verbose', FALSE)
+    if (!flag(dry) || !flag(verbose)) {
+      base::stop('dry_run and run_verbose options must be TRUE or FALSE', call. = FALSE)
+    }
+    controls <- option('request', base::list())
+    target <- service$source
+    if (!base::is.list(controls) || base::anyDuplicated(base::names(controls))) {
+      target <- 'unresolved'
+    } else if (service$runtime && !base::is.null(controls[['base_url']])) {
+      url <- controls[['base_url']]
+      valid <- base::is.character(url) && base::length(url) == 1L && !base::is.na(url) &&
+        base::grepl('^https?://([A-Za-z0-9.-]+|\\[[0-9A-Fa-f:]+\\])(:[0-9]+)?(/[^?#]*)?$', url) &&
+        !base::grepl('[[:space:]{}\\\\]', url) && !base::grepl('%(?![0-9A-Fa-f]{2})', url, perl = TRUE)
+      if (valid) valid <- !base::is.null(base::tryCatch(curl::curl_parse_url(url), error = function(e) NULL)) &&
+        !base::grepl(':0$', base::sub('^https?://([^/]+).*$', '\\1', url))
+      target <- if (valid) 'override' else 'unresolved'
+    }
+    base::list(dry = base::isTRUE(dry), verbose = base::isTRUE(verbose), target = target)
   }
-  controls <- option('request', base::list())
-  targets <- settings$services
-  if (!base::is.list(controls)) {
-    targets[] <- 'unresolved'
-  } else if (!base::is.null(controls[['base_url']])) {
-    url <- controls[['base_url']]
-    valid <- base::is.character(url) && base::length(url) == 1L && !base::is.na(url) &&
-      base::grepl('^https?://([A-Za-z0-9.-]+|\\[[0-9A-Fa-f:]+\\])(:[0-9]+)?(/[^?#]*)?$', url) &&
-      !base::grepl('[[:space:]{}\\\\]', url) && !base::grepl('%(?![0-9A-Fa-f]{2})', url, perl = TRUE)
-    if (valid) valid <- !base::is.null(base::tryCatch(curl::curl_parse_url(url), error = function(e) NULL)) &&
-      !base::grepl(':0(/|$)', url)
-    targets[] <- if (valid) 'override' else 'unresolved'
-  }
+  sessions <- base::lapply(settings$services, session)
+  field <- function(name, type) base::vapply(sessions, `[[`, type, name, USE.NAMES = FALSE)
+  common <- function(values) if (base::length(base::unique(values)) == 1L) values[[1L]] else NA
   credentials <- base::data.frame(
     variable = settings$credentials,
     set = base::vapply(settings$credentials, function(key) base::nzchar(base::Sys.getenv(key)),
                        base::logical(1), USE.NAMES = FALSE)
   )
   checks <- base::data.frame(
-    id = base::paste0('service.', base::names(targets)),
-    service = base::names(targets), target = base::unname(targets),
+    id = base::paste0('service.', base::names(sessions)),
+    service = base::names(sessions), target = field('target', ''),
+    dry_run = field('dry', FALSE), verbose = field('verbose', FALSE),
     outcome = 'skipped', reason = 'No approved probe',
     http_status = NA_integer_, elapsed_ms = NA_real_
   )
@@ -59,8 +70,8 @@ CLIENT_PREFIX_sitrep <- function(online = FALSE, log_file = NULL) {
   report <- base::list(
     timestamp = base::format(base::Sys.time(), '%Y-%m-%dT%H:%M:%SZ', tz = 'UTC'),
     package = package, version = version, r_version = base::R.version.string,
-    platform = base::R.version$platform, dry_run = base::isTRUE(dry),
-    verbose = base::isTRUE(verbose), credentials = credentials, checks = checks
+    platform = base::R.version$platform, dry_run = common(checks$dry_run),
+    verbose = common(checks$verbose), credentials = credentials, checks = checks
   )
   lines <- base::c(
     base::paste(package, 'situation report', report$timestamp),
@@ -71,7 +82,10 @@ CLIENT_PREFIX_sitrep <- function(online = FALSE, log_file = NULL) {
       base::paste(' ', credentials$variable, base::ifelse(credentials$set, 'set', 'unset'))
     } else '  None configured',
     'Service checks',
-    base::paste(' ', checks$id, checks$target, checks$outcome, '-', checks$reason)
+    base::paste(' ', checks$id, checks$target, checks$outcome, '-', checks$reason,
+      if (base::is.na(report$dry_run) || base::is.na(report$verbose)) {
+        base::paste('| Dry run', checks$dry_run, '| Verbose', checks$verbose)
+      } else '')
   )
   base::writeLines(lines)
   if (!base::is.null(log_file)) {

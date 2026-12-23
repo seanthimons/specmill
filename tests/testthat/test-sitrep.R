@@ -137,6 +137,10 @@ test_that('a sitrep is explicit for existing projects and never replaces a clien
     'Sample.Client_sitrep <- function() "client owned"'
   )
   unlink(existing)
+  alias <- file.path(root, 'R/zzz.r')
+  writeLines('Sample.Client_sitrep <- identity', alias)
+  expect_error(sitrep_generate(root, 'plan'), 'sitrep name collision')
+  unlink(alias)
   sitrep_generate(root)
   sitrep_generate(root, 'check')
   capture.output(report <- sitrep_runtime(root)$Sample.Client_sitrep())
@@ -152,4 +156,37 @@ test_that('a sitrep is explicit for existing projects and never replaces a clien
     service
   )
   expect_error(sitrep_generate(root, 'plan'), 'sitrep name collision')
+})
+
+test_that('adoption reads the actual helper prefix and never assumes a custom target', {
+  root <- withr::local_tempdir()
+  sitrep_client(root)
+  helper <- file.path(root, 'R/api_request.R')
+  writeLines(
+    gsub(
+      'SAMPLE_CLIENT_DRY_RUN',
+      'LEGACY_NATIVE_DRY_RUN',
+      readLines(helper),
+      fixed = TRUE
+    ),
+    helper
+  )
+  withr::local_options(list(
+    legacy_native.request = list(base_url = 'https://example.invalid/v:0/path'),
+    legacy_native.run_verbose = TRUE,
+    legacy_native.dry_run = TRUE,
+    sample_client.request = NULL,
+    sample_client.run_verbose = FALSE,
+    sample_client.dry_run = FALSE
+  ))
+  sitrep_generate(root)
+  capture.output(report <- sitrep_runtime(root)$Sample.Client_sitrep())
+  expect_true(report$dry_run && report$verbose)
+  expect_identical(report$checks$target, 'override')
+  writeLines('api_request <- function(...) NULL', helper)
+  options(sample_client.request = list(base_url = 'https://example.invalid'))
+  sitrep_generate(root)
+  capture.output(report <- sitrep_runtime(root)$Sample.Client_sitrep())
+  expect_identical(report$checks$target, 'unresolved')
+  expect_true(is.na(report$dry_run))
 })
