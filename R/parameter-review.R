@@ -113,23 +113,87 @@ parameter_shape_evidence <- function(node) {
   node
 }
 
+parameter_bounds <- c(
+  'minimum',
+  'maximum',
+  'exclusiveMinimum',
+  'exclusiveMaximum',
+  'multipleOf',
+  'minLength',
+  'maxLength',
+  'minItems',
+  'maxItems',
+  'minProperties',
+  'maxProperties'
+)
+
+# Validate one supplied value. Supplying the body explicitly and dropping all
+# parameters uses the existing media checks without synthesizing other inputs.
+parameter_candidate_problem <- function(value, p, raw, op) {
+  check <- function(x) {
+    schema <- x$validation_schema %or% x$schema
+    parameter_values(
+      list(value = value),
+      list(value = schema),
+      body_value,
+      list(value = x$location)
+    )
+    check_empty_query(x, value)
+  }
+  tryCatch(
+    {
+      if (
+        p$location == 'client' &&
+          (isTRUE(p$constrained) || !is.null(p$public_type) || is.null(raw))
+      ) {
+        check(p)
+      }
+      if (identical(raw$location, 'body')) {
+        op$parameters <- list()
+        if (identical(op$text_encoding, 'lines')) {
+          value <- testing_vectors(value)
+        }
+        operation_fixture_inputs(
+          op,
+          mode = 'minimal',
+          public = setNames(list(value), body_argument_name(op))
+        )
+      } else if (!is.null(raw)) {
+        check(raw)
+      }
+      NULL
+    },
+    error = conditionMessage
+  )
+}
+
 # Audit only declared values. No synthesis, callbacks or external references.
 # Preserve every candidate so a valid value cannot hide a bad sibling.
-parameter_example_evidence <- function(row, schema) {
+parameter_example_evidence <- function(row, p, raw, op, unknown) {
+  schema <- raw$validation_schema %or% raw$schema %or% p$schema
   result <- list()
-  add <- function(value, source, index = NULL, unavailable = NULL) {
+  add <- function(
+    value,
+    source,
+    index = NULL,
+    unavailable = NULL,
+    stale = NULL
+  ) {
     at <- source
     if (source == 'reviewed') {
       at <- schema_location(
         schema_location(row$reviewed_examples_source, index),
-        row$public_name
+        stale %or% row$public_name
       )
     } else if (!is.null(index)) {
       at <- schema_location(source, index)
     }
     problem <- NULL
     reason <- NULL
-    if (!is.null(unavailable)) {
+    if (!is.null(stale)) {
+      problem <- 'invalid'
+      reason <- paste('docs example names unknown argument:', stale)
+    } else if (!is.null(unavailable)) {
       problem <- 'external'
       reason <- unavailable
     } else if (is.null(value) && row$location != 'body') {
@@ -139,30 +203,7 @@ parameter_example_evidence <- function(row, schema) {
       problem <- 'placeholder'
       reason <- 'Swagger UI placeholder'
     } else {
-      reason <- tryCatch(
-        {
-          if (row$location == 'body') {
-            body_value(value, schema)
-          } else {
-            parameter_values(
-              list(value = value),
-              list(value = schema),
-              body_value,
-              list(value = row$location)
-            )
-            if (
-              row$location == 'query' &&
-                !isTRUE(row$allow_empty_value) &&
-                is.character(value) &&
-                any(!nzchar(value))
-            ) {
-              stop('Empty query parameter')
-            }
-          }
-          NULL
-        },
-        error = conditionMessage
-      )
+      reason <- parameter_candidate_problem(value, p, raw, op)
       if (!is.null(reason)) {
         problem <- 'invalid'
         constraints <- intersect(
@@ -188,7 +229,14 @@ parameter_example_evidence <- function(row, schema) {
   }
   for (i in seq_along(row$reviewed_examples)) {
     call <- row$reviewed_examples[[i]]
-    if (length(call)) add(call[[1L]], 'reviewed', i - 1L)
+    if (length(call)) {
+      add(call[[1L]], 'reviewed', i - 1L)
+    }
+    # A renamed parameter can still be referenced by its old name. Keep
+    # unmatched names on the operation when no use can be identified.
+    if (length(unknown) && row$name %in% names(unknown[[i]])) {
+      add(unknown[[i]][[row$name]], 'reviewed', i - 1L, stale = row$name)
+    }
   }
   if ('example' %in% names(row$parameter_example)) {
     add(
@@ -281,6 +329,8 @@ parameter_review <- function(uses) {
   n <- nrow(uses)
   schema <- rep('schema', n)
   present <- rep('value', n)
+  declared <- present
+  declared[!uses$schema_declared] <- 'absent'
   groups <- split(seq_len(n), uses$parameter_id)
   multiple <- groups[lengths(groups) > 1L]
   conflicts <- overrides <- list()
@@ -324,9 +374,9 @@ parameter_review <- function(uses) {
     upstream,
     effective,
     sources,
-    raw_state = present,
+    raw_state = declared,
     state = present,
-    raw_known = rep(TRUE, n),
+    raw_known = uses$schema_declared,
     known = rep(TRUE, n),
     shared = TRUE
   ) {
@@ -403,32 +453,18 @@ parameter_review <- function(uses) {
     raw_known = uses$type != 'unknown',
     known = !is.na(uses$public_name) & uses$public_type != 'unknown'
   )
-  conflict('enum', 'schema', lapply(uses$enum, parameter_value_set))
-  bounds <- c(
-    'minimum',
-    'maximum',
-    'exclusiveMinimum',
-    'exclusiveMaximum',
-    'multipleOf',
-    'minLength',
-    'maxLength',
-    'minItems',
-    'maxItems',
-    'minProperties',
-    'maxProperties'
-  )
   conflict(
-    'bounds',
+    'enum',
     'schema',
-    lapply(uses$constraints, function(x) x[intersect(names(x), bounds)])
+    lapply(uses$enum, parameter_value_set),
+    include = uses$schema_declared
   )
-  conflict(
-    'shape',
-    'schema',
+  bounds <- function(x) x[intersect(names(x), parameter_bounds)]
+  shapes <- function(types, constraints) {
     lapply(seq_len(n), function(i) {
-      type <- uses$type[[i]]
+      type <- types[[i]]
       shape <- if (type %in% c('object', 'array')) type else 'scalar'
-      x <- uses$constraints[[i]]
+      x <- constraints[[i]]
       c(
         list(
           shape = shape,
@@ -436,9 +472,41 @@ parameter_review <- function(uses) {
           explode = uses$explode[[i]],
           allow_empty_value = uses$allow_empty_value[[i]]
         ),
-        parameter_shape_evidence(x[setdiff(names(x), bounds)])
+        parameter_shape_evidence(x[setdiff(names(x), parameter_bounds)])
       )
     })
+  }
+  source_for <- function(fields) {
+    local <- vapply(
+      seq_len(n),
+      function(i) {
+        any(
+          c(
+            names(uses$public_constraints[[i]]),
+            names(uses$constraints[[i]])
+          ) %in%
+            fields
+        )
+      },
+      logical(1)
+    )
+    ifelse(
+      local,
+      uses$constraints_source,
+      ifelse(uses$schema_declared, 'schema', 'generated')
+    )
+  }
+  compare(
+    'bounds',
+    lapply(uses$constraints, bounds),
+    lapply(uses$public_constraints, bounds),
+    source_for(parameter_bounds)
+  )
+  compare(
+    'shape',
+    shapes(uses$type, uses$constraints),
+    shapes(uses$public_type, uses$public_constraints),
+    source_for(c('items', 'format'))
   )
   example_values <- function(reviewed) {
     lapply(uses$example_evidence, function(candidates) {
@@ -446,7 +514,11 @@ parameter_review <- function(uses) {
         function(x) identical(x$source, 'reviewed') == reviewed,
         candidates
       )
-      lapply(Filter(function(x) is.null(x$problem), selected), `[[`, 'value')
+      lapply(
+        Filter(function(x) !identical(x$problem, 'external'), selected),
+        `[[`,
+        'value'
+      )
     })
   }
   examples <- example_values(FALSE)
@@ -465,11 +537,18 @@ parameter_review <- function(uses) {
     examples,
     effective,
     sources,
+    raw_state = ifelse(lengths(examples), 'value', 'absent'),
+    state = ifelse(lengths(effective), 'value', 'absent'),
     raw_known = lengths(examples) > 0L,
     known = lengths(effective) > 0L
   )
   combine <- function(frames) {
     result <- do.call(rbind, frames)
+    result <- result[
+      order(result$parameter_id, result$use_id, result$field, method = 'radix'),
+      ,
+      drop = FALSE
+    ]
     rownames(result) <- NULL
     result
   }

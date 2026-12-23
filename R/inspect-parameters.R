@@ -79,6 +79,8 @@ parameter_use_table <- function(records) {
     public_type = text('public_type'),
     required = flag('required'),
     schema_required = flag('schema_required'),
+    schema_declared = flag('schema_declared'),
+    constraints_source = text('constraints_source'),
     description = text('description'),
     description_source = text('description_source'),
     parameter_description = text('parameter_description'),
@@ -97,6 +99,7 @@ parameter_use_table <- function(records) {
   for (field in c(
     'bindings',
     'constraints',
+    'public_constraints',
     'enum',
     'schema_default',
     'default',
@@ -308,7 +311,8 @@ parameter_use <- function(
   field_origin <- function(name, fallback = 'none') {
     origin(c(setting, name), fallback)
   }
-  schema <- raw$validation_schema %or% raw$schema %or% p$schema
+  schema <- raw$validation_schema %or% raw$schema
+  public_schema <- p$validation_schema %or% p$schema
   required <- isTRUE(p$public_required %or% p$required)
   policy <- configured$spec
   default_state <- parameter_state(schema, 'default')
@@ -366,20 +370,10 @@ parameter_use <- function(
     description_source <- origin(c('docs', 'parameters', public_name))
   }
   constraints <- c(
-    'minimum',
-    'maximum',
-    'exclusiveMinimum',
-    'exclusiveMaximum',
-    'multipleOf',
-    'minLength',
-    'maxLength',
+    parameter_bounds,
     'pattern',
     'format',
     'nullable',
-    'minItems',
-    'maxItems',
-    'minProperties',
-    'maxProperties',
     'additionalProperties',
     'const',
     'uniqueItems',
@@ -391,6 +385,7 @@ parameter_use <- function(
     'allOf',
     'not'
   )
+  local <- intersect(constraints, names(public_schema))
   problem <- Find(
     function(item) {
       identical(item$parameter, p$name) && identical(item$location, p$location)
@@ -398,7 +393,7 @@ parameter_use <- function(
     configured$default_problems
   )
   examples <- lapply(policy$docs$examples, function(call) {
-    call[intersect(public_name, names(call))]
+    config_data(call[intersect(public_name, names(call))])
   })
   row <- list(
     parameter_id = paste(
@@ -434,6 +429,7 @@ parameter_use <- function(
     type = paste(schema$type %or% 'unknown', collapse = '|'),
     required = required,
     schema_required = raw$required,
+    schema_declared = !is.null(raw),
     description = description,
     description_source = description_source,
     parameter_description = raw$parameter_description,
@@ -450,6 +446,8 @@ parameter_use <- function(
       'generated'
     } else if (!is.null(p$public_type)) {
       field_origin('type')
+    } else if (client) {
+      'generated'
     } else {
       'schema'
     },
@@ -458,10 +456,18 @@ parameter_use <- function(
     } else if (!is.null(p$public_env)) {
       source
     } else {
-      field_origin('required', if (client) origin(setting) else 'schema')
+      field_origin('required', if (client) 'generated' else 'schema')
     },
     reviewed_examples_source = origin(c('docs', 'examples')),
     constraints = schema[intersect(constraints, names(schema))],
+    public_constraints = public_schema[local],
+    constraints_source = if (client && !isTRUE(p$pagination_control)) {
+      origin(setting)
+    } else if (client) {
+      'generated'
+    } else {
+      'schema'
+    },
     enum = schema$enum,
     schema_default = schema[['default']],
     schema_default_state = parameter_state(schema, 'default'),
@@ -482,12 +488,27 @@ parameter_use <- function(
       field_origin('exclude', origin('exclude_parameters'))
     }
   )
-  row$example_evidence <- parameter_example_evidence(row, schema)
+  op <- if (row$location == 'body' && !is.null(configured$operation$body)) {
+    configured$operation
+  } else {
+    original
+  }
+  row$example_evidence <- parameter_example_evidence(
+    row,
+    p,
+    raw,
+    op,
+    context$unknown
+  )
+  if (client && default_state == 'value') {
+    row$default_problem <- parameter_candidate_problem(row$default, p, raw, op)
+  }
   if (
     !is.null(raw) &&
       status != 'excluded' &&
       !is.null(schema[['default']]) &&
-      !source %in% c('none', 'schema')
+      source != 'schema' &&
+      default_state != 'unavailable'
   ) {
     problems <- parameter_default_diagnostics(
       list(parameters = list(raw)),
@@ -509,6 +530,7 @@ parameter_operation_uses <- function(
   params <- op$parameters
   public <- parameter_names(params)
   unknown <- status %in% c('unsupported', 'unresolved')
+  context$unknown <- configured$unknown_examples
   add <- function(p, name, state = status) {
     parameter_use(
       context,
@@ -584,8 +606,9 @@ parameter_operation_uses <- function(
 #'   * `missing` lists absent or placeholder descriptions and examples,
 #'     individual invalid values and external examples that were not read.
 #'     An invalid upstream default hidden by local policy is `masked_invalid`.
-#'   * `overrides` lists explicit public names, types, requiredness, exclusions,
-#'     descriptions, examples and defaults with their `evidence_source`.
+#'   * `overrides` lists explicit public names, types, constraints, requiredness,
+#'     exclusions, descriptions, examples and defaults with their
+#'     `evidence_source`.
 #'     Compare `upstream` and `value` with their states. Each view joins to
 #'     `uses` by `use_id`. An empty view retains its columns.
 #' @details
@@ -598,8 +621,10 @@ parameter_operation_uses <- function(
 #'
 #' `type`, `schema_required`, `constraints`, `enum`, `parameter_description`,
 #' `schema_description`, and `schema_default` retain upstream evidence.
-#' `public_type`, `required`, `description` and `default` describe the
-#' configured interface. The list columns preserve types. `schema_default_state`
+#' `schema_declared` is false for client-only inputs. `public_type`,
+#' `public_constraints`, `required`, `description` and `default` describe the
+#' configured interface. For direct mappings, review both the local constraints
+#' and the original target. The list columns preserve types. `schema_default_state`
 #' distinguishes `absent`, `null` and `value`. `default_state` distinguishes
 #' `required`, `omitted` (implicit NULL), `null` (explicit NULL), `value`,
 #' `environment` and `unavailable`. A value can be false, zero or empty.
@@ -612,9 +637,12 @@ parameter_operation_uses <- function(
 #' usable value was declared. A declared default, an enum member and a
 #' synthesized test value do not count as explicit examples. Plural examples
 #' still require review before choosing one. No external example is fetched.
-#' Paging controls are client inputs. A rejected default keeps its declared
+#' Paging controls are client inputs. Invalid defaults keep their declared
 #' value and public name for review, with the validation reason in
-#' `default_problem` and an `unsupported` status for that operation.
+#' `default_problem`. A default rejected by generation also marks the operation
+#' `unsupported`. Unknown names in documentation examples appear in the
+#' operation's `reason`. Stale references to a renamed field also appear in
+#' `missing` with the original YAML pointer.
 #' Matching routes from multiple sources have one set of uses. The
 #' `operations` table keeps the individual source records.
 #'
@@ -685,6 +713,33 @@ inspect_parameters <- function(
               collapse = '; '
             )
           }
+        }
+      }
+      if (!is.null(configured$spec$docs$examples) && status != 'unresolved') {
+        op <- configured$operation
+        public <- c(
+          parameter_names(op$parameters),
+          if (!is.null(op$body)) body_argument_name(op),
+          if (!is.null(op$paginate)) names(pagination_argument_descriptions(op))
+        )
+        configured$unknown_examples <- lapply(
+          configured$spec$docs$examples,
+          function(call) {
+            config_data(call[setdiff(names(call), public)])
+          }
+        )
+        unknown <- unique(unlist(lapply(configured$unknown_examples, names)))
+        if (length(unknown)) {
+          reason <- paste(
+            c(
+              if (nzchar(reason)) reason,
+              paste(
+                'docs example names unknown arguments:',
+                paste(unknown, collapse = ', ')
+              )
+            ),
+            collapse = '; '
+          )
         }
       }
       operations[[length(operations) + 1L]] <- data.frame(

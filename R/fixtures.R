@@ -409,14 +409,7 @@ operation_fixture_inputs <- function(
               }
               value <- fixture$value
               sources[[name]] <<- fixture_source_label(fixture$source, value)
-              if (
-                p$location == 'query' &&
-                  !isTRUE(p$allow_empty_value) &&
-                  is.character(value) &&
-                  any(!nzchar(value))
-              ) {
-                stop('Empty query parameter: ', p$name)
-              }
+              check_empty_query(p, value)
               value
             },
             error = function(e) {

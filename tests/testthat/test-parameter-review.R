@@ -368,3 +368,133 @@ test_that('conflicts are scoped per API and exceptions do not leak to a namesake
     fixed = TRUE
   )
 })
+
+test_that('reviewed sequences, transport and stale names follow the public example contract', {
+  root <- withr::local_tempdir()
+  review_client(
+    root,
+    c(
+      '  /search:',
+      '    get:',
+      '      operationId: searchRecords',
+      '      parameters:',
+      '      - {in: query, name: ids, schema: {type: array, items: {type: integer}}}',
+      '      - {in: query, name: tags, example: [""], schema: {type: array, items: {type: string}}}',
+      '      - {in: query, name: page, example: 1, schema: {type: integer, minimum: 1, default: -1}}',
+      '      - {in: query, name: count, schema: {type: integer, minimum: 1}}',
+      '      responses: {"200": {description: OK}}',
+      '  /upload:',
+      '    put:',
+      '      operationId: upload',
+      '      requestBody:',
+      '        required: true',
+      '        content:',
+      '          application/octet-stream:',
+      '            example: alice',
+      '            schema: {type: string, format: binary}',
+      '      responses: {"200": {description: OK}}'
+    )
+  )
+  file <- file.path(root, 'apis/default.yml')
+  policy <- yaml::read_yaml(file, handlers = list(seq = function(x) x))
+  policy$operations[['GET /search']] <- list(
+    parameters = list('query page' = list(name = 'rows', required = TRUE)),
+    docs = list(
+      examples = list(list(
+        ids = list(3L, 5L),
+        page = 2L,
+        count = 0L,
+        typo = 4L
+      ))
+    )
+  )
+  yaml::write_yaml(policy, file)
+  review <- specmill::inspect_parameters(root)
+  expect_true(subset(review$uses, name == 'ids')$has_example)
+  expect_false(any(
+    subset(review$uses, name == 'tags' | location == 'body')$has_example
+  ))
+  bad <- subset(review$missing, field == 'example' & problem == 'invalid')
+  expect_match(subset(bad, name == 'tags')$reason, 'Empty query')
+  expect_match(subset(bad, location == 'body')$reason, 'raw vector')
+  stale <- subset(bad, public_name == 'rows')
+  expect_match(stale$reason, 'unknown.*page')
+  expect_match(
+    subset(review$operations, wrapper == 'searchRecords')$reason,
+    'unknown.*typo'
+  )
+  expect_match(stale$evidence_source, 'docs/examples/0/page', fixed = TRUE)
+  expect_true(any(
+    review$missing$name == 'page' & review$missing$problem == 'masked_invalid'
+  ))
+  zero <- subset(review$overrides, field == 'example' & name == 'count')
+  expect_identical(zero$upstream_state, 'absent')
+  expect_identical(zero$value[[1L]], list(0L))
+  expect_identical(
+    review$overrides$parameter_id,
+    sort(review$overrides$parameter_id, method = 'radix')
+  )
+})
+
+test_that('local constraints stay distinct from wire constraints and validate public values', {
+  root <- withr::local_tempdir()
+  file.copy(
+    test_path('fixtures', 'parameters', 'mesh.swagger.json'),
+    file.path(root, 'mesh.json')
+  )
+  writeLines(
+    c('config_version: 1', 'services: [service.yml]', 'helper: send'),
+    file.path(root, 'specmill.yml')
+  )
+  writeLines(
+    c(
+      'id: mesh',
+      'schemas: {files: [mesh.json]}',
+      'operations:',
+      '  GET /lookup/pair:',
+      '    inputs: {rows: {type: integer, minimum: 10, default: 2}}',
+      '    request: {arguments: {query: {object: {limit: {from: [params, rows]}}}}}',
+      '    docs: {examples: [{rows: 2}, {rows: 51}]}',
+      '  GET /lookup/descriptor:',
+      '    extra_parameters: {size: {type: integer, minimum: 10}}',
+      '  GET /lookup/term:',
+      '    extra_parameters: {size: {type: integer, minimum: 1}}'
+    ),
+    file.path(root, 'service.yml')
+  )
+  before <- parameter_hashes(root)
+  review <- specmill::inspect_parameters(root)
+  expect_identical(parameter_hashes(root), before)
+  mapped <- subset(review$uses, public_name == 'rows')
+  expect_false(mapped$has_example)
+  expect_match(mapped$default_problem, 'numeric bounds')
+  expect_identical(mapped$constraints[[1L]]$minimum, 1L)
+  expect_identical(mapped$public_constraints[[1L]]$minimum, 10L)
+  expect_equal(
+    nrow(subset(review$missing, public_name == 'rows' & problem == 'invalid')),
+    3L
+  )
+  local <- subset(review$conflicts, name == 'size' & field == 'bounds')
+  expect_identical(local$layer, rep('effective', 2L))
+  expect_true(all(local$overridden))
+  expect_true(all(grepl(
+    'extra_parameters/size',
+    local$evidence_source,
+    fixed = TRUE
+  )))
+  edits <- subset(review$overrides, name == 'size')
+  expect_equal(
+    nrow(subset(edits, field == 'bounds' & upstream_state == 'absent')),
+    2L
+  )
+  expect_false('required' %in% edits$field)
+  expect_true(all(subset(edits, field == 'type')$upstream_state == 'absent'))
+  expect_true(all(subset(review$uses, name == 'size')$type == 'unknown'))
+  expect_false(any(
+    review$conflicts$name == 'size' & review$conflicts$layer == 'schema'
+  ))
+  expect_identical(
+    review$conflicts$parameter_id,
+    sort(review$conflicts$parameter_id, method = 'radix')
+  )
+})

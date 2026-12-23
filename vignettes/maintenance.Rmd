@@ -154,8 +154,11 @@ policy changes. A pinned pair limit of 12 leaves the upstream 10 visible
 and marks the effective row as `overridden`. An override can be intentional
 even if its value currently equals the schema value. Enum order, property
 order and nested documentation edits do not change an input's shape.
-The comparison identifies differences in declarations. Only the author
-can decide whether parameters have the same meaning.
+For an explicit input mapped directly to a field, compare the original
+`constraints` with the wrapper's `public_constraints`. A client-only input
+has `schema_declared == FALSE`. Bounds declared by the author appear in
+the effective interface and in `overrides`. Only the author can decide
+whether parameters have the same meaning.
 
 ```{r parameter-evidence, eval=FALSE}
 subset(inventory$uses, !has_example & status != 'excluded')
@@ -174,7 +177,10 @@ for the individual candidates. One usable sibling can set `has_example`
 while another candidate still has an error. External values stay unread.
 A schema placeholder such as `"string"`, a generated fixture, an enum
 member or a default alone does not supply an explicit example. The
-scenario resolver has its own fallback order.
+scenario resolver has its own fallback order. The report retains invalid
+declarations for comparison. Check `operations$reason` for unknown names
+in examples. A reference to the old name of a renamed argument also
+appears in `missing` with a pointer into the documentation YAML.
 
 Inspection does not change YAML, generated arguments or request bytes.
 An invalid effective default stays visible even when generation refuses

@@ -39,8 +39,9 @@ effective interface. \code{overridden} marks local policy on that field.
 \item \code{missing} lists absent or placeholder descriptions and examples,
 individual invalid values and external examples that were not read.
 An invalid upstream default hidden by local policy is \code{masked_invalid}.
-\item \code{overrides} lists explicit public names, types, requiredness, exclusions,
-descriptions, examples and defaults with their \code{evidence_source}.
+\item \code{overrides} lists explicit public names, types, constraints, requiredness,
+exclusions, descriptions, examples and defaults with their
+\code{evidence_source}.
 Compare \code{upstream} and \code{value} with their states. Each view joins to
 \code{uses} by \code{use_id}. An empty view retains its columns.
 }
@@ -59,8 +60,10 @@ A schema or generated fallback is labelled separately.
 
 \code{type}, \code{schema_required}, \code{constraints}, \code{enum}, \code{parameter_description},
 \code{schema_description}, and \code{schema_default} retain upstream evidence.
-\code{public_type}, \code{required}, \code{description} and \code{default} describe the
-configured interface. The list columns preserve types. \code{schema_default_state}
+\code{schema_declared} is false for client-only inputs. \code{public_type},
+\code{public_constraints}, \code{required}, \code{description} and \code{default} describe the
+configured interface. For direct mappings, review both the local constraints
+and the original target. The list columns preserve types. \code{schema_default_state}
 distinguishes \code{absent}, \code{null} and \code{value}. \code{default_state} distinguishes
 \code{required}, \code{omitted} (implicit NULL), \code{null} (explicit NULL), \code{value},
 \code{environment} and \code{unavailable}. A value can be false, zero or empty.
@@ -73,9 +76,12 @@ source and any validation problem. \code{has_example} means at least one
 usable value was declared. A declared default, an enum member and a
 synthesized test value do not count as explicit examples. Plural examples
 still require review before choosing one. No external example is fetched.
-Paging controls are client inputs. A rejected default keeps its declared
+Paging controls are client inputs. Invalid defaults keep their declared
 value and public name for review, with the validation reason in
-\code{default_problem} and an \code{unsupported} status for that operation.
+\code{default_problem}. A default rejected by generation also marks the operation
+\code{unsupported}. Unknown names in documentation examples appear in the
+operation's \code{reason}. Stale references to a renamed field also appear in
+\code{missing} with the original YAML pointer.
 Matching routes from multiple sources have one set of uses. The
 \code{operations} table keeps the individual source records.
 
