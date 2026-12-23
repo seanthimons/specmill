@@ -77,6 +77,9 @@ For example, `subset(specmill::inspect_parameters(root)$uses, name == 'limit')`
 shows each use with its route, wrapper and configuration source.
 [Compare definitions and local exceptions](https://seanthimons.github.io/specmill/articles/maintenance.html#compare-definitions-and-local-exceptions)
 with the `conflicts`, `missing` and `overrides` views.
+[Share a description](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions)
+through an optional reviewed catalogue, then check `plan$parameter_rules`
+for new matches and exceptions.
 
 ## Adapt incomplete API schemas
 

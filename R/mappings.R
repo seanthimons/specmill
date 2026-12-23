@@ -1194,9 +1194,14 @@ configure_operation <- function(operation, service) {
   }
   operation$body_name <- settings[['body']]$name
   operation$body_description <- settings[['body']]$description
+  declared <- operation$parameters
   operation$parameters <- parameters
   spec <- merge_settings(service, settings)
-  list(operation = operation, spec = spec)
+  configured <- list(operation = operation, spec = spec)
+  if (length(service$parameter_rules)) {
+    configured <- apply_parameter_rules(configured, declared, service)
+  }
+  configured
 }
 
 validate_binding <- function(binding, callbacks) {

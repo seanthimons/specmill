@@ -250,6 +250,7 @@ check_client_hooks <- function(root, config, hooks, callback = 'run_hook') {
 #' @param config Project YAML path relative to root, or client hook configuration for hook validation.
 #' @param callbacks Explicit environment containing named development callbacks.
 #' @return A list with operations, inventory, diagnostics, manual_exports, coverage, helpers, protected_sources, and testing. Coverage is keyed by service ID and contains total selected operations, implemented exported definitions, and declared contracts with test files. For a service that declares `testing`, coverage also counts gaps, scenarios, represented routes and unrecorded routes; `testing` holds that service's checked declarations and each selected route's status; and its operations carry `gap` and `scenarios`. These are declarations, not test results.
+#'   `parameter_rules` shows the same catalogue decisions as [inspect_parameters()].
 #' @details This is a read-only structural inspection. Unsupported selections
 #'   remain in coverage totals. Manual exports are listed separately. A present
 #'   test file is not evidence that tests ran or passed.
@@ -274,7 +275,7 @@ inspect_client <- function(
   root <- project$root
   definitions <- client_definitions(root)
   exports <- tg_parse_namespace_exports(root)
-  operations <- list()
+  operations <- rule_records <- list()
   inventory <- list()
   diagnostics <- list()
   testing <- list()
@@ -285,6 +286,7 @@ inspect_client <- function(
     entries <- list()
     for (operation in parsed$operations) {
       configured <- configure_operation(operation, service)
+      rule_records <- c(rule_records, configured$parameter_rules)
       name <- operation$name
       definition <- definitions[[name]]
       contract <- fixed_contract(service, operation)
@@ -368,6 +370,9 @@ inspect_client <- function(
   manual <- setdiff(intersect(exports, names(definitions)), selected_names)
   list(
     operations = operations,
+    parameter_rules = parameter_rule_report(
+      project$parameter_rules, rule_records, parameter_rule_baseline(root)
+    ),
     helpers = inspect_request_helpers(
       root,
       unique(c(

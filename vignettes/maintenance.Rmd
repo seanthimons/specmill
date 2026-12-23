@@ -188,6 +188,95 @@ to write. A reviewed replacement can hide an invalid upstream value
 from the wrapper. The report marks that upstream problem as
 `masked_invalid` so it can be revisited on the next schema refresh.
 
+### Share parameter descriptions
+
+In this MeSH project, the three lookup wrappers should explain `limit` the
+same way. The SPARQL limit has a different purpose. Approve one rule for
+the `lookup` group. Add this line to the project file `specmill.yml`.
+
+```yaml
+parameters_file: apis/parameters.yml
+```
+
+Create `apis/parameters.yml` with the following reviewed content.
+
+```yaml
+rules:
+  lookup_limit:
+    scope: {api: mesh, group: lookup}
+    location: query
+    names: [limit]
+    type: integer
+    required: false
+    description: Maximum number of matching concepts.
+```
+
+A file becomes active only through `parameters_file`. The path is relative
+to the client root. Commit both files. The scaffold excludes `apis/` from
+the installed package. If you use a top-level `parameters.yml` instead,
+exclude it in `.Rbuildignore` too. The generator tracks the catalogue's
+hash as a project input. The installed client does not read the catalogue.
+
+Keep `lookup_limit` stable as the description evolves. Rule IDs start with
+a letter and may contain letters, digits, underscores, dots and hyphens.
+Match `location` and the exact, case-sensitive original names. List several
+names only after reviewing their meaning. The supported locations are
+`query`, `path`, `header` and `cookie`. Choose `string`, `integer`, `number`
+or `boolean`. For an array use `type: array` and specify the scalar item
+type, for example `items: {type: integer}`. A different shape or a composed
+input requires review. Set `required` to match only that schema declaration.
+Omitting it accepts either requiredness for a description.
+
+Use the `api` and `service` columns of `inspect_parameters(root)$uses` to
+choose a scope. The flat scaffold uses the package name for the API and
+the service ID for the group. A nested API uses the API name and group ID
+from its file. Each field follows this order, starting with the highest
+priority.
+
+1. An explicit operation setting wins. Put a local description on
+   `parameters` under the original key, such as `query limit`. A
+   `docs.parameters` entry uses the public name, such as `rows`.
+2. Group defaults and rules scoped to `{api: mesh, group: lookup}`.
+3. API defaults and rules scoped to `{api: mesh}`.
+4. Project defaults and rules with `scope: project`. This scope deliberately
+   covers every API in the project.
+5. The original schema and the normal help fallback.
+
+At the same scope, existing YAML defaults win over a rule. Within that
+YAML layer, `docs.parameters` wins over the original-field description.
+Two competing rules with different values at the winning scope stop
+generation with both source pointers. Correct one scope or value. Misspelled
+operation overrides still fail. Excluded inputs, replacement interfaces
+defined with `inputs` and preparation callbacks require individual review.
+
+```{r parameter-rule-plan, eval=FALSE}
+inventory <- specmill::inspect_parameters(root)
+subset(inventory$uses, name == 'limit',
+       select = c(wrapper, public_name, description, description_source))
+plan <- specmill::generate_client(root, config = 'specmill.yml', mode = 'plan')
+subset(plan$parameter_rules, rule_id == 'lookup_limit',
+       select = c(wrapper, status, change, previous, effective, effective_source))
+```
+
+The first plan shows three new matches. `lookupDescriptors`, `lookupPairs`
+and `lookupTerms` inherit the text. The pair wrapper can expose `rows` while
+still sending `limit`. The description leaves R defaults and requests
+unchanged. SPARQL stays outside this scope.
+
+Compare `parameter_rules` in inspection and the plan. The `source` column
+identifies the rule field. `effective_source` names the winning setting.
+Look for a local `exception`, a rule `shadowed` by narrower policy, an
+`incompatible` input or an `unmatched` rule. The `change` column compares
+with the last wrapper apply recorded in the ownership manifest. Review
+`new`, `changed` and `lost` rows. An absent route has status `removed`.
+Check the ordinary schema changes too. A protected grouped file can still
+contain a retired wrapper. Review that file separately before applying.
+
+A new compatible route automatically inherits the rule when it enters
+the selected group. A service with a fixed `selection.include` list still
+requires a selection edit to generate the new wrapper. No extra parameter
+entry is needed. Regenerate and check the package after review.
+
 ## 2. Generate and verify
 
 ```{r loop, eval=FALSE}

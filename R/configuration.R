@@ -194,6 +194,10 @@ read_service_operations <- function(service) {
 #' @param absent_overrides `"error"` (default) or `"warn"`; see \code{\link{generate_client}}.
 #' @return A list containing named services, input file paths, normalized root, package name, and optional formatter policy. Each service contains resolved schema files and validated generation policy.
 #' @details Paths inside project and service YAML resolve against root. Services require unique IDs, local schema selectors, and a client helper name. Unknown fields, invalid types, unsafe paths, executable YAML tags, unresolved callbacks, and invalid selectors fail. callback_files are fingerprinted inputs, not sourced scripts.
+#' @section Shared parameter policy:
+#'   A project can name a reviewed YAML catalogue with `parameters_file`.
+#'   Its path is relative to `root` and is tracked among the generation inputs.
+#'   See [share parameter descriptions](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions).
 #' @seealso [Step-by-step guide](https://seanthimons.github.io/specmill/articles/configuration.html).
 #' @export
 load_project <- function(
@@ -217,6 +221,7 @@ load_project <- function(
       'package',
       'formatter',
       'callback_files',
+      'parameters_file',
       'sitrep',
       'authentication',
       'selection',
@@ -319,6 +324,11 @@ load_project <- function(
     }
   }
   inputs <- c(project_file)
+  parameter_rules <- list()
+  if ('parameters_file' %in% names(project)) {
+    parameter_rules <- read_parameter_rules(root, project$parameters_file)
+    inputs <- c(inputs, project_path(root, project$parameters_file))
+  }
   if (!is.null(project$callback_files)) {
     callback_files <- config_sequence(project$callback_files, 'callback_files')
     inputs <- c(
@@ -695,6 +705,11 @@ load_project <- function(
     }
     list(
       id = id,
+      parameter_rules = parameter_rules_for_service(
+        parameter_rules,
+        entry$api %or% package %or% 'default',
+        id
+      ),
       setting_sources = parameter_setting_sources(
         config,
         project_defaults,
@@ -1005,6 +1020,7 @@ load_project <- function(
   list(
     services = stats::setNames(services, ids),
     inputs = unique(inputs),
+    parameter_rules = parameter_rules,
     root = root,
     package = package,
     formatter = project$formatter,

@@ -424,6 +424,10 @@ apply_files <- function(
       attr(desired, 'deferrals')
     }
   }
+  rules <- attr(desired, 'parameter_rules', exact = TRUE)
+  if (!is.null(rules)) {
+    manifest$parameter_rules <- if (length(rules)) rules
+  }
   if (!is.null(attr(desired, 'schema_inventory'))) {
     manifest$schema_inventory <- attr(desired, 'schema_inventory')
   }

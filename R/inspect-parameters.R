@@ -6,21 +6,29 @@ parameter_setting_sources <- function(config, defaults, entry) {
   } else {
     schema_location(paste0(file, '/groups'), entry$service$id)
   }
-  layers <- list()
-  layers[[paste0(group, '/defaults')]] <- entry$group_defaults %or%
-    entry$service$defaults
+  layers <- setNames(
+    list(entry$group_defaults %or% entry$service$defaults),
+    paste0(group, '/defaults')
+  )
   if (!is.null(entry$api)) {
     layers[[paste0(file, '/defaults')]] <- entry$api_defaults
   }
   layers[[paste0(config, '#/defaults')]] <- defaults
-  list(group = group, layers = layers)
+  list(
+    group = group,
+    layers = layers,
+    ranks = c(3L, if (!is.null(entry$api)) 2L, 1L)
+  )
+}
+
+parameter_layers <- function(service, key) {
+  sources <- service$setting_sources
+  operation <- schema_location(paste0(sources$group, '/operations'), key)
+  c(setNames(list(service$operations[[key]]), operation), sources$layers)
 }
 
 parameter_origin <- function(service, key, path, fallback = 'none') {
-  sources <- service$setting_sources
-  layers <- sources$layers
-  operation <- schema_location(paste0(sources$group, '/operations'), key)
-  layers <- c(setNames(list(service$operations[[key]]), operation), layers)
+  layers <- parameter_layers(service, key)
   for (label in names(layers)) {
     at <- layers[[label]]
     for (part in head(path, -1L)) {
@@ -367,7 +375,10 @@ parameter_use <- function(
   }
   if (!is.null(docs)) {
     description <- docs
-    description_source <- origin(c('docs', 'parameters', public_name))
+    description_source <- configured$parameter_sources[[
+      identity
+    ]]$description %or%
+      origin(c('docs', 'parameters', public_name))
   }
   constraints <- c(
     parameter_bounds,
@@ -599,6 +610,11 @@ parameter_operation_uses <- function(
 #'   * `operations` includes the selection status and reason for each
 #'     service and route, including excluded routes and parsing failures
 #'     with no reliable input records.
+#'   * `parameter_rules` compares the optional catalogue with the last
+#'     wrapper apply. Each row identifies the rule, field, status and change.
+#'     Compare `value` and `source` with `effective`, `effective_source`,
+#'     `previous` and `previous_source`. A removed or unmatched rule may have
+#'     no current use. See the [catalogue guide](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions).
 #'   * `conflicts` lists different declarations within each `parameter_id`.
 #'     Rows with the same `field`, `layer` and `variant` within a parameter
 #'     agree. Compare the typed `value` and its `state` in the schema and
@@ -664,7 +680,7 @@ inspect_parameters <- function(
   callbacks = new.env(parent = emptyenv())
 ) {
   project <- load_project(root, config, callbacks)
-  records <- operations <- list()
+  records <- operations <- rule_records <- list()
   selected_names <- character()
   for (service in project$services) {
     parsed <- read_service_operations(service)
@@ -761,6 +777,7 @@ inspect_parameters <- function(
       if (is.null(original) || !is.null(records[[original$id]])) {
         next
       }
+      rule_records <- c(rule_records, configured$parameter_rules)
       records[[original$id]] <- parameter_operation_uses(
         list(api = api, source = relative(original$source)),
         service,
@@ -803,7 +820,12 @@ inspect_parameters <- function(
     list(
       parameters = distinct_parameters(uses),
       uses = uses,
-      operations = routes
+      operations = routes,
+      parameter_rules = parameter_rule_report(
+        project$parameter_rules,
+        rule_records,
+        parameter_rule_baseline(project$root)
+      )
     ),
     parameter_review(uses)
   )
