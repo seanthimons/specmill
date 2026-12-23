@@ -29,6 +29,10 @@ test_that('only approved probes run online with exact paths, bounded transport a
   sitrep_generate(root, 'plan')
   sitrep_generate(root)
   sitrep_generate(root, 'check')
+  expect_false(any(grepl(
+    '[[:blank:]]+$',
+    readLines(file.path(root, 'R/api_sitrep.R'))
+  )))
   runtime <- sitrep_runtime(root)
   runtime$api_request <- function(...) stop('wrapper helper must not run')
   runtime$probe_ready <- function(...) stop('wrapper must not run')
@@ -117,6 +121,8 @@ test_that('a resolver runs only for online checks and retains schema path and ov
       '  message("private-sentinel")',
       '  warning("private-sentinel")',
       '  cat("private-sentinel")',
+      '  cat("private-sentinel", file = stderr())',
+      '  try(stop("private-sentinel"))',
       '  value <- getOption(paste0("probeclient.", key))',
       '  if (is.null(value)) stop("private-sentinel")',
       '  value',
@@ -143,7 +149,14 @@ test_that('a resolver runs only for online checks and retains schema path and ov
   expect_identical(getOption('sitrep.resolver.calls'), 0L)
   expect_length(listener$calls(), 0L)
   options(probeclient.dry_run = FALSE)
-  lines <- capture.output(report <- runtime$ProbeClient_sitrep(TRUE))
+  written <- capture.output(
+    {
+      lines <- capture.output(report <- runtime$ProbeClient_sitrep(TRUE))
+      cat('restored', file = stderr())
+    },
+    type = 'message'
+  )
+  expect_identical(written, 'restored')
   expect_false(any(grepl(
     'private-sentinel|probe.invalid',
     c(lines, deparse(report))

@@ -144,11 +144,8 @@ sitrep_service <- function(service, operations, definitions) {
   urls <- unique(lapply(operations, function(op) {
     if (is.null(op$server_resolver)) transport$override %or% op$server$url
   }))
-  if (
-    length(urls) == 1L &&
-      valid_server_url(urls[[1L]]) &&
-      !sitrep_local_target(urls[[1L]])
-  ) {
+  if (length(urls) == 1L && valid_server_url(urls[[1L]])) {
+    result$local_only <- sitrep_local_target(urls[[1L]])
     result$source <- if (is.null(transport$override)) 'default' else 'override'
   }
   result
@@ -237,5 +234,10 @@ render_sitrep <- function(project, operations, definitions) {
     template <- sub('  # APPROVED_PROBES\n', '', template, fixed = TRUE)
   }
   template <- gsub('CLIENT_PREFIX', project$package, template, fixed = TRUE)
-  sub('SITREP_SETTINGS', r_literal(settings), template, fixed = TRUE)
+  trim_line_ends(sub(
+    'SITREP_SETTINGS',
+    r_literal(settings),
+    template,
+    fixed = TRUE
+  ))
 }

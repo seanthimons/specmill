@@ -33,8 +33,10 @@ for this report accept letters, digits, dots, dashes and underscores.
 Each row of `checks` has a stable ID, service, target source, outcome, reason,
 HTTP status and elapsed milliseconds. The latter two are missing for a
 skipped service. A default comes from the schema. An override comes from the
-initialized transport or the package's request option. Local-only, ambiguous
-or unknown targets are unresolved. Existing clients use the option prefix in
+initialized transport or the package's request option. A service without
+approved probes shows its configuration source even for a local server.
+Probe targets that are local-only, ambiguous or unknown are unresolved.
+Existing clients use the option prefix in
 their request helper. The package summary shows `NA` for unrecognized or
 mixed settings. The service rows give the individual settings when known.
 A skipped service with no approved probe

@@ -53,6 +53,7 @@ CLIENT_PREFIX_sitrep <- function(online = FALSE, log_file = NULL) {
     }
     controls <- option('request', base::list())
     target <- service$source
+    local_only <- base::isTRUE(service$local_only)
     allowed <- base::c('base_url', 'timeout', 'max_retries', 'retry_writes', 'retry_policy',
                       'preserve_errors', 'throttle', 'error_hint', 'async')
     invalid <- !base::is.list(controls) || (base::length(controls) &&
@@ -63,10 +64,11 @@ CLIENT_PREFIX_sitrep <- function(online = FALSE, log_file = NULL) {
     if (!base::is.null(url) && !valid_url(url)) invalid <- TRUE
     if (invalid) target <- 'unresolved'
     else if (service$runtime && !base::is.null(url)) {
-      target <- if (local_target(url)) 'unresolved' else 'override'
+      target <- 'override'
+      local_only <- local_target(url)
     }
     base::list(dry = base::isTRUE(dry), verbose = base::isTRUE(verbose), target = target,
-               url = url, invalid = invalid)
+               url = url, invalid = invalid, local_only = local_only)
   }
   sessions <- base::lapply(settings$services, session)
   field <- function(name, type) base::vapply(sessions, `[[`, type, name, USE.NAMES = FALSE)
