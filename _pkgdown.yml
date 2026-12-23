@@ -39,6 +39,7 @@ reference:
 - title: Inspect and verify
   contents:
   - inspect_client
+  - inspect_parameters
   - regeneration_report
   - verify_adoption
   - propose_mappings
