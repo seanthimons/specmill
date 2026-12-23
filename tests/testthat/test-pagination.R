@@ -61,7 +61,10 @@ pagination_acceptance <- function() {
         })
       )
       on.exit(server$stop())
-      writeLines(as.character(port), port_file)
+      # Publish only the complete port, never the empty file from open().
+      pending <- paste0(port_file, '.pending')
+      writeLines(as.character(port), pending)
+      stopifnot(file.rename(pending, port_file))
       repeat {
         httpuv::service(100)
       }

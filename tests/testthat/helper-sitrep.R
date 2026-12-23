@@ -108,7 +108,10 @@ sitrep_listener <- function(env = parent.frame()) {
         })
       )
       on.exit(server$stop())
-      writeLines(as.character(port), port_file)
+      # Publish only the complete port, never the empty file from open().
+      pending <- paste0(port_file, '.pending')
+      writeLines(as.character(port), pending)
+      stopifnot(file.rename(pending, port_file))
       repeat {
         httpuv::service(100)
       }
@@ -118,7 +121,7 @@ sitrep_listener <- function(env = parent.frame()) {
   )
   withr::defer(process$kill(), envir = env)
   for (i in seq_len(200L)) {
-    if (file.exists(port_file) && length(readLines(port_file))) {
+    if (file.exists(port_file)) {
       break
     }
     if (!process$is_alive()) {
