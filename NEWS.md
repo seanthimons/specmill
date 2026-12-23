@@ -1,3 +1,23 @@
+## specmill 0.5.5 (2026-12-23)
+
+#### New features
+
+- generate an offline package situation report
+  ([76a5fa2](https://github.com/seanthimons/specmill/tree/76a5fa2c9e975301c15b8251a7c0d3a4f18adfb0))
+
+#### Bug fixes
+
+- honor adopted helper settings and protect sitrep aliases
+  ([121aa0e](https://github.com/seanthimons/specmill/tree/121aa0eff769fc157fc8affcf84fb1e09d3956d9))
+
+#### Tests
+
+- include sitrep in the selected method exports
+  ([901fb84](https://github.com/seanthimons/specmill/tree/901fb842d414bdc2bc543ac286fdf04f2a31fcae))
+
+Full set of changes:
+[`v0.5.4...v0.5.5`](https://github.com/seanthimons/specmill/compare/v0.5.4...v0.5.5)
+
 ## specmill 0.5.4 (2026-12-06)
 
 #### New features
