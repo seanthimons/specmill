@@ -151,11 +151,11 @@ parameter_local_description <- function(service, key, identity, public) {
   NULL
 }
 
-parameter_rule_choice <- function(rules, field, where) {
-  if (!length(rules)) {
-    return(NULL)
-  }
+parameter_rule_choice <- function(rules, field, where, local) {
   ranks <- vapply(rules, `[[`, integer(1), 'rank')
+  if (!is.null(local) && local$rank >= max(ranks)) {
+    return(local)
+  }
   top <- rules[ranks == max(ranks)]
   first <- top[[1L]]
   if (
@@ -223,6 +223,15 @@ parameter_rule_record <- function(
 apply_parameter_rules <- function(configured, declared, service) {
   op <- configured$operation
   public <- parameter_names(op$parameters)
+  explicit <- service$operations[[op$key]]$docs$parameters
+  unknown <- unknown_documented_parameters(op, explicit)
+  if (length(unknown) && is.null(service$prepare)) {
+    stop(
+      op$id,
+      ': Documentation references missing public parameter: ',
+      paste(unknown, collapse = ', ')
+    )
+  }
   identity <- function(p) paste(p$location, p$name)
   inputs <- vapply(op$parameters, identity, character(1))
   api <- service$policy$api %or% service$package %or% 'default'
@@ -251,15 +260,28 @@ apply_parameter_rules <- function(configured, declared, service) {
     eligible <- rules[lengths(problems) == 0L]
     field <- 'description'
     winner <- NULL
-    local <- NULL
     if (length(eligible) && is.null(unavailable)) {
-      winner <- parameter_rule_choice(eligible, field, paste(op$id, key))
       local <- parameter_local_description(service, op$key, key, argument)
-      if (!is.null(local) && local$rank >= winner$rank) {
-        winner <- local
-      }
+      winner <- parameter_rule_choice(eligible, field, paste(op$id, key), local)
       configured$spec$docs$parameters[[argument]] <- winner$value
       configured$parameter_sources[[key]][[field]] <- winner$source
+    } else if (is.null(unavailable)) {
+      # Even an incompatible rule has a current interface to compare against.
+      text <- configured$spec$docs$parameters[[argument]]
+      native <- op$parameters[[i]]
+      winner <- list(
+        value = text %or% native$schema$description %or% native$name,
+        source = if (!is.null(text)) {
+          parameter_origin(service, op$key, c('docs', 'parameters', argument))
+        } else {
+          parameter_origin(
+            service,
+            op$key,
+            c('parameters', key, 'description'),
+            if (is.null(p$schema$description)) 'name' else 'schema'
+          )
+        }
+      )
     }
     for (id in names(rules)) {
       problem <- problems[[id]]

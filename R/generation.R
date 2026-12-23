@@ -3491,13 +3491,14 @@ generate_client <- function(
     as.character(names(final_deferrals)),
     method = 'radix'
   )]
-  rule_report <- parameter_rule_report(
+  rule_snapshot <- parameter_rule_snapshot(
     if (!is.null(config)) project$parameter_rules,
     rule_records,
-    baseline$parameter_rules
+    baseline$parameter_rules,
+    withheld
   )
   if ('wrappers' %in% artifacts && !is.null(config)) {
-    attr(desired, 'parameter_rules') <- rule_records
+    attr(desired, 'parameter_rules') <- rule_snapshot$records
   }
   attr(desired, 'schema_inventory') <- schema_inventory
   source_importers <- importer_source_provenance(schema_files, schema_labels, services)
@@ -3667,7 +3668,7 @@ generate_client <- function(
     list(
       files = result,
       schema_changes = schema_changes,
-      parameter_rules = rule_report,
+      parameter_rules = rule_snapshot$report,
       deferrals = deferral_report,
       excluded = Filter(
         function(x) {

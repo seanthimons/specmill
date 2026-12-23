@@ -125,16 +125,18 @@ body_argument_description <- function(op) {
     }
 }
 
+unknown_documented_parameters <- function(op, descriptions) {
+  setdiff(
+    names(descriptions),
+    c(parameter_names(op$parameters), if (!is.null(op$body)) body_argument_name(op))
+  )
+}
+
 operation_documentation <- function(op, policy = list()) {
   validate_documentation(policy)
   parameters <- parameter_names(op$parameters)
   body_argument <- body_argument_name(op)
-  if (
-    length(setdiff(
-      names(policy$parameters),
-      c(parameters, if (!is.null(op$body)) body_argument)
-    ))
-  ) {
+  if (length(unknown_documented_parameters(op, policy$parameters))) {
     stop('Documentation references missing public parameter')
   }
   prose <- function(text) {

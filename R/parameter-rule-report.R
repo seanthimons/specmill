@@ -1,21 +1,84 @@
-parameter_rule_baseline <- function(root) {
-  file <- project_path(root, '.specmill/manifest.json')
-  if (file.exists(file)) jsonlite::read_json(file)$parameter_rules
+# Inspection has no enrollment or clearance request. Use the same contract
+# fingerprint and retry decision as generation for a stored deferral.
+parameter_rule_history <- function(project) {
+  file <- project_path(project$root, '.specmill/manifest.json')
+  baseline <- if (file.exists(file)) jsonlite::read_json(file) else list()
+  saved <- baseline$parameter_rules %or% list()
+  held <- character()
+  for (id in intersect(
+    names(baseline$deferrals),
+    vapply(saved, `[[`, character(1), 'operation_id')
+  )) {
+    record <- baseline$deferrals[[id]]
+    if (!deferral_record(record)) {
+      next
+    }
+    path <- project_path(project$root, record$source)
+    if (!file.exists(path)) {
+      next
+    }
+    fingerprint <- tryCatch(
+      operation_fingerprint(path, record$key),
+      error = function(e) NULL
+    )
+    if (deferral_state(record, fingerprint, FALSE)$state != 'retry') {
+      held <- c(held, id)
+    }
+  }
+  list(saved = saved, held = held)
+}
+
+# A deferred wrapper retains the help it had at the last successful apply.
+# Do not resolve competing or newly edited rules against a withheld wrapper.
+inspect_parameter_configuration <- function(op, service, history) {
+  if (!op$id %in% history$held) {
+    return(configure_operation(op, service))
+  }
+  service$parameter_rules <- list()
+  result <- configure_operation(op, service)
+  for (row in history$saved) {
+    if (
+      identical(row$operation_id, op$id) &&
+        row$field == 'description' &&
+        !is.null(row$public_name) &&
+        !is.null(row$effective)
+    ) {
+      key <- paste(row$location, row$name)
+      result$spec$docs$parameters[[row$public_name]] <- row$effective
+      result$parameter_sources[[key]]$description <- row$effective_source
+    }
+  }
+  result
+}
+
+parameter_rule_keys <- function(records) {
+  vapply(
+    records,
+    function(x) paste(x$rule_id, x$field, x$use_id),
+    character(1)
+  )
+}
+
+parameter_rule_snapshot <- function(rules, records, saved, held) {
+  saved <- saved %or% list()
+  retained <- Filter(function(x) x$operation_id %in% held, saved)
+  records <- c(records, retained)
+  if (length(records)) {
+    key <- parameter_rule_keys(records)
+    records <- unname(records[order(key, method = 'radix')])
+  }
+  report <- parameter_rule_report(rules, records, saved)
+  deferred <- report$operation_id %in% held
+  report$status[deferred] <- 'deferred'
+  report$reason[deferred] <- 'Kept the last applied wrapper'
+  list(records = records %or% list(), report = report)
 }
 
 # Keep only the applied declarations in the manifest. Transient comparisons
 # are computed from that snapshot, never written back as new observations.
 parameter_rule_report <- function(rules, records, baseline) {
-  index <- function(rows) {
-    keys <- vapply(
-      rows,
-      function(x) paste(x$rule_id, x$field, x$use_id),
-      character(1)
-    )
-    setNames(rows, keys)
-  }
-  current <- index(records)
-  previous <- index(baseline %or% list())
+  current <- setNames(records, parameter_rule_keys(records))
+  previous <- setNames(baseline, parameter_rule_keys(baseline))
   rows <- lapply(union(names(current), names(previous)), function(key) {
     now <- current[[key]]
     old <- previous[[key]]

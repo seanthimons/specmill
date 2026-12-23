@@ -1194,7 +1194,7 @@ configure_operation <- function(operation, service) {
   }
   operation$body_name <- settings[['body']]$name
   operation$body_description <- settings[['body']]$description
-  declared <- operation$parameters
+  declared <- c(operation$parameters, operation$excluded_inputs)
   operation$parameters <- parameters
   spec <- merge_settings(service, settings)
   configured <- list(operation = operation, spec = spec)

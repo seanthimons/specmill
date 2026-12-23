@@ -430,3 +430,140 @@ test_that('local defaults win ties while narrower rules outrank broader defaults
     fixed = TRUE
   )
 })
+
+test_that('two rules cannot conflict when explicit operation descriptions settle every match', {
+  root <- withr::local_tempdir()
+  parameter_client(root)
+  path <- parameter_policy_file(root)
+  service <- read_parameter_policy(path)
+  for (route in c('descriptor', 'pair', 'term')) {
+    service$operations[[paste0('GET /lookup/', route)]] <- list(
+      parameters = list('query limit' = list(description = 'Explicit wording.'))
+    )
+  }
+  yaml::write_yaml(service, path)
+  write_parameter_rules(
+    root,
+    list(second = lookup_rule('Second.'), first = lookup_rule('First.'))
+  )
+  before <- parameter_hashes(root)
+  review <- specmill::inspect_parameters(root)
+  expect_identical(review$parameter_rules$status, rep('exception', 6L))
+  expect_identical(
+    unlist(review$parameter_rules$effective),
+    rep('Explicit wording.', 6L)
+  )
+  expect_identical(
+    parameter_generate(root, 'plan')$parameter_rules,
+    review$parameter_rules
+  )
+  expect_identical(before, parameter_hashes(root))
+})
+
+test_that('both ways of excluding an input are visible and invalid local docs are diagnosed', {
+  root <- withr::local_tempdir()
+  parameter_client(root)
+  write_parameter_rules(root, list(lookup_limit = lookup_rule()))
+  path <- parameter_policy_file(root)
+  service <- read_parameter_policy(path)
+  service$operations <- list(
+    'GET /lookup/term' = list(exclude_parameters = list('limit')),
+    'GET /lookup/descriptor' = list(
+      parameters = list('query limit' = list(exclude = TRUE))
+    )
+  )
+  yaml::write_yaml(service, path)
+  report <- specmill::inspect_parameters(root)
+  excluded <- subset(report$parameter_rules, status == 'exception')
+  expect_setequal(excluded$wrapper, c('lookupDescriptors', 'lookupTerms'))
+  expect_true(all(is.na(excluded$public_name)))
+  expect_setequal(
+    excluded$use_id,
+    subset(report$uses, status == 'excluded')$use_id
+  )
+  expect_identical(
+    parameter_generate(root, 'plan')$parameter_rules,
+    report$parameter_rules
+  )
+  service$operations[['GET /lookup/pair']] <- list(
+    docs = list(parameters = list(limti = 'Mistake.'))
+  )
+  yaml::write_yaml(service, path)
+  expect_error(specmill::inspect_parameters(root), 'GET /lookup/pair.*limti')
+  expect_error(parameter_generate(root, 'plan'), 'GET /lookup/pair.*limti')
+  service$operations[['GET /lookup/pair']] <- list(
+    docs = list(parameters = list(limit = 'Local text.'))
+  )
+  yaml::write_yaml(service, path)
+  rule <- lookup_rule()
+  rule$type <- 'string'
+  write_parameter_rules(root, list(lookup_limit = rule))
+  report <- specmill::inspect_parameters(root)
+  pair <- subset(report$parameter_rules, wrapper == 'lookupPairs')
+  expect_identical(pair$status, 'incompatible')
+  expect_identical(pair$effective, list('Local text.'))
+  expect_identical(
+    pair$effective_source,
+    subset(
+      report$uses,
+      name == 'limit' & wrapper == 'lookupPairs'
+    )$description_source
+  )
+})
+
+test_that('deferred wrappers keep their last applied rule and history until a reviewed retry', {
+  root <- withr::local_tempdir()
+  parameter_client(root)
+  write_parameter_rules(root, list(lookup_limit = lookup_rule()))
+  parameter_generate(root, 'apply')
+  retained <- 'lookup GET /lookup/term'
+  enroll <- list(enroll = setNames('Review this endpoint', retained))
+  applied <- specmill::generate_client(
+    root,
+    config = 'specmill.yml',
+    mode = 'apply',
+    deferrals = enroll
+  )
+  expect_identical(
+    subset(applied$parameter_rules, operation_id == retained)$status,
+    'deferred'
+  )
+  prior <- jsonlite::read_json(file.path(
+    root,
+    '.specmill/manifest.json'
+  ))$parameter_rules
+  expect_length(prior, 3L)
+  write_parameter_rules(root, list(lookup_limit = lookup_rule('Updated text.')))
+  before <- parameter_hashes(root)
+  review <- specmill::inspect_parameters(root)
+  plan <- parameter_generate(root, 'plan')
+  expect_identical(plan$parameter_rules, review$parameter_rules)
+  expect_identical(
+    specmill::inspect_client(root)$parameter_rules,
+    review$parameter_rules
+  )
+  held <- subset(review$parameter_rules, operation_id == retained)
+  expect_identical(held$status, 'deferred')
+  expect_identical(held$change, 'unchanged')
+  expect_identical(held$effective, list(lookup_rule()$description))
+  expect_identical(
+    subset(review$uses, operation_id == retained & name == 'limit')$description,
+    lookup_rule()$description
+  )
+  expect_identical(
+    subset(review$parameter_rules, operation_id != retained)$change,
+    rep('changed', 2L)
+  )
+  expect_identical(before, parameter_hashes(root))
+  cleared <- specmill::generate_client(
+    root,
+    config = 'specmill.yml',
+    mode = 'plan',
+    deferrals = list(clear = retained)
+  )
+  expect_identical(
+    subset(cleared$parameter_rules, operation_id == retained)$change,
+    'changed'
+  )
+  expect_identical(before, parameter_hashes(root))
+})

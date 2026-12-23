@@ -275,6 +275,7 @@ inspect_client <- function(
   root <- project$root
   definitions <- client_definitions(root)
   exports <- tg_parse_namespace_exports(root)
+  history <- parameter_rule_history(project)
   operations <- rule_records <- list()
   inventory <- list()
   diagnostics <- list()
@@ -285,7 +286,7 @@ inspect_client <- function(
     diagnostics <- c(diagnostics, parsed$diagnostics)
     entries <- list()
     for (operation in parsed$operations) {
-      configured <- configure_operation(operation, service)
+      configured <- inspect_parameter_configuration(operation, service, history)
       rule_records <- c(rule_records, configured$parameter_rules)
       name <- operation$name
       definition <- definitions[[name]]
@@ -370,9 +371,9 @@ inspect_client <- function(
   manual <- setdiff(intersect(exports, names(definitions)), selected_names)
   list(
     operations = operations,
-    parameter_rules = parameter_rule_report(
-      project$parameter_rules, rule_records, parameter_rule_baseline(root)
-    ),
+    parameter_rules = parameter_rule_snapshot(
+      project$parameter_rules, rule_records, history$saved, history$held
+    )$report,
     helpers = inspect_request_helpers(
       root,
       unique(c(

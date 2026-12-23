@@ -680,6 +680,7 @@ inspect_parameters <- function(
   callbacks = new.env(parent = emptyenv())
 ) {
   project <- load_project(root, config, callbacks)
+  history <- parameter_rule_history(project)
   records <- operations <- rule_records <- list()
   selected_names <- character()
   for (service in project$services) {
@@ -701,7 +702,11 @@ inspect_parameters <- function(
       status <- record$status
       reason <- record$reason %or% ''
       if (!is.null(original) && status != 'unsupported') {
-        configured <- configure_operation(original, service)
+        configured <- inspect_parameter_configuration(
+          original,
+          service,
+          history
+        )
         if (!is.null(service$prepare)) {
           status <- 'unresolved'
           reason <- 'Preparation callback not executed'
@@ -821,11 +826,12 @@ inspect_parameters <- function(
       parameters = distinct_parameters(uses),
       uses = uses,
       operations = routes,
-      parameter_rules = parameter_rule_report(
+      parameter_rules = parameter_rule_snapshot(
         project$parameter_rules,
         rule_records,
-        parameter_rule_baseline(project$root)
-      )
+        history$saved,
+        history$held
+      )$report
     ),
     parameter_review(uses)
   )
