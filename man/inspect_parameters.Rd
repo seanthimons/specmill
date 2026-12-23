@@ -56,6 +56,11 @@ distinguishes \code{absent}, \code{null} and \code{value}. \code{default_state} 
 when present, including an explicit null. Plural examples are kept separately.
 \code{reviewed_examples} preserves one input map per documentation call, including
 empty maps where that argument was omitted. No example becomes a default.
+Paging controls are client inputs. A rejected default keeps its declared
+value and public name for review, with the validation reason in
+\code{default_problem} and an \code{unsupported} status for that operation.
+Matching routes from multiple sources have one set of uses. The
+\code{operations} table keeps the individual source records.
 
 This is a review of configured declarations. Preparation callbacks, manual
 implementations, hook behavior and actual request bytes require independent

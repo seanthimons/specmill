@@ -338,3 +338,136 @@ test_that('API, group and operation provenance survive repeated names and input 
   yaml::write_yaml(project, configuration)
   expect_identical(specmill::inspect_parameters(root), review)
 })
+
+test_that('inspection follows merged sources, pagination defaults and directly mapped request bodies', {
+  root <- withr::local_tempdir()
+  file <- system.file(
+    'catalogue/schema.json',
+    package = 'specmill',
+    mustWork = TRUE
+  )
+  file.copy(file, file.path(root, c('a.json', 'b.json')))
+  writeLines(
+    c('config_version: 1', 'services: [service.yml]', 'helper: send'),
+    file.path(root, 'specmill.yml')
+  )
+  writeLines(
+    c(
+      'id: catalogue',
+      'schemas: {files: [a.json, b.json]}',
+      'operations:',
+      '  GET /items:',
+      '    pagination: {mode: page, parameter: page, start: 1, max_pages: 3}',
+      '  POST /items:',
+      '    inputs: {payload: {type: object, required: true}}',
+      '    request: {arguments: {body: {from: [params, payload]}}}'
+    ),
+    file.path(root, 'service.yml')
+  )
+  review <- specmill::inspect_parameters(root)
+  expect_setequal(review$operations$source, c('a.json', 'b.json'))
+  expect_identical(anyDuplicated(review$uses$use_id), 0L)
+  inputs <- subset(review$uses, path == '/items' & method == 'GET')
+  expect_setequal(inputs$public_name, c('page', 'all_pages', 'max_pages'))
+  expect_equal(subset(inputs, name == 'page')$default, list(1L))
+  expect_identical(
+    subset(inputs, name == 'page')$default_source,
+    'service.yml#/operations/GET ~1items/pagination/start'
+  )
+  expect_identical(subset(inputs, name == 'max_pages')$default, list(3L))
+  expect_identical(
+    subset(inputs, name == 'max_pages')$default_source,
+    'service.yml#/operations/GET ~1items/pagination/max_pages'
+  )
+  expect_identical(subset(inputs, name == 'all_pages')$default, list(TRUE))
+  expect_true(all(is.na(subset(inputs, location == 'client')$wire_name)))
+  payload <- subset(review$uses, public_name == 'payload')
+  expect_identical(payload$location, 'body')
+  expect_identical(payload$wire_location, 'body')
+  expect_true(payload$schema_required)
+  expect_match(payload$source_location, 'requestBody')
+  expect_true(length(payload$constraints[[1]]$properties) > 0L)
+})
+
+test_that('a mapped wire destination never replaces a native field and an invalid default stays inspectable', {
+  root <- withr::local_tempdir()
+  file.copy(
+    test_path('fixtures', 'parameters', 'mesh.swagger.json'),
+    file.path(root, 'mesh.json')
+  )
+  writeLines(
+    c('config_version: 1', 'services: [service.yml]', 'helper: send'),
+    file.path(root, 'specmill.yml')
+  )
+  writeLines(
+    c(
+      'id: mesh',
+      'schemas: {files: [mesh.json]}',
+      'operations:',
+      '  GET /sparql:',
+      '    request: {arguments: {query: {object: {format: {from: [params, offset]}}}}}',
+      '  GET /lookup/pair:',
+      '    parameters: {query limit: {default: 999}}'
+    ),
+    file.path(root, 'service.yml')
+  )
+  before <- parameter_hashes(root)
+  review <- specmill::inspect_parameters(root)
+  expect_identical(parameter_hashes(root), before)
+  offset <- subset(review$uses, public_name == 'offset')
+  expect_identical(offset$name, 'offset')
+  expect_identical(offset$wire_name, 'format')
+  expect_identical(offset$default, list(0L))
+  expect_identical(offset$schema_default, list(0L))
+  bad <- subset(review$uses, wrapper == 'lookupPairs' & name == 'limit')
+  expect_identical(bad$status, 'unsupported')
+  expect_equal(bad$default, list(999))
+  expect_match(bad$default_problem, 'Invalid numeric bounds')
+  expect_match(
+    subset(review$operations, wrapper == 'lookupPairs')$reason,
+    'Invalid configuration default'
+  )
+  writeLines(
+    c(
+      'config_version: 1',
+      'services: [service.yml, second.yml]',
+      'helper: send'
+    ),
+    file.path(root, 'specmill.yml')
+  )
+  writeLines(
+    c('id: other', 'schemas: {files: [mesh.json]}'),
+    file.path(root, 'second.yml')
+  )
+  expect_error(specmill::inspect_parameters(root), 'collide across services')
+})
+
+test_that('an explicit inputs map replaces inherited defaults, including the source pointer', {
+  root <- withr::local_tempdir()
+  file.copy(
+    test_path('fixtures', 'parameters', 'mesh.swagger.json'),
+    file.path(root, 'mesh.json')
+  )
+  writeLines(
+    c('config_version: 1', 'services: [service.yml]', 'helper: send'),
+    file.path(root, 'specmill.yml')
+  )
+  writeLines(
+    c(
+      'id: mesh',
+      'schemas: {files: [mesh.json]}',
+      'selection: {include: ["GET /sparql"]}',
+      'defaults:',
+      '  inputs: {rows: {type: integer, default: 4}}',
+      '  request: {arguments: {query: {object: {limit: {from: [params, rows]}}}}}',
+      'operations:',
+      '  GET /sparql:',
+      '    inputs: {rows: {type: integer, required: false}}'
+    ),
+    file.path(root, 'service.yml')
+  )
+  row <- specmill::inspect_parameters(root)$uses
+  expect_identical(row$default_state, 'omitted')
+  expect_identical(row$default_source, 'none')
+  expect_identical(row$schema_default, list(1000L))
+})

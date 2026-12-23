@@ -29,6 +29,10 @@ parameter_origin <- function(service, key, path, fallback = 'none') {
     if (tail(path, 1L) %in% names(at)) {
       return(Reduce(schema_location, path, init = label))
     }
+    # An inputs map replaces the complete inherited interface.
+    if (path[[1L]] == 'inputs' && 'inputs' %in% names(layers[[label]])) {
+      break
+    }
   }
   fallback
 }
@@ -84,7 +88,8 @@ parameter_use_table <- function(records) {
     reviewed_examples_source = text('reviewed_examples_source'),
     schema_default_state = text('schema_default_state'),
     default_state = text('default_state'),
-    default_source = text('default_source')
+    default_source = text('default_source'),
+    default_problem = text('default_problem')
   )
   for (field in c(
     'bindings',
@@ -161,6 +166,17 @@ parameter_bindings <- function(binding, public, path) {
   )
 }
 
+parameter_body <- function(op) {
+  list(
+    name = op$body_field %or% 'body',
+    location = 'body',
+    schema = op$body,
+    required = op$body_required,
+    source_location = op$body_location,
+    example = op$body_example
+  )
+}
+
 parameter_mapping <- function(original, policy, p, public, status) {
   unknown <- list(location = NULL, name = NULL, bindings = character())
   if (is.na(public)) {
@@ -196,6 +212,7 @@ parameter_mapping <- function(original, policy, p, public, status) {
   path <- paths[[1L]]
   if (identical(path, 'body') && !is.null(original$body)) {
     unknown$location <- 'body'
+    unknown$raw <- parameter_body(original)
     return(unknown)
   }
   locations <- c(
@@ -227,7 +244,7 @@ parameter_mapping <- function(original, policy, p, public, status) {
 }
 
 parameter_use <- function(
-  project,
+  context,
   service,
   original,
   configured,
@@ -235,7 +252,7 @@ parameter_use <- function(
   public_name,
   status
 ) {
-  api <- service$policy$api %or% project$package %or% 'default'
+  api <- context$api
   identity <- paste(p$location, p$name)
   body <- p$location == 'body'
   client <- p$location == 'client'
@@ -246,15 +263,18 @@ parameter_use <- function(
     public_name,
     status
   )
-  raw <- mapping$raw %or%
-    if (body) {
-      p
-    } else {
-      Find(
-        function(x) identical(paste(x$location, x$name), identity),
-        c(original$parameters, original$excluded_inputs)
-      )
-    }
+  # A native argument keeps its own declaration even when a helper sends it
+  # to another field. Only explicit client inputs borrow the target schema.
+  raw <- if (client) {
+    mapping$raw
+  } else if (body) {
+    p
+  } else {
+    Find(
+      function(x) identical(paste(x$location, x$name), identity),
+      c(original$parameters, original$excluded_inputs)
+    )
+  }
   origin <- function(path, fallback = 'none') {
     parameter_origin(service, original$key, path, fallback)
   }
@@ -285,7 +305,14 @@ parameter_use <- function(
     source <- 'none'
   } else if ('public_default' %in% names(p)) {
     default_state <- parameter_state(p, 'public_default')
-    source <- field_origin('default')
+    page_field <- pagination_default_field(p, configured$operation$paginate)
+    source <- if (!is.null(page_field)) {
+      origin(c('pagination', page_field))
+    } else if (isTRUE(p$pagination_control)) {
+      origin(c('pagination', p$name), 'generated')
+    } else {
+      field_origin('default')
+    }
     if (client && source == 'none') default_state <- 'absent'
   }
   if (!is.null(p$public_env)) {
@@ -318,6 +345,9 @@ parameter_use <- function(
       'name'
     }
   )
+  if (isTRUE(p$pagination_control)) {
+    description_source <- 'generated'
+  }
   if (!is.null(docs)) {
     description <- docs
     description_source <- origin(c('docs', 'parameters', public_name))
@@ -344,6 +374,12 @@ parameter_use <- function(
     'allOf',
     'not'
   )
+  problem <- Find(
+    function(item) {
+      identical(item$parameter, p$name) && identical(item$location, p$location)
+    },
+    configured$default_problems
+  )
   examples <- lapply(policy$docs$examples, function(call) {
     call[intersect(public_name, names(call))]
   })
@@ -363,7 +399,7 @@ parameter_use <- function(
     allow_empty_value = raw$allow_empty_value,
     api = api,
     service = service$id,
-    source = substring(original$source, nchar(project$root) + 2L),
+    source = context$source,
     source_location = raw$source_location %or% p$source_location,
     method = original$method,
     path = original$path,
@@ -373,7 +409,11 @@ parameter_use <- function(
     public_name = public_name,
     public_type = p$public_type %or%
       paste(p$schema$type %or% 'unknown', collapse = '|'),
-    status = status,
+    status = if (length(configured$default_problems) && status != 'excluded') {
+      'unsupported'
+    } else {
+      status
+    },
     type = paste(schema$type %or% 'unknown', collapse = '|'),
     required = required,
     schema_required = raw$required,
@@ -381,11 +421,17 @@ parameter_use <- function(
     description_source = description_source,
     parameter_description = raw$parameter_description,
     schema_description = if (!is.null(raw)) schema$description,
-    public_name_source = field_origin(
-      'name',
-      if (client) origin(setting) else 'generated'
-    ),
-    required_source = if (!is.null(p$public_env)) {
+    public_name_source = if (isTRUE(p$pagination_control)) {
+      'generated'
+    } else {
+      field_origin(
+        'name',
+        if (client) origin(setting) else 'generated'
+      )
+    },
+    required_source = if (isTRUE(p$pagination_control)) {
+      'generated'
+    } else if (!is.null(p$public_env)) {
       source
     } else {
       field_origin('required', if (client) origin(setting) else 'schema')
@@ -395,7 +441,10 @@ parameter_use <- function(
     enum = schema$enum,
     schema_default = schema[['default']],
     schema_default_state = parameter_state(schema, 'default'),
-    default = if (default_state == 'value') parameter_default(p),
+    default = if (default_state == 'value') {
+      if (is.null(problem)) parameter_default(p) else problem$default
+    },
+    default_problem = problem$reason,
     default_state = default_state,
     default_source = source,
     parameter_example = raw$example,
@@ -409,7 +458,7 @@ parameter_use <- function(
 }
 
 parameter_operation_uses <- function(
-  project,
+  context,
   service,
   original,
   configured,
@@ -421,7 +470,7 @@ parameter_operation_uses <- function(
   unknown <- status %in% c('unsupported', 'unresolved')
   add <- function(p, name, state = status) {
     parameter_use(
-      project,
+      context,
       service,
       original,
       configured,
@@ -432,15 +481,27 @@ parameter_operation_uses <- function(
   }
   rows <- lapply(seq_along(params), function(i) add(params[[i]], public[[i]]))
   if (!is.null(op$body)) {
-    body <- list(
-      name = op$body_field %or% 'body',
-      location = 'body',
-      schema = op$body,
-      required = op$body_required,
-      source_location = op$body_location,
-      example = op$body_example
-    )
-    rows[[length(rows) + 1L]] <- add(body, body_argument_name(op))
+    rows[[length(rows) + 1L]] <- add(parameter_body(op), body_argument_name(op))
+  }
+  if (!is.null(op$paginate)) {
+    descriptions <- pagination_argument_descriptions(op)
+    for (name in names(descriptions)) {
+      p <- list(
+        name = name,
+        location = 'client',
+        pagination_control = TRUE,
+        schema = list(
+          type = if (name == 'all_pages') 'boolean' else 'integer',
+          description = descriptions[[name]]
+        ),
+        public_default = if (name == 'all_pages') {
+          TRUE
+        } else {
+          op$paginate$max_pages
+        }
+      )
+      rows[[length(rows) + 1L]] <- add(p, name)
+    }
   }
   filtered <- Filter(
     function(p) {
@@ -493,6 +554,11 @@ parameter_operation_uses <- function(
 #' when present, including an explicit null. Plural examples are kept separately.
 #' `reviewed_examples` preserves one input map per documentation call, including
 #' empty maps where that argument was omitted. No example becomes a default.
+#' Paging controls are client inputs. A rejected default keeps its declared
+#' value and public name for review, with the validation reason in
+#' `default_problem` and an `unsupported` status for that operation.
+#' Matching routes from multiple sources have one set of uses. The
+#' `operations` table keeps the individual source records.
 #'
 #' This is a review of configured declarations. Preparation callbacks, manual
 #' implementations, hook behavior and actual request bytes require independent
@@ -511,44 +577,77 @@ inspect_parameters <- function(
 ) {
   project <- load_project(root, config, callbacks)
   records <- operations <- list()
+  selected_names <- character()
   for (service in project$services) {
     parsed <- read_service_operations(service)
+    selected_names <- c(
+      selected_names,
+      vapply(parsed$operations, `[[`, character(1), 'name')
+    )
     available <- c(parsed$operations, parsed$unsupported_operations)
     ids <- vapply(available, `[[`, character(1), 'id')
+    api <- service$policy$api %or% project$package %or% 'default'
+    relative <- function(path) substring(path, nchar(project$root) + 2L)
     for (record in parsed$inventory) {
       index <- match(record$id, ids)
-      original <- if (!is.na(index)) available[[index]]
+      original <- if (!is.na(index) && record$status != 'excluded') {
+        available[[index]]
+      }
       configured <- NULL
       status <- record$status
+      reason <- record$reason %or% ''
       if (!is.null(original) && status != 'unsupported') {
         configured <- configure_operation(original, service)
-        if (identical(configured$spec$implementation, 'existing')) {
+        if (!is.null(service$prepare)) {
+          status <- 'unresolved'
+          reason <- 'Preparation callback not executed'
+        } else if (identical(configured$spec$implementation, 'existing')) {
           status <- 'retained'
-        } else if (!is.null(configured$spec[['request']])) {
-          status <- 'mapped'
+        } else {
+          if (!is.null(configured$spec[['request']])) {
+            status <- 'mapped'
+          }
+          configured$operation$paginate <- pagination_settings(
+            configured$operation,
+            configured$spec[['pagination']],
+            service$operations[[original$key]][['pagination']]
+          )
+          configured$operation <- apply_pagination_defaults(
+            configured$operation
+          )
+          configured$default_problems <- parameter_default_diagnostics(
+            configured$operation,
+            native_transport = status != 'mapped'
+          )
+          if (length(configured$default_problems)) {
+            reason <- paste(
+              vapply(configured$default_problems, `[[`, character(1), 'reason'),
+              collapse = '; '
+            )
+          }
         }
-        if (!is.null(service$prepare)) status <- 'unresolved'
       }
       operations[[length(operations) + 1L]] <- data.frame(
         operation_id = record$id,
-        api = service$policy$api %or% project$package %or% 'default',
+        api = api,
         service = service$id,
-        source = substring(record$source, nchar(project$root) + 2L),
+        source = relative(record$source),
         method = record$method %or% NA_character_,
         path = record$path %or% NA_character_,
         wrapper = original$name %or% NA_character_,
-        status = status,
-        reason = if (status == 'unresolved') {
-          'Preparation callback not executed'
+        status = if (length(configured$default_problems)) {
+          'unsupported'
         } else {
-          record$reason %or% ''
-        }
+          status
+        },
+        reason = reason
       )
-      if (is.null(original)) {
+      # A merged operation has one interface and may have multiple sources.
+      if (is.null(original) || !is.null(records[[original$id]])) {
         next
       }
-      records[[length(records) + 1L]] <- parameter_operation_uses(
-        project,
+      records[[original$id]] <- parameter_operation_uses(
+        list(api = api, source = relative(original$source)),
         service,
         original,
         configured,
@@ -556,7 +655,14 @@ inspect_parameters <- function(
       )
     }
   }
-  uses <- parameter_use_table(unlist(records, recursive = FALSE))
+  if (anyDuplicated(tolower(selected_names))) {
+    stop('Operation names collide across services (including case)')
+  }
+  uses <- parameter_use_table(unlist(
+    records,
+    recursive = FALSE,
+    use.names = FALSE
+  ))
   routes <- if (length(operations)) {
     do.call(rbind, operations)
   } else {

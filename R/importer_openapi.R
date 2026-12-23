@@ -885,6 +885,7 @@ openapi_records_ir <- function(files, parsed, source_data, origin = '') {
           )
         )]
         result <- result[!vapply(result, is.null, logical(1))]
+        result$description <- parameter$parameter_description
         result$type <- openapi_ir_type(
           parameter$schema,
           context,
@@ -939,7 +940,8 @@ openapi_records_ir <- function(files, parsed, source_data, origin = '') {
           context,
           schema_location(at, 'requestBody')
         ),
-        form_encoding = openapi_ir_object(record$body_encoding)
+        form_encoding = openapi_ir_object(record$body_encoding),
+        source_location = openapi_ir_location(context, record$body_location)
       )
       if ('example' %in% names(record$body_example)) {
         operation$body['example'] <- record$body_example['example']

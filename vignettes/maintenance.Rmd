@@ -114,6 +114,14 @@ literal references to the public argument. A custom helper argument, a
 dynamic callback or a retained implementation may have no provable wire
 name. Check these against a local request fixture before relying on them.
 
+An argument can have one source field and a different mapped destination.
+Use `name` for the declaration and `wire_name` for the destination. A
+paginated wrapper also has client-only controls. Its page argument can get
+a default from `pagination.start`, and `max_pages` can have a reviewed limit.
+An invalid public default leaves the rejected value and its source available
+for review. Filter with `subset(uses, !is.na(default_problem))` to see why
+the generator rejected it.
+
 ## 2. Generate and verify
 
 ```{r loop, eval=FALSE}
