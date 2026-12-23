@@ -695,7 +695,11 @@ load_project <- function(
     }
     list(
       id = id,
-      setting_sources = parameter_setting_sources(config, project_defaults, entry),
+      setting_sources = parameter_setting_sources(
+        config,
+        project_defaults,
+        entry
+      ),
       authentication = service$authentication,
       files = schema_files,
       format = format,

@@ -55,6 +55,65 @@ explicit service YAML names and does not reapply `name_case`. To propose names
 for new endpoints, run `configure_client(..., name_case = 'snake_case')`, review
 its changes, and copy the accepted mappings into the existing YAML.
 
+### Inspect parameters
+
+Use `inspect_parameters()` before changing a public argument or reusing
+a description. It reads local project files without writing output or
+looking up runtime credentials. Each result is an ordinary R data frame.
+For a MeSH project grouped by tag, start with the four uses of `limit`.
+
+```{r parameter-inventory, eval=FALSE}
+inventory <- specmill::inspect_parameters(root)
+inventory$parameters[, c('api', 'location', 'name', 'n_uses')]
+limits <- subset(inventory$uses, location == 'query' & name == 'limit')
+limits[, c('service', 'wrapper', 'public_name', 'schema_default',
+           'default', 'default_state', 'default_source')]
+limits$constraints[[1]]
+subset(inventory$operations, status != 'selected')
+```
+
+The [MeSH Swagger snapshot](https://github.com/seanthimons/specmill-schemas/blob/af23ee7/captures/nlm/mesh.swagger.json)
+has 11 distinct query names across 20 uses. The descriptor, pair and term
+lookups default to 10 and allow 1 through 50. SPARQL defaults to 1000.
+The snapshot's nonstandard top-level `baseUri` fails strict Swagger validation.
+Inspection can still show its inputs. Resolve document findings before
+generation. A repeated name alone says nothing about shared meaning.
+
+For example, with the flat scaffold add a reviewed exception under the
+existing `operations` map in `apis/lookup.yml`.
+
+```yaml
+operations:
+  GET /lookup/pair:
+    parameters:
+      query limit: {name: rows, default: 12}
+```
+
+```{r parameter-source, eval=FALSE}
+uses <- specmill::inspect_parameters(root)$uses
+pair <- subset(uses, wrapper == 'lookupPairs' & name == 'limit')
+pair[, c('source', 'source_location', 'public_name', 'wire_name')]
+pair$schema_default[[1]]  # 10
+pair$default[[1]]         # 12
+pair$default_source
+# "apis/lookup.yml#/operations/GET ~1lookup~1pair/parameters/query limit/default"
+```
+
+The pointer escapes each slash in the route as `~1`. Check `default_state`
+before interpreting a list element. A missing schema annotation, omission,
+an explicit null and a required formal have different meanings. The
+`parameter_example`, `schema_example` and ordered `reviewed_examples`
+columns are evidence for examples only.
+
+Use `operation_id` to find a route's selection and `parameter_id` to
+collect all its related uses. A nested API's group ID appears as `service`.
+The `operations` table keeps excluded or unsupported routes even if the
+parser could not recover any inputs. Excluded parameters retain evidence
+with a missing public name. For a mapped input, inspect `bindings` to see
+literal references to the public argument. A custom helper argument, a
+dynamic callback or a retained implementation may have no provable wire
+name. Check these against a local request fixture before relying on them.
+
 ## 2. Generate and verify
 
 ```{r loop, eval=FALSE}

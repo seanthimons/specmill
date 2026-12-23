@@ -11,20 +11,61 @@ inspect_parameters(
 )
 }
 \arguments{
-\item{root}{Explicit existing client root directory.}
+\item{root}{Existing client project directory.}
 
-\item{config}{Project YAML path relative to root, or client hook configuration for hook validation.}
+\item{config}{Project YAML path relative to \code{root}.}
 
-\item{callbacks}{Explicit environment containing named development callbacks.}
+\item{callbacks}{Environment of named development callbacks, as in
+\code{\link[=load_project]{load_project()}}. Inspection does not run preparation or request callbacks.}
 }
 \value{
-A list of ordinary data frames. \code{parameters} groups exact names by
-API and location and includes use counts and wrapper names. \code{uses} links
-each field to its operation, source, public name, constraints and evidence.
+A list of ordinary data frames, sorted by identity.
+\itemize{
+\item \code{parameters} groups exact names by API and location. \code{n_uses} counts
+evidence rows, including excluded parameters. \code{wrappers} is a list column.
+\item \code{uses} joins to these rows by \code{parameter_id} and to routes by
+\code{operation_id}. Each \code{use_id} identifies one input. \code{location} and
+\code{name} describe the original field where known, \code{public_name} the
+R argument, and \code{wire_location} and \code{wire_name} the known binding.
+\code{bindings} records static helper references. \code{NA} means unknown or
+inapplicable. Check \code{status} before treating a use as a public argument.
+\item \code{operations} includes the selection status and reason for each
+service and route, including excluded routes and parsing failures
+with no reliable input records.
+}
 }
 \description{
 Review the public inputs of a local client without generating files or
 reading credential values.
+}
+\details{
+For flat projects the package (or \code{default}) identifies the API. For nested
+projects the API name and service (group ID) come from the API file.
+\code{source} is project-relative. \code{source_location} identifies schema evidence.
+Configuration sources use a relative file and a JSON Pointer within its YAML.
+A schema or generated fallback is labelled separately.
+
+\code{type}, \code{schema_required}, \code{constraints}, \code{enum}, \code{parameter_description},
+\code{schema_description}, and \code{schema_default} retain upstream evidence.
+\code{public_type}, \code{required}, \code{description} and \code{default} describe the
+configured interface. The list columns preserve types. \code{schema_default_state}
+distinguishes \code{absent}, \code{null} and \code{value}. \code{default_state} distinguishes
+\code{required}, \code{omitted} (implicit NULL), \code{null} (explicit NULL), \code{value},
+\code{environment} and \code{unavailable}. A value can be false, zero or empty.
+\code{parameter_example} and \code{schema_example} retain a named \code{example} entry
+when present, including an explicit null. Plural examples are kept separately.
+\code{reviewed_examples} preserves one input map per documentation call, including
+empty maps where that argument was omitted. No example becomes a default.
+
+This is a review of configured declarations. Preparation callbacks, manual
+implementations, hook behavior and actual request bytes require independent
+verification. See the \href{https://seanthimons.github.io/specmill/articles/maintenance.html#inspect-parameters}{maintenance guide}.
+}
+\examples{
+\dontrun{
+inventory <- inspect_parameters('path/to/client')
+subset(inventory$uses, location == 'query' & name == 'limit')
+}
 }
 \seealso{
 \code{\link[=inspect_client]{inspect_client()}}, \code{\link[=generate_client]{generate_client()}}

@@ -149,6 +149,7 @@ ir_request_records <- function(ir, view) {
         paste('Unknown parameter for', op$key)
       )
     }
+    excluded_inputs <- Filter(function(p) p$name %in% excluded, parameters)
     parameters <- Filter(function(p) !p$name %in% excluded, parameters)
     query <- Filter(function(p) p$location == 'query', parameters)
     path <- Filter(function(p) p$location == 'path', parameters)
@@ -215,6 +216,9 @@ ir_request_records <- function(ir, view) {
       transport_diagnostics = character(),
       ir_operation = op
     )
+    if (length(excluded_inputs)) {
+      record$excluded_inputs <- excluded_inputs
+    }
     result$operations[[length(result$operations) + 1L]] <- record
   }
   result

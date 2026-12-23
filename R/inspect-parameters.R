@@ -1,10 +1,17 @@
 # Preserve where each inherited setting came from before merging defaults.
 parameter_setting_sources <- function(config, defaults, entry) {
   file <- paste0(entry$file, '#')
-  group <- if (is.null(entry$api)) file else schema_location(paste0(file, '/groups'), entry$service$id)
+  group <- if (is.null(entry$api)) {
+    file
+  } else {
+    schema_location(paste0(file, '/groups'), entry$service$id)
+  }
   layers <- list()
-  layers[[paste0(group, '/defaults')]] <- entry$group_defaults %or% entry$service$defaults
-  if (!is.null(entry$api)) layers[[paste0(file, '/defaults')]] <- entry$api_defaults
+  layers[[paste0(group, '/defaults')]] <- entry$group_defaults %or%
+    entry$service$defaults
+  if (!is.null(entry$api)) {
+    layers[[paste0(file, '/defaults')]] <- entry$api_defaults
+  }
   layers[[paste0(config, '#/defaults')]] <- defaults
   list(group = group, layers = layers)
 }
@@ -16,7 +23,9 @@ parameter_origin <- function(service, key, path, fallback = 'none') {
   layers <- c(setNames(list(service$operations[[key]]), operation), layers)
   for (label in names(layers)) {
     at <- layers[[label]]
-    for (part in head(path, -1L)) at <- at[[part]]
+    for (part in head(path, -1L)) {
+      at <- at[[part]]
+    }
     if (tail(path, 1L) %in% names(at)) {
       return(Reduce(schema_location, path, init = label))
     }
@@ -26,34 +35,89 @@ parameter_origin <- function(service, key, path, fallback = 'none') {
 
 # Build typed columns once. List columns preserve NULL, vectors and structured values.
 parameter_use_table <- function(records) {
-  text <- function(field) vapply(records, function(x) x[[field]] %or% NA_character_, character(1), USE.NAMES = FALSE)
-  flag <- function(field) vapply(records, function(x) x[[field]] %or% NA, logical(1), USE.NAMES = FALSE)
+  text <- function(field) {
+    vapply(
+      records,
+      function(x) x[[field]] %or% NA_character_,
+      character(1),
+      USE.NAMES = FALSE
+    )
+  }
+  flag <- function(field) {
+    vapply(
+      records,
+      function(x) x[[field]] %or% NA,
+      logical(1),
+      USE.NAMES = FALSE
+    )
+  }
   result <- data.frame(
-    parameter_id = text('parameter_id'), use_id = text('use_id'),
-    api = text('api'), service = text('service'), source = text('source'),
-    source_location = text('source_location'), method = text('method'), path = text('path'),
-    wrapper = text('wrapper'), location = text('location'), name = text('name'),
-    public_name = text('public_name'), status = text('status'),
-    type = text('type'), required = flag('required'), schema_required = flag('schema_required'),
-    description = text('description'), description_source = text('description_source'),
-    parameter_description = text('parameter_description'), schema_description = text('schema_description'),
-    public_name_source = text('public_name_source'), required_source = text('required_source'),
+    parameter_id = text('parameter_id'),
+    use_id = text('use_id'),
+    operation_id = text('operation_id'),
+    wire_location = text('wire_location'),
+    wire_name = text('wire_name'),
+    style = text('style'),
+    explode = flag('explode'),
+    allow_empty_value = flag('allow_empty_value'),
+    api = text('api'),
+    service = text('service'),
+    source = text('source'),
+    source_location = text('source_location'),
+    method = text('method'),
+    path = text('path'),
+    wrapper = text('wrapper'),
+    location = text('location'),
+    name = text('name'),
+    public_name = text('public_name'),
+    status = text('status'),
+    type = text('type'),
+    public_type = text('public_type'),
+    required = flag('required'),
+    schema_required = flag('schema_required'),
+    description = text('description'),
+    description_source = text('description_source'),
+    parameter_description = text('parameter_description'),
+    schema_description = text('schema_description'),
+    public_name_source = text('public_name_source'),
+    required_source = text('required_source'),
     reviewed_examples_source = text('reviewed_examples_source'),
     schema_default_state = text('schema_default_state'),
-    default_state = text('default_state'), default_source = text('default_source')
+    default_state = text('default_state'),
+    default_source = text('default_source')
   )
-  for (field in c('constraints','enum','schema_default','default','parameter_example',
-                  'schema_example','parameter_examples','schema_examples','reviewed_examples')) {
+  for (field in c(
+    'bindings',
+    'constraints',
+    'enum',
+    'schema_default',
+    'default',
+    'parameter_example',
+    'schema_example',
+    'parameter_examples',
+    'schema_examples',
+    'reviewed_examples'
+  )) {
     result[[field]] <- unname(lapply(records, '[[', field))
   }
-  result <- result[order(result$parameter_id, result$use_id, method = 'radix'), , drop = FALSE]
+  result <- result[
+    order(result$parameter_id, result$use_id, method = 'radix'),
+    ,
+    drop = FALSE
+  ]
   rownames(result) <- NULL
   result
 }
 
 distinct_parameters <- function(uses) {
-  result <- uses[!duplicated(uses$parameter_id), c('parameter_id', 'api', 'location', 'name')]
-  groups <- split(seq_len(nrow(uses)), factor(uses$parameter_id, levels = result$parameter_id))
+  result <- uses[
+    !duplicated(uses$parameter_id),
+    c('parameter_id', 'api', 'location', 'name')
+  ]
+  groups <- split(
+    seq_len(nrow(uses)),
+    factor(uses$parameter_id, levels = result$parameter_id)
+  )
   result$n_uses <- unname(lengths(groups))
   result$wrappers <- unname(lapply(groups, function(i) unique(uses$wrapper[i])))
   rownames(result) <- NULL
@@ -61,21 +125,156 @@ distinct_parameters <- function(uses) {
 }
 
 parameter_state <- function(record, field) {
-  if (!field %in% names(record)) 'absent' else if (is.null(record[[field]])) 'null' else 'value'
+  if (!field %in% names(record)) {
+    'absent'
+  } else if (is.null(record[[field]])) {
+    'null'
+  } else {
+    'value'
+  }
 }
 
-parameter_use <- function(project, service, original, configured, p, public_name, status) {
+# Report literal references to public inputs without evaluating callbacks.
+# Only a single direct binding to a declared field identifies a wire name.
+parameter_bindings <- function(binding, public, path) {
+  if ('from' %in% names(binding)) {
+    ref <- unlist(binding$from, use.names = FALSE)
+    if (identical(ref, c('params', public))) {
+      return(list(path))
+    }
+    return(list())
+  }
+  fields <- intersect(
+    names(binding),
+    c('object', 'compact_object', 'array', 'vector')
+  )
+  if (!length(fields)) {
+    return(list())
+  }
+  children <- binding[[fields[[1L]]]]
+  keys <- names(children) %or% as.character(seq_along(children))
+  unlist(
+    lapply(seq_along(children), function(i) {
+      parameter_bindings(children[[i]], public, c(path, keys[[i]]))
+    }),
+    recursive = FALSE
+  )
+}
+
+parameter_mapping <- function(original, policy, p, public, status) {
+  unknown <- list(location = NULL, name = NULL, bindings = character())
+  if (is.na(public)) {
+    return(unknown)
+  }
+  request <- policy[['request']]
+  if (is.null(request)) {
+    if (p$location == 'client' || status == 'retained') {
+      return(unknown)
+    }
+    return(list(
+      location = p$location,
+      name = if (p$location != 'body') p$name,
+      bindings = character()
+    ))
+  }
+  paths <- unlist(
+    lapply(names(request$arguments), function(key) {
+      parameter_bindings(request$arguments[[key]], public, key)
+    }),
+    recursive = FALSE
+  )
+  unknown$bindings <- vapply(
+    paths,
+    paste,
+    character(1),
+    collapse = '.',
+    USE.NAMES = FALSE
+  )
+  if (length(paths) != 1L || status == 'retained') {
+    return(unknown)
+  }
+  path <- paths[[1L]]
+  if (identical(path, 'body') && !is.null(original$body)) {
+    unknown$location <- 'body'
+    return(unknown)
+  }
+  locations <- c(
+    query = 'query',
+    path_params = 'path',
+    headers = 'header',
+    cookies = 'cookie'
+  )
+  if (length(path) != 2L || !path[[1L]] %in% names(locations)) {
+    return(unknown)
+  }
+  location <- locations[[path[[1L]]]]
+  matched <- Find(
+    function(raw) {
+      identical(raw$location, location) &&
+        identical(raw$name, path[[2L]])
+    },
+    original$parameters
+  )
+  if (is.null(matched)) {
+    return(unknown)
+  }
+  list(
+    location = location,
+    name = matched$name,
+    bindings = unknown$bindings,
+    raw = matched
+  )
+}
+
+parameter_use <- function(
+  project,
+  service,
+  original,
+  configured,
+  p,
+  public_name,
+  status
+) {
   api <- service$policy$api %or% project$package %or% 'default'
   identity <- paste(p$location, p$name)
   body <- p$location == 'body'
   client <- p$location == 'client'
-  raw <- if (body) p else Find(function(x) identical(paste(x$location, x$name), identity),
-                                c(original$parameters, original$excluded_inputs))
-  origin <- function(path, fallback = 'none') parameter_origin(service, original$key, path, fallback)
-  setting <- if (body) 'body' else if (client) {
-    c(if (isTRUE(configured$operation$explicit_inputs)) 'inputs' else 'extra_parameters', p$name)
-  } else c('parameters', identity)
-  field_origin <- function(name, fallback = 'none') origin(c(setting, name), fallback)
+  mapping <- parameter_mapping(
+    original,
+    configured$spec,
+    p,
+    public_name,
+    status
+  )
+  raw <- mapping$raw %or%
+    if (body) {
+      p
+    } else {
+      Find(
+        function(x) identical(paste(x$location, x$name), identity),
+        c(original$parameters, original$excluded_inputs)
+      )
+    }
+  origin <- function(path, fallback = 'none') {
+    parameter_origin(service, original$key, path, fallback)
+  }
+  setting <- if (body) {
+    'body'
+  } else if (client) {
+    c(
+      if (isTRUE(configured$operation$explicit_inputs)) {
+        'inputs'
+      } else {
+        'extra_parameters'
+      },
+      p$name
+    )
+  } else {
+    c('parameters', identity)
+  }
+  field_origin <- function(name, fallback = 'none') {
+    origin(c(setting, name), fallback)
+  }
   schema <- raw$validation_schema %or% raw$schema %or% p$schema
   required <- isTRUE(p$public_required %or% p$required)
   policy <- configured$spec
@@ -105,81 +304,279 @@ parameter_use <- function(project, service, original, configured, p, public_name
   }
   docs <- if (!is.na(public_name)) policy$docs$parameters[[public_name]]
   description <- if (body) {
-    configured$operation$body_description %or% 'Request body.'
-  } else p$schema$description %or% p$name
-  description_source <- field_origin('description', if (body) 'generated' else if (!is.null(schema$description) && !client) 'schema' else 'name')
+    body_argument_description(configured$operation %or% original)
+  } else {
+    p$schema$description %or% p$name
+  }
+  description_source <- field_origin(
+    'description',
+    if (body) {
+      'generated'
+    } else if (!is.null(schema$description) && !client) {
+      'schema'
+    } else {
+      'name'
+    }
+  )
   if (!is.null(docs)) {
     description <- docs
     description_source <- origin(c('docs', 'parameters', public_name))
   }
-  constraints <- c('minimum','maximum','exclusiveMinimum','exclusiveMaximum','multipleOf',
-                   'minLength','maxLength','pattern','format','nullable','minItems','maxItems',
-                   'uniqueItems','items','properties','required','oneOf','anyOf','allOf','not')
-  examples <- lapply(policy$docs$examples, function(call) call[intersect(public_name, names(call))])
+  constraints <- c(
+    'minimum',
+    'maximum',
+    'exclusiveMinimum',
+    'exclusiveMaximum',
+    'multipleOf',
+    'minLength',
+    'maxLength',
+    'pattern',
+    'format',
+    'nullable',
+    'minItems',
+    'maxItems',
+    'uniqueItems',
+    'items',
+    'properties',
+    'required',
+    'oneOf',
+    'anyOf',
+    'allOf',
+    'not'
+  )
+  examples <- lapply(policy$docs$examples, function(call) {
+    call[intersect(public_name, names(call))]
+  })
   list(
-    parameter_id = paste(api, identity), use_id = paste(original$id, identity),
-    api = api, service = service$id, source = substring(original$source, nchar(project$root) + 2L),
-    source_location = p$source_location, method = original$method, path = original$path,
-    wrapper = original$name, location = p$location, name = p$name, public_name = public_name,
-    status = status, type = paste(schema$type %or% 'unknown', collapse = '|'),
-    required = required, schema_required = raw$required,
-    description = description, description_source = description_source,
+    parameter_id = paste(
+      api,
+      raw$location %or% p$location,
+      raw$name %or% p$name
+    ),
+    use_id = paste(original$id, identity),
+    operation_id = original$id,
+    wire_location = mapping$location,
+    wire_name = mapping$name,
+    bindings = mapping$bindings,
+    style = raw$style,
+    explode = raw$explode,
+    allow_empty_value = raw$allow_empty_value,
+    api = api,
+    service = service$id,
+    source = substring(original$source, nchar(project$root) + 2L),
+    source_location = raw$source_location %or% p$source_location,
+    method = original$method,
+    path = original$path,
+    wrapper = original$name,
+    location = raw$location %or% p$location,
+    name = raw$name %or% p$name,
+    public_name = public_name,
+    public_type = p$public_type %or%
+      paste(p$schema$type %or% 'unknown', collapse = '|'),
+    status = status,
+    type = paste(schema$type %or% 'unknown', collapse = '|'),
+    required = required,
+    schema_required = raw$required,
+    description = description,
+    description_source = description_source,
     parameter_description = raw$parameter_description,
-    schema_description = if (!client) schema$description,
-    public_name_source = field_origin('name', if (client) origin(setting) else 'generated'),
-    required_source = if (!is.null(p$public_env)) source else field_origin('required', if (client) origin(setting) else 'schema'),
-    reviewed_examples_source = origin(c('docs','examples')),
-    constraints = schema[intersect(constraints,names(schema))],
-    enum = schema$enum, schema_default = schema[['default']],
-    schema_default_state = parameter_state(schema,'default'),
+    schema_description = if (!is.null(raw)) schema$description,
+    public_name_source = field_origin(
+      'name',
+      if (client) origin(setting) else 'generated'
+    ),
+    required_source = if (!is.null(p$public_env)) {
+      source
+    } else {
+      field_origin('required', if (client) origin(setting) else 'schema')
+    },
+    reviewed_examples_source = origin(c('docs', 'examples')),
+    constraints = schema[intersect(constraints, names(schema))],
+    enum = schema$enum,
+    schema_default = schema[['default']],
+    schema_default_state = parameter_state(schema, 'default'),
     default = if (default_state == 'value') parameter_default(p),
-    default_state = default_state, default_source = source,
-    parameter_example = raw$example, parameter_examples = raw$parameter_examples,
-    schema_example = if (body || !identical(original$schema_version, '2.0')) schema[intersect('example', names(schema))],
+    default_state = default_state,
+    default_source = source,
+    parameter_example = raw$example,
+    parameter_examples = raw$parameter_examples,
+    schema_example = if (body || !identical(original$schema_version, '2.0')) {
+      schema[intersect('example', names(schema))]
+    },
     schema_examples = schema[['examples']],
     reviewed_examples = examples
   )
+}
+
+parameter_operation_uses <- function(
+  project,
+  service,
+  original,
+  configured,
+  status
+) {
+  op <- configured$operation %or% original
+  params <- op$parameters
+  public <- parameter_names(params)
+  unknown <- status %in% c('unsupported', 'unresolved')
+  add <- function(p, name, state = status) {
+    parameter_use(
+      project,
+      service,
+      original,
+      configured,
+      p,
+      if (unknown) NA_character_ else name,
+      state
+    )
+  }
+  rows <- lapply(seq_along(params), function(i) add(params[[i]], public[[i]]))
+  if (!is.null(op$body)) {
+    body <- list(
+      name = op$body_field %or% 'body',
+      location = 'body',
+      schema = op$body,
+      required = op$body_required,
+      source_location = op$body_location,
+      example = op$body_example
+    )
+    rows[[length(rows) + 1L]] <- add(body, body_argument_name(op))
+  }
+  filtered <- Filter(
+    function(p) {
+      id <- paste(p$location, p$name)
+      isTRUE(configured$spec$parameters[[id]]$exclude)
+    },
+    original$parameters
+  )
+  for (p in c(filtered, original$excluded_inputs)) {
+    rows[[length(rows) + 1L]] <- add(p, NA_character_, 'excluded')
+  }
+  rows
 }
 
 #' Inspect distinct parameters and their uses
 #'
 #' Review the public inputs of a local client without generating files or
 #' reading credential values.
-#' @inheritParams inspect_client
-#' @return A list of ordinary data frames. `parameters` groups exact names by
-#'   API and location and includes use counts and wrapper names. `uses` links
-#'   each field to its operation, source, public name, constraints and evidence.
+#' @param root Existing client project directory.
+#' @param config Project YAML path relative to `root`.
+#' @param callbacks Environment of named development callbacks, as in
+#'   [load_project()]. Inspection does not run preparation or request callbacks.
+#' @return A list of ordinary data frames, sorted by identity.
+#'   * `parameters` groups exact names by API and location. `n_uses` counts
+#'     evidence rows, including excluded parameters. `wrappers` is a list column.
+#'   * `uses` joins to these rows by `parameter_id` and to routes by
+#'     `operation_id`. Each `use_id` identifies one input. `location` and
+#'     `name` describe the original field where known, `public_name` the
+#'     R argument, and `wire_location` and `wire_name` the known binding.
+#'     `bindings` records static helper references. `NA` means unknown or
+#'     inapplicable. Check `status` before treating a use as a public argument.
+#'   * `operations` includes the selection status and reason for each
+#'     service and route, including excluded routes and parsing failures
+#'     with no reliable input records.
+#' @details
+#' For flat projects the package (or `default`) identifies the API. For nested
+#' projects the API name and service (group ID) come from the API file.
+#' `source` is project-relative. `source_location` identifies schema evidence.
+#' Configuration sources use a relative file and a JSON Pointer within its YAML.
+#' A schema or generated fallback is labelled separately.
+#'
+#' `type`, `schema_required`, `constraints`, `enum`, `parameter_description`,
+#' `schema_description`, and `schema_default` retain upstream evidence.
+#' `public_type`, `required`, `description` and `default` describe the
+#' configured interface. The list columns preserve types. `schema_default_state`
+#' distinguishes `absent`, `null` and `value`. `default_state` distinguishes
+#' `required`, `omitted` (implicit NULL), `null` (explicit NULL), `value`,
+#' `environment` and `unavailable`. A value can be false, zero or empty.
+#' `parameter_example` and `schema_example` retain a named `example` entry
+#' when present, including an explicit null. Plural examples are kept separately.
+#' `reviewed_examples` preserves one input map per documentation call, including
+#' empty maps where that argument was omitted. No example becomes a default.
+#'
+#' This is a review of configured declarations. Preparation callbacks, manual
+#' implementations, hook behavior and actual request bytes require independent
+#' verification. See the [maintenance guide](https://seanthimons.github.io/specmill/articles/maintenance.html#inspect-parameters).
+#' @examples
+#' \dontrun{
+#' inventory <- inspect_parameters('path/to/client')
+#' subset(inventory$uses, location == 'query' & name == 'limit')
+#' }
 #' @seealso [inspect_client()], [generate_client()]
 #' @export
-inspect_parameters <- function(root, config = 'specmill.yml', callbacks = new.env(parent = emptyenv())) {
+inspect_parameters <- function(
+  root,
+  config = 'specmill.yml',
+  callbacks = new.env(parent = emptyenv())
+) {
   project <- load_project(root, config, callbacks)
-  records <- list()
+  records <- operations <- list()
   for (service in project$services) {
     parsed <- read_service_operations(service)
-    for (original in parsed$operations) {
-      configured <- configure_operation(original, service)
-      params <- configured$operation$parameters
-      public <- parameter_names(params)
-      add <- function(p, name, status = 'selected') {
-        records[[length(records)+1L]] <<- parameter_use(
-          project, service, original, configured, p, name, status
-        )
-      }
-      for (i in seq_along(params)) add(params[[i]], public[[i]])
-      op <- configured$operation
-      if (!is.null(op$body)) {
-        body <- list(name = op$body_field %or% 'body', location = 'body', schema = op$body,
-                     required = op$body_required, source_location = op$body_location, example = op$body_example)
-        add(body, body_argument_name(op))
-      }
-      for (p in c(original$parameters, original$excluded_inputs)) {
-        id <- paste(p$location, p$name)
-        if (isTRUE(configured$spec$parameters[[id]]$exclude) || p$name %in% original$excluded_parameters) {
-          add(p, NA_character_, 'excluded')
+    available <- c(parsed$operations, parsed$unsupported_operations)
+    ids <- vapply(available, `[[`, character(1), 'id')
+    for (record in parsed$inventory) {
+      index <- match(record$id, ids)
+      original <- if (!is.na(index)) available[[index]]
+      configured <- NULL
+      status <- record$status
+      if (!is.null(original) && status != 'unsupported') {
+        configured <- configure_operation(original, service)
+        if (identical(configured$spec$implementation, 'existing')) {
+          status <- 'retained'
+        } else if (!is.null(configured$spec[['request']])) {
+          status <- 'mapped'
         }
+        if (!is.null(service$prepare)) status <- 'unresolved'
       }
+      operations[[length(operations) + 1L]] <- data.frame(
+        operation_id = record$id,
+        api = service$policy$api %or% project$package %or% 'default',
+        service = service$id,
+        source = substring(record$source, nchar(project$root) + 2L),
+        method = record$method %or% NA_character_,
+        path = record$path %or% NA_character_,
+        wrapper = original$name %or% NA_character_,
+        status = status,
+        reason = if (status == 'unresolved') {
+          'Preparation callback not executed'
+        } else {
+          record$reason %or% ''
+        }
+      )
+      if (is.null(original)) {
+        next
+      }
+      records[[length(records) + 1L]] <- parameter_operation_uses(
+        project,
+        service,
+        original,
+        configured,
+        status
+      )
     }
   }
-  uses <- parameter_use_table(records)
-  list(parameters = distinct_parameters(uses), uses = uses)
+  uses <- parameter_use_table(unlist(records, recursive = FALSE))
+  routes <- if (length(operations)) {
+    do.call(rbind, operations)
+  } else {
+    data.frame(
+      operation_id = character(),
+      api = character(),
+      service = character(),
+      source = character(),
+      method = character(),
+      path = character(),
+      wrapper = character(),
+      status = character(),
+      reason = character()
+    )
+  }
+  routes <- routes[
+    order(routes$operation_id, routes$source, method = 'radix'),
+    ,
+    drop = FALSE
+  ]
+  rownames(routes) <- NULL
+  list(parameters = distinct_parameters(uses), uses = uses, operations = routes)
 }

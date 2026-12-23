@@ -1255,8 +1255,13 @@ openapi_read_records <- function(files, view) {
               }
               excluded_inputs <- lapply(which(drop), function(index) {
                 p <- params[[index]]
-                list(name = p$name, location = p[['in']], required = isTRUE(p$required),
-                     schema = p$schema %or% p, source_location = parameter_locations[[index]])
+                list(
+                  name = p$name,
+                  location = p[['in']],
+                  required = isTRUE(p$required),
+                  schema = p$schema %or% p,
+                  source_location = parameter_locations[[index]]
+                )
               })
               params <- params[!drop]
               parameter_locations <- parameter_locations[!drop]
@@ -1650,7 +1655,9 @@ openapi_read_records <- function(files, view) {
                 if (!is.null(p$schema) && !is.null(p$description)) {
                   list(parameter_description = p$description)
                 },
-                if (!is.null(p[['examples']])) list(parameter_examples = p[['examples']]),
+                if (!is.null(p[['examples']])) {
+                  list(parameter_examples = p[['examples']])
+                },
                 if (!is.null(validation_schema)) {
                   list(validation_schema = validation_schema)
                 }

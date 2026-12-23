@@ -76,6 +76,15 @@ validate_documentation <- function(docs) {
   invisible(docs)
 }
 
+body_argument_description <- function(op) {
+  op$body_description %or%
+    if (identical(op$body_media, 'application/octet-stream')) {
+      'Raw vector of bytes to upload as application/octet-stream.'
+    } else {
+      'Request body.'
+    }
+}
+
 operation_documentation <- function(op, policy = list()) {
   validate_documentation(policy)
   parameters <- parameter_names(op$parameters)
@@ -139,15 +148,9 @@ operation_documentation <- function(op, policy = list()) {
     character(1)
   )
   if (!is.null(op$body)) {
-    body_text <- if (!is.null(policy$parameters[[body_argument]])) {
-      prose(policy$parameters[[body_argument]])
-    } else if (!is.null(op$body_description)) {
-      prose(op$body_description)
-    } else if (identical(op$body_media, 'application/octet-stream')) {
-      'Raw vector of bytes to upload as application/octet-stream.'
-    } else {
-      'Request body.'
-    }
+    body_text <- prose(
+      policy$parameters[[body_argument]] %or% body_argument_description(op)
+    )
     if (!is.null(op$opaque_body)) {
       body_text <- paste(
         body_text,
