@@ -139,6 +139,22 @@ multi_api_acceptance <- function() {
   stopifnot(length(plan$operations) == 3L, !length(plan$diagnostics))
   specmill::generate_client(validation = FALSE, root, config = 'specmill.yml', mode = 'apply')
   specmill::generate_client(validation = FALSE, root, config = 'specmill.yml', mode = 'check')
+  callr::r(
+    function() {
+      stopifnot(!requireNamespace('specmill', quietly = TRUE))
+      library(multitest)
+      exports <- getNamespaceExports('multitest')
+      stopifnot(identical(grep('sitrep$', exports, value = TRUE), 'multitest_sitrep'))
+      lines <- capture.output(report <- multitest::multitest_sitrep())
+      stopifnot(
+        length(lines) > 0L,
+        setequal(report$checks$service, c('renamed_multitest', 'second_items')),
+        all(report$checks$target == 'override'), all(report$checks$outcome == 'skipped'),
+        identical(report$credentials$variable, c('MULTITEST_RENAMED_KEY', 'MULTITEST_SECOND_KEY'))
+      )
+    },
+    libpath = standalone_library(root)
+  )
   runtime <- new.env(parent = baseenv())
   for (file in list.files(file.path(root, 'R'), full.names = TRUE)) {
     sys.source(file, runtime)

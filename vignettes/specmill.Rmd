@@ -118,6 +118,7 @@ Initialization writes immediately and refuses existing-file conflicts. It create
 |---|---|
 | `DESCRIPTION`, `LICENSE` | Package identity, dependencies, and your license |
 | `R/api_request.R` | Client-owned httr2 transport for JSON/binary bodies, headers, query values, and generated authentication |
+| `R/api_sitrep.R` | Generated on the first wrapper generation from the scaffolded `sitrep: {}` setting. See [client diagnostics](troubleshooting.html#client-diagnostics). |
 | `R/api_options.R` | Client-owned `<package>_run_verbose()` and `<package>_dry_run()` setters for package-scoped session options |
 | `schema/openapi.json` | Local schema copy; YAML inputs keep `.yaml` or `.yml` |
 | `.specmill/helpers/api_request.json` | Initial transport source and settings for later helper comparisons |

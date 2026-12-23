@@ -217,6 +217,7 @@ load_project <- function(
       'package',
       'formatter',
       'callback_files',
+      'sitrep',
       'authentication',
       'selection',
       'helper',
@@ -304,6 +305,18 @@ load_project <- function(
   }
   if (!is.null(package)) {
     config_string(package, 'package')
+  }
+  if (!is.null(project$sitrep)) {
+    config_fields(project$sitrep, character(), 'sitrep')
+    if (is.null(package) || !grepl('^[A-Za-z][A-Za-z0-9.]*$', package) ||
+        endsWith(package, '.')) {
+      stop('sitrep requires a valid package name')
+    }
+    description <- file.path(root, 'DESCRIPTION')
+    if (file.exists(description) &&
+        !identical(package, unname(read.dcf(description)[1L, 'Package']))) {
+      stop('sitrep package name conflicts with DESCRIPTION')
+    }
   }
   inputs <- c(project_file)
   if (!is.null(project$callback_files)) {
@@ -991,6 +1004,7 @@ load_project <- function(
     package = package,
     formatter = project$formatter,
     authentication = project$authentication,
+    sitrep = project$sitrep,
     validation = schema_validation_policy(project$validation %or% TRUE)
   )
 }

@@ -37,11 +37,12 @@ configuration_name_diagnostics <- function(operations, package) {
   public_names <- vapply(operations, `[[`, character(1), 'name')
   collisions <- duplicated(tolower(public_names)) |
     duplicated(tolower(public_names), fromLast = TRUE) |
-    public_names %in%
+    tolower(public_names) %in%
       c(
         'api_request',
+        'api_sitrep',
         'run_hook',
-        paste0(package, c('_run_verbose', '_dry_run'))
+        paste0(tolower(package), c('_run_verbose', '_dry_run', '_sitrep'))
       )
   lapply(which(collisions), function(i) {
     diagnostic <- list(
@@ -113,7 +114,7 @@ configuration_proposal <- function(
         group <- 'group'
       }
       if (
-        grepl('^[0-9]|^(con|prn|aux|nul|com[0-9]|lpt[0-9]|api_request)$', group)
+        grepl('^[0-9]|^(con|prn|aux|nul|com[0-9]|lpt[0-9]|api_request|api_sitrep)$', group)
       ) {
         group <- paste0('group_', group)
       }
@@ -251,6 +252,7 @@ configuration_proposal <- function(
     ),
     helper = 'api_request',
     documentation = TRUE,
+    sitrep = setNames(list(), character()),
     defaults = list(
       implementation = 'generated',
       request_controls = list(
@@ -282,6 +284,7 @@ configuration_proposal <- function(
         selection = '# Package-wide limits: services cannot re-enable these excluded methods or paths.',
         helper = '# Default runtime helper; services may override it.',
         documentation = '# Generate help and exports unless a service overrides this setting.',
+        sitrep = '# Generate one package situation report. Empty settings enable no network checks.',
         defaults = '# Shared settings; service defaults and individual overrides take precedence.\n# Request controls: seconds per attempt, retries after the first attempt, and explicit write replay permission.\n# Runtime package.request options override these generated defaults.\n# Keep function names and output files in service YAML.',
         authentication = paste(
           '# Schema security scheme -> environment variable name. Never put tokens here.',

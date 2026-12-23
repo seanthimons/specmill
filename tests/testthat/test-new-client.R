@@ -184,7 +184,7 @@ new_client_acceptance <- function() {
   specmill::generate_client(validation = FALSE, root, config = 'specmill.yml', mode = 'plan')
   stopifnot(identical(original, hashes()))
   specmill::generate_client(validation = FALSE, root, config = 'specmill.yml', mode = 'apply')
-  controls <- paste0('temporarycatalogue_', c('dry_run', 'run_verbose'))
+  controls <- paste0('temporarycatalogue_', c('dry_run', 'run_verbose', 'sitrep'))
   control_docs <- file.path(root, 'man', paste0(controls, '.Rd'))
   stopifnot(all(file.exists(control_docs)))
   for (i in seq_along(controls)) {
@@ -236,46 +236,6 @@ new_client_acceptance <- function() {
   specmill::generate_client(validation = FALSE, root, config = 'specmill.yml', mode = 'check')
   writeLines(policy, policy_path)
   specmill::generate_client(validation = FALSE, root, config = 'specmill.yml', mode = 'apply')
-  library <- tempfile('standalone-client-library-')
-  dir.create(library)
-  install_log <- tempfile('client-install-')
-  status <- system2(
-    file.path(
-      R.home('bin'),
-      if (.Platform$OS.type == 'windows') 'R.exe' else 'R'
-    ),
-    c('CMD', 'INSTALL', paste0('--library=', shQuote(library)), shQuote(root)),
-    stdout = install_log,
-    stderr = install_log
-  )
-  if (status != 0L) {
-    stop(paste(readLines(install_log), collapse = '\n'))
-  }
-  libraries <- .libPaths()[!file.exists(file.path(.libPaths(), 'specmill'))]
-  runtime_packages <- c('httr2', 'jsonlite', 'curl')
-  stopifnot(all(
-    runtime_packages %in%
-      trimws(sub(' *\\(.*', '', strsplit(
-        read.dcf(file.path(root, 'DESCRIPTION'))[1L, 'Imports'],
-        ',',
-        fixed = TRUE
-      )[[1L]]))
-  ))
-  dependencies <- unique(c(
-    runtime_packages,
-    unlist(tools::package_dependencies(
-      runtime_packages,
-      utils::installed.packages(),
-      which = c('Depends', 'Imports', 'LinkingTo'),
-      recursive = TRUE
-    ))
-  ))
-  for (package in setdiff(dependencies, 'R')) {
-    source <- find.package(package)
-    if (!dirname(source) %in% libraries) {
-      stopifnot(file.copy(source, library, recursive = TRUE))
-    }
-  }
   callr::r(
     function() {
       stopifnot(!requireNamespace('specmill', quietly = TRUE))
@@ -283,10 +243,18 @@ new_client_acceptance <- function() {
       previous <- options()
       requireNamespace('temporarycatalogue', quietly = TRUE)
       stopifnot(identical(previous, options()))
+      stopifnot(!'sitrep' %in% getNamespaceExports('temporarycatalogue'))
+      lines <- capture.output(report <- withVisible(temporarycatalogue::temporarycatalogue_sitrep()))
+      stopifnot(
+        !report$visible,
+        identical(report$value$version, '0.0.0.9000'),
+        identical(report$value$checks$target, 'override'),
+        any(grepl('No approved probe', lines, fixed = TRUE))
+      )
       result <- temporarycatalogue::get_item('installed', 'fr')
       stopifnot(result$method == 'GET', result$path == '/items/installed')
     },
-    libpath = c(library, libraries)
+    libpath = standalone_library(root)
   )
   runtime <- new.env(parent = baseenv())
   for (file in list.files(file.path(root, 'R'), full.names = TRUE)) {

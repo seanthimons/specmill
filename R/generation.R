@@ -1818,6 +1818,7 @@ generate_client <- function(
   prune <- prune_request(prune)
   prune_confirm(confirm)
   authentication <- NULL
+  sitrep <- NULL
   if (
     !is.character(artifacts) ||
       !length(artifacts) ||
@@ -1846,6 +1847,7 @@ generate_client <- function(
   if (!is.null(config)) {
     project <- load_project(root, config, callbacks, absent_overrides)
     authentication <- project$authentication
+    sitrep <- project$sitrep
     services <- project$services
     inputs <- project$inputs
     formatter <- project$formatter
@@ -2180,6 +2182,9 @@ generate_client <- function(
     stop('Wrapper name collides with a helper or callback')
   }
   runtime_definitions <- client_definitions(root)
+  if (!is.null(sitrep)) {
+    check_sitrep_name(root, project$package, operation_names, baseline$files)
+  }
   controls <- names(Filter(function(x) basename(x$file_path) == 'api_options.R', runtime_definitions))
   if (any(operation_names %in% controls)) {
     stop('Operation collides with a client session control; supply a name override')
@@ -3181,6 +3186,15 @@ generate_client <- function(
       fixed = TRUE
     )
     owners[['R/api_auth.R']] <- 'specmill authentication'
+  }
+  if (!is.null(sitrep)) {
+    if ('r/api_sitrep.r' %in% tolower(names(desired))) {
+      stop('Wrapper file collides with R/api_sitrep.R')
+    }
+    desired[['R/api_sitrep.R']] <- render_sitrep(
+      project, configured_operations, runtime_definitions
+    )
+    owners[['R/api_sitrep.R']] <- 'specmill sitrep'
   }
   wrapper_sources <- desired[grepl('^R/', names(desired))]
   if (any(grepl('.api_validation$', wrapper_sources, fixed = TRUE))) {
