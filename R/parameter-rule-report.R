@@ -4,28 +4,38 @@ parameter_rule_history <- function(project) {
   file <- project_path(project$root, '.specmill/manifest.json')
   baseline <- if (file.exists(file)) jsonlite::read_json(file) else list()
   saved <- baseline$parameter_rules %or% list()
-  held <- character()
-  for (id in intersect(
-    names(baseline$deferrals),
-    vapply(saved, `[[`, character(1), 'operation_id')
-  )) {
-    record <- baseline$deferrals[[id]]
-    if (!deferral_record(record)) {
+  list(
+    saved = saved,
+    held = character(),
+    deferrals = if (length(saved) || length(project$parameter_rules)) {
+      baseline$deferrals
+    }
+  )
+}
+
+inspect_rule_deferrals <- function(history, inventory, root) {
+  if (!length(history$deferrals)) {
+    return(history)
+  }
+  # Deferrals can predate the catalogue. A removed route is no longer in
+  # this inventory, even when the source file and its enrollment remain.
+  for (entry in inventory) {
+    record <- history$deferrals[[entry$id]]
+    if (!is.list(record)) {
       next
     }
-    path <- project_path(project$root, record$source)
-    if (!file.exists(path)) {
+    if (!identical(record$source, substring(entry$source, nchar(root) + 2L))) {
       next
     }
     fingerprint <- tryCatch(
-      operation_fingerprint(path, record$key),
+      operation_fingerprint(entry$source, record$key),
       error = function(e) NULL
     )
     if (deferral_state(record, fingerprint, FALSE)$state != 'retry') {
-      held <- c(held, id)
+      history$held <- c(history$held, entry$id)
     }
   }
-  list(saved = saved, held = held)
+  history
 }
 
 # A deferred wrapper retains the help it had at the last successful apply.

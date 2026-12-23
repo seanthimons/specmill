@@ -282,6 +282,7 @@ inspect_client <- function(
   testing <- list()
   for (service in project$services) {
     parsed <- read_service_operations(service)
+    history <- inspect_rule_deferrals(history, parsed$inventory, root)
     inventory <- c(inventory, parsed$inventory)
     diagnostics <- c(diagnostics, parsed$diagnostics)
     entries <- list()

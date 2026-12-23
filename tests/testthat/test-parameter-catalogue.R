@@ -566,4 +566,68 @@ test_that('deferred wrappers keep their last applied rule and history until a re
     'changed'
   )
   expect_identical(before, parameter_hashes(root))
+
+  # The schema no longer has this route. Its old deferral must not turn a
+  # lost match into a claim that the current schema still contains it.
+  file <- parameter_policy_file(root)
+  policy <- read_parameter_policy(file)
+  policy$selection$include <- setdiff(
+    policy$selection$include,
+    'GET /lookup/term'
+  )
+  policy$names[['GET /lookup/term']] <- NULL
+  yaml::write_yaml(policy, file)
+  parameter_schema_edit(root, function(doc) {
+    doc$paths[['/lookup/term']] <- NULL
+    doc
+  })
+  before <- parameter_hashes(root)
+  removed <- parameter_generate(root, 'plan')$parameter_rules
+  expect_identical(subset(removed, operation_id == retained)$status, 'removed')
+  expect_identical(removed, specmill::inspect_parameters(root)$parameter_rules)
+  expect_identical(removed, specmill::inspect_client(root)$parameter_rules)
+  expect_identical(before, parameter_hashes(root))
+})
+
+test_that('a new catalogue cannot enroll a previously deferred wrapper', {
+  root <- withr::local_tempdir()
+  parameter_client(root)
+  parameter_generate(root, 'apply')
+  retained <- 'lookup GET /lookup/term'
+  original <- subset(
+    specmill::inspect_parameters(root)$uses,
+    operation_id == retained & name == 'limit'
+  )$description
+  specmill::generate_client(
+    root,
+    config = 'specmill.yml',
+    mode = 'apply',
+    deferrals = list(enroll = setNames('Hold this revision', retained))
+  )
+  write_parameter_rules(root, list(lookup_limit = lookup_rule()))
+  before <- parameter_hashes(root)
+  plan <- parameter_generate(root, 'plan')
+  review <- specmill::inspect_parameters(root)
+  expect_equal(nrow(plan$parameter_rules), 2L)
+  expect_false(retained %in% plan$parameter_rules$operation_id)
+  expect_identical(review$parameter_rules, plan$parameter_rules)
+  expect_identical(
+    specmill::inspect_client(root)$parameter_rules,
+    plan$parameter_rules
+  )
+  expect_identical(
+    subset(review$uses, operation_id == retained & name == 'limit')$description,
+    original
+  )
+  retry <- specmill::generate_client(
+    root,
+    config = 'specmill.yml',
+    mode = 'plan',
+    deferrals = list(clear = retained)
+  )
+  expect_identical(
+    subset(retry$parameter_rules, operation_id == retained)$change,
+    'new'
+  )
+  expect_identical(before, parameter_hashes(root))
 })

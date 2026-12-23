@@ -270,9 +270,12 @@ Look for a local `exception`, a rule `shadowed` by narrower policy, an
 with the last wrapper apply recorded in the ownership manifest. Review
 `new`, `changed` and `lost` rows. An absent route has status `removed`.
 Both exclusion forms produce exceptions. For a `deferred` wrapper, the
-report keeps the last applied wording until a retry. Check the ordinary
-schema changes too. A protected grouped file can still contain a retired
-wrapper. Review that file separately before applying.
+report keeps the last applied wording until a retry. If you add the first
+rule while a wrapper is deferred, that wrapper joins the rule on retry.
+A route removed from the schema loses its match even if its deferral
+record remains. Check the ordinary schema changes too. A protected grouped
+file can still contain a retired wrapper. Review that file separately
+before applying.
 
 A new compatible route automatically inherits the rule when it enters
 the selected group. A service with a fixed `selection.include` list still

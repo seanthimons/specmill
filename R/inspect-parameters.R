@@ -685,6 +685,7 @@ inspect_parameters <- function(
   selected_names <- character()
   for (service in project$services) {
     parsed <- read_service_operations(service)
+    history <- inspect_rule_deferrals(history, parsed$inventory, project$root)
     selected_names <- c(
       selected_names,
       vapply(parsed$operations, `[[`, character(1), 'name')
