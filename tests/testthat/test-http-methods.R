@@ -211,7 +211,8 @@ http_methods_acceptance <- function() {
       c(
         'export(call_trace)',
         'export(methodsclient_dry_run)',
-        'export(methodsclient_run_verbose)'
+        'export(methodsclient_run_verbose)',
+        'export(methodsclient_sitrep)'
       )
     )
   )
