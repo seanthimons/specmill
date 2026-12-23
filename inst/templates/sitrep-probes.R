@@ -5,7 +5,7 @@
       value
     })), error = function(e) NULL)
   }
-  resolve <- function(target) {
+  resolve <- function(target, path) {
     state <- sessions[[target$service]]
     if (state$invalid) base::return(NULL)
     url <- state$url
@@ -26,10 +26,13 @@
       source <- 'default'
     }
     if (!valid_url(url)) base::return(NULL)
-    host <- base::tolower(base::sub('[.]$', '', curl::curl_parse_url(url)$host))
-    local_only <- base::grepl('(^|[.])localhost$|[.]local$|^(0|127)[.]|^169[.]254[.]', host) ||
-      base::grepl('^\\[(::1?\\]|::ffff:(0|127|169[.]254)[.]|fe[89ab][0-9a-f]:)', host)
-    base::list(url = url, source = source, local_only = local_only)
+    if (!base::is.null(path)) url <- base::paste0(base::sub('/+$', '', url), path)
+    parsed <- curl::curl_parse_url(url)
+    port <- parsed$port
+    if (base::identical(port, if (parsed$scheme == 'http') '80' else '443')) port <- NULL
+    url <- base::paste0(parsed$scheme, '://', base::tolower(parsed$host),
+                         if (!base::is.null(port)) base::paste0(':', port), parsed$path)
+    base::list(url = url, source = source, local_only = local_target(url))
   }
   # Results contain only a status and duration. Drop incoming body chunks.
   fetch <- function(jobs) {
@@ -38,10 +41,14 @@
     launch <- function(i) {
       job <- jobs[[i]]
       start <- base::proc.time()[['elapsed']]
-      finish <- function(status = NA_integer_, timeout = FALSE) {
+      finish <- function(status = NA_integer_, failed = FALSE, timeout = FALSE) {
+        if (failed) {
+          code <- quiet(curl::handle_data(handle)$status_code)
+          if (base::length(code) == 1L && base::isTRUE(code > 0L)) status <- code
+        }
         elapsed <- base::round(1000 * (base::proc.time()[['elapsed']] - start))
         results[[i]] <<- base::list(status = base::as.integer(status),
-                                  elapsed = elapsed, timeout = timeout)
+                                  elapsed = elapsed, failed = failed, timeout = timeout)
         base::invisible(NULL)
       }
       base::tryCatch({
@@ -51,7 +58,8 @@
           timeout_ms = 5000L, connecttimeout_ms = 5000L)
         curl::multi_add(handle, pool = pool, data = function(...) NULL,
           done = function(response) finish(response$status_code),
-          fail = function(msg) finish(timeout = base::grepl('timed out|timeout', msg, ignore.case = TRUE)))
+          fail = function(msg) finish(failed = TRUE,
+            timeout = base::grepl('timed out|timeout', msg, ignore.case = TRUE)))
         handle
       }, error = function(e) finish())
     }
@@ -60,18 +68,20 @@
     quiet(curl::multi_run(timeout = 5.25, pool = pool))
     for (i in base::seq_along(handles)) {
       if (base::is.null(results[[i]])) {
+        code <- quiet(curl::handle_data(handles[[i]])$status_code)
+        if (!base::isTRUE(code > 0L)) code <- NA_integer_
         quiet(curl::multi_cancel(handles[[i]]))
-        results[[i]] <- base::list(status = NA_integer_, elapsed = 5000, timeout = TRUE)
+        results[[i]] <- base::list(status = code, elapsed = 5000, failed = TRUE, timeout = TRUE)
       }
     }
     results
   }
   classify <- function(result, method, purpose) {
     code <- result$status
-    if (base::is.na(code)) {
-      if (result$timeout) base::c('timeout', 'Five-second probe timeout')
-      else base::c('transport_error', 'No HTTP response')
-    } else if (code >= 200L && code < 300L) {
+    if (result$timeout) base::c('timeout', 'Five-second probe timeout')
+    else if (base::is.na(code)) base::c('transport_error', 'No HTTP response')
+    else if (result$failed) base::c('transport_error', 'Incomplete HTTP response')
+    else if (code >= 200L && code < 300L) {
       if (purpose == 'health') base::c('healthy', 'Approved health route succeeded')
       else base::c('reachable', 'Reachability only, health unknown')
     } else if (code == 401L) base::c('authentication_required', 'Authentication required')
@@ -84,7 +94,7 @@
   }
   jobs <- base::list()
   rows <- base::list()
-  covered <- base::character()
+  covered <- mixed <- base::character()
   for (id in base::names(settings$probes)) {
     probe <- settings$probes[[id]]
     ids <- probe$services
@@ -98,6 +108,9 @@
       verbose = common(selected$verbose), outcome = 'skipped',
       reason = 'Unresolved target', http_status = NA_integer_, elapsed_ms = NA_real_
     )
+    if (base::length(ids) > 1L && (base::is.na(row$dry_run) || base::is.na(row$verbose))) {
+      mixed <- base::union(mixed, ids)
+    }
     sources <- base::unique(selected$target)
     if (base::length(sources) == 1L) row$target <- sources
     if (!base::is.null(probe$blocked)) {
@@ -107,7 +120,7 @@
     } else if (base::any(selected$dry_run %in% TRUE)) {
       row$reason <- 'Dry run'
     } else if (!base::anyNA(selected$dry_run)) {
-      resolved <- base::lapply(probe$targets, function(target) quiet(resolve(target)))
+      resolved <- base::lapply(probe$targets, function(target) quiet(resolve(target, probe$path)))
       if (!base::any(base::vapply(resolved, base::is.null, base::logical(1)))) {
         urls <- base::unique(base::vapply(resolved, `[[`, '', 'url'))
         sources <- base::unique(base::vapply(resolved, `[[`, '', 'source'))
@@ -120,7 +133,6 @@
         } else {
           row$target <- if (base::length(sources) == 1L) sources else 'override'
           url <- urls[[1L]]
-          if (!base::is.null(probe$path)) url <- base::paste0(base::sub('/+$', '', url), probe$path)
           key <- base::paste(probe$method, url)
           jobs[[key]] <- base::list(url = url, method = probe$method, ids = base::c(jobs[[key]]$ids, id))
         }
@@ -146,6 +158,7 @@
       }
     }
   }
-  checks <- base::rbind(checks[!checks$service %in% covered, , drop = FALSE],
+  checks$reason[checks$service %in% mixed] <- 'See component checks'
+  checks <- base::rbind(checks[!checks$service %in% base::setdiff(covered, mixed), , drop = FALSE],
                         base::do.call(base::rbind, base::unname(rows)))
   base::rownames(checks) <- NULL

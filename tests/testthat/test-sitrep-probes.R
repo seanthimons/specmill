@@ -51,6 +51,8 @@ test_that('only approved probes run online with exact paths, bounded transport a
   )
   checks <- result$checks
   expect_identical(lines, readLines(log))
+  expect_identical(lines, sub(' +$', '', lines))
+  expect_false(any(grepl('ProbeClient ProbeClient', lines, fixed = TRUE)))
   expect_false(any(grepl(
     'private-sentinel|probe.invalid|X-Secret|/unapproved',
     c(lines, deparse(result))
@@ -470,4 +472,152 @@ test_that('shared tag groups contribute one API target and installed reports nee
       'HEAD /west 0 FALSE'
     ))
   )
+})
+
+test_that('literal loopback, link-local and unspecified hosts stay local even offline', {
+  root <- withr::local_tempdir()
+  sitrep_probe_client(root, 'https://example.invalid')
+  sitrep_policy(root, list(ready = approved_probe('GET /ready')))
+  sitrep_generate(root)
+  runtime <- sitrep_runtime(root)
+  attempts <- 0L
+  local_mocked_bindings(
+    new_handle = function(...) {
+      attempts <<- attempts + 1L
+      stop('No network')
+    },
+    .package = 'curl'
+  )
+  withr::local_options(list(
+    probeclient.request = NULL,
+    probeclient.dry_run = FALSE
+  ))
+  for (host in c(
+    'localhost',
+    '0',
+    '[::]',
+    '[::1]',
+    '[::ffff:7f00:1]',
+    '[::ffff:7fff:ffff]',
+    '[::ffff:a9fe:1]',
+    '[::ffff:0:1]',
+    '[0:0:0:0:0:FFFF:7F00:1]',
+    '[fe80::1]'
+  )) {
+    options(probeclient.request = list(base_url = paste0('http://', host)))
+    capture.output(before <- runtime$ProbeClient_sitrep())
+    expect_identical(before$checks$target, 'unresolved', info = host)
+    capture.output(after <- runtime$ProbeClient_sitrep(TRUE))
+    expect_identical(after$checks$reason, 'Local-only target', info = host)
+  }
+  expect_identical(attempts, 0L)
+})
+
+test_that('customized helpers cannot silently opt into the scaffold target', {
+  listener <- sitrep_listener()
+  root <- withr::local_tempdir()
+  sitrep_probe_client(root, listener$url)
+  sitrep_policy(root, list(ready = approved_probe('GET /ready')))
+  path <- file.path(root, 'R/api_request.R')
+  writeLines(sub('^  dry <- .*', '  dry <- TRUE', readLines(path)), path)
+  sitrep_generate(root)
+  runtime <- sitrep_runtime(root)
+  withr::local_options(list(
+    probeclient.dry_run = FALSE,
+    probeclient.request = NULL
+  ))
+  capture.output(report <- runtime$ProbeClient_sitrep(TRUE))
+  expect_identical(report$checks$reason, 'Unresolved client transport')
+  expect_length(listener$calls(), 0L)
+})
+
+test_that('a failed transfer keeps the observed status and cannot report health', {
+  root <- withr::local_tempdir()
+  sitrep_probe_client(root, 'https://example.invalid')
+  sitrep_policy(root, list(ready = approved_probe('GET /ready')))
+  sitrep_generate(root)
+  runtime <- sitrep_runtime(root)
+  withr::local_options(list(
+    probeclient.dry_run = FALSE,
+    probeclient.request = NULL
+  ))
+  local_mocked_bindings(
+    multi_add = function(handle, ..., fail) fail('incomplete private-sentinel'),
+    handle_data = function(handle) list(status_code = code),
+    multi_run = function(...) NULL,
+    .package = 'curl'
+  )
+  for (code in c(401L, 200L)) {
+    lines <- capture.output(report <- runtime$ProbeClient_sitrep(TRUE))
+    expect_identical(report$checks$http_status, code)
+    expect_identical(report$checks$outcome, 'transport_error')
+    expect_identical(report$checks$reason, 'Incomplete HTTP response')
+    expect_false(any(grepl('private-sentinel', lines)))
+  }
+})
+
+test_that('equivalent root URLs share one request and mixed group settings remain visible', {
+  listener <- sitrep_listener()
+  groups <- c('east', 'west')
+  project <- list(
+    package = 'Grouped',
+    services = stats::setNames(
+      lapply(groups, function(id) {
+        list(id = id, helper = id, policy = list(api = 'grouped'))
+      }),
+      groups
+    ),
+    sitrep = list(
+      probes = list(
+        route = approved_probe('HEAD /', 'grouped'),
+        base = approved_probe(api = 'grouped')
+      )
+    )
+  )
+  operations <- lapply(groups, function(id) {
+    list(
+      service = id,
+      key = 'HEAD /',
+      method = 'HEAD',
+      path = '/',
+      server = list(
+        url = if (id == 'east') listener$url else paste0(listener$url, '/')
+      )
+    )
+  })
+  defs <- stats::setNames(
+    lapply(groups, function(id) {
+      code <- request_helper_scaffold(
+        id,
+        listener$url,
+        NULL,
+        paste0(toupper(id), '_DRY_RUN')
+      )$code
+      list(
+        function_name = id,
+        expr = parse(text = code, keep.source = FALSE)[[1L]][[3L]]
+      )
+    }),
+    groups
+  )
+  runtime <- new.env(parent = baseenv())
+  eval(parse(text = render_sitrep(project, operations, defs)), runtime)
+  withr::local_options(list(
+    east.request = NULL,
+    west.request = NULL,
+    east.dry_run = FALSE,
+    west.dry_run = FALSE,
+    east.run_verbose = FALSE,
+    west.run_verbose = FALSE
+  ))
+  capture.output(report <- runtime$Grouped_sitrep(TRUE))
+  expect_identical(report$checks$outcome, c('healthy', 'reachable'))
+  expect_identical(listener$calls(), 'HEAD / 0 FALSE')
+  options(west.dry_run = TRUE, east.run_verbose = TRUE)
+  lines <- capture.output(report <- runtime$Grouped_sitrep(TRUE))
+  groups <- report$checks[is.na(report$checks$component), ]
+  expect_identical(groups$dry_run, c(FALSE, TRUE))
+  expect_identical(groups$verbose, c(TRUE, FALSE))
+  expect_true(any(grepl('service.west.*Dry run TRUE', lines)))
+  expect_length(listener$calls(), 1L)
 })

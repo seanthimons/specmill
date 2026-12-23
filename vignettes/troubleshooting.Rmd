@@ -109,8 +109,9 @@ A successful reachability probe reports `reachable`. A 401 or 403
 identifies an authentication requirement or access denial. A 405 on HEAD
 means that method is unsupported. A 429 indicates throttling. A 5xx is a
 server failure. Redirects, other HTTP errors, timeouts and transport
-failures remain separate. A server may be reachable even when its
-health is unknown.
+failures remain separate. Incomplete transfers retain an observed HTTP
+status and report a transport failure. A server may be reachable even
+when its health is unknown.
 
 The package request option's `base_url` takes precedence, followed by a
 configured client server resolver, the initialization override and the
@@ -120,11 +121,18 @@ online check that needs them. An invalid resolver result never falls
 back to another server. A base check across groups requires a shared
 effective URL. Narrow it to one service when targets differ. An unknown
 transport, a missing target, a local-only host such as `localhost` or
-an ambiguous base is skipped. Verify DNS and the intended audience of
-the destination before approval.
+an ambiguous base is skipped. Regenerate after edits to the client request
+helper. The generator enables probes only for a recognized implementation.
+To review differences from the current template, see
+`specmill::inspect_client(root)$helpers`. Offline settings remain available
+when the option prefix can be identified. Verify DNS and the intended
+audience of the destination before approval.
 
 Network checks use fresh curl handles in isolated batches of at most
-four. Each has a five-second timeout. Calls send no credentials, request
+four. Each has a five-second timeout. Only the request option's
+`base_url` affects a probe. Unknown option names and invalid targets
+prevent sending. Values for wrapper-only controls such as timeouts and
+retry policies are ignored, even if invalid. Calls send no credentials, request
 body or user inputs and bypass the usual request helper, hooks, cache
 and response decoding. No retry or redirect is followed. Identical
 method and URL pairs share one request across groups and components.

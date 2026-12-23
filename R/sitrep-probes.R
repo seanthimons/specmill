@@ -59,10 +59,10 @@ sitrep_route <- function(key) {
 # Work only from selected, configured operation records. No wrapper or example
 # is invoked. A route that lost its safety properties remains visible as skipped.
 sitrep_route_problem <- function(op, policy = list()) {
-  if (!sitrep_route(op$key)) {
+  if (!sitrep_route(paste(op$method, op$path))) {
     return('Not a literal GET or HEAD route')
   }
-  if (!is.null(op$body) || isTRUE(op$declared_body)) {
+  if (!is.null(op$body) || isTRUE(op$body_omitted)) {
     return('Request body declared')
   }
   if (length(op$security) && all(lengths(op$security) > 0L)) {
@@ -89,7 +89,7 @@ sitrep_route_problem <- function(op, policy = list()) {
   NULL
 }
 
-sitrep_probe_spec <- function(probe, project, operations, definitions) {
+sitrep_probe_spec <- function(probe, project, operations, transports) {
   base <- isTRUE(probe$base_url)
   scope <- Filter(
     function(service) {
@@ -116,8 +116,14 @@ sitrep_probe_spec <- function(probe, project, operations, definitions) {
   entry <- list(
     api = probe$api,
     services = ids,
-    method = if (base) 'HEAD' else sub(' .*$', '', probe$operation),
-    path = if (!base) sub('^[A-Z]+ ', '', probe$operation),
+    method = if (base) {
+      'HEAD'
+    } else if (length(selected)) {
+      selected[[1L]]$method
+    } else {
+      'unresolved'
+    },
+    path = if (!base && length(selected)) selected[[1L]]$path,
     purpose = if (base || identical(probe$kind, 'reachability')) {
       'reachability only'
     } else {
@@ -135,9 +141,15 @@ sitrep_probe_spec <- function(probe, project, operations, definitions) {
       service$defaults,
       service$operations[[op$key]] %or% list()
     )
-    transport <- sitrep_transport(definitions[[
-      policy$helper %or% service$helper
-    ]])
+    transport <- transports[[policy$helper %or% service$helper]]
+    if (
+      !base &&
+        (!identical(op$method, entry$method) ||
+          !identical(op$path, entry$path))
+    ) {
+      entry$blocked <- 'Ambiguous operation bindings'
+      return(entry)
+    }
     reason <- if (
       !is.null(service$prepare) ||
         !is.null(policy[['request']]) ||

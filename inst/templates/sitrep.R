@@ -38,6 +38,7 @@ CLIENT_PREFIX_sitrep <- function(online = FALSE, log_file = NULL) {
       !base::grepl(':0$', base::sub('^https?://([^/]+).*$', '\\1', url))
     valid
   }
+  local_target <- LOCAL_TARGET
   session <- function(service) {
     key <- service$dry_env
     if (base::is.na(key)) {
@@ -61,7 +62,9 @@ CLIENT_PREFIX_sitrep <- function(online = FALSE, log_file = NULL) {
     url <- if (!invalid) controls[['base_url']]
     if (!base::is.null(url) && !valid_url(url)) invalid <- TRUE
     if (invalid) target <- 'unresolved'
-    else if (service$runtime && !base::is.null(url)) target <- 'override'
+    else if (service$runtime && !base::is.null(url)) {
+      target <- if (local_target(url)) 'unresolved' else 'override'
+    }
     base::list(dry = base::isTRUE(dry), verbose = base::isTRUE(verbose), target = target,
                url = url, invalid = invalid)
   }
@@ -101,15 +104,24 @@ CLIENT_PREFIX_sitrep <- function(online = FALSE, log_file = NULL) {
       base::paste(' ', credentials$variable, base::ifelse(credentials$set, 'set', 'unset'))
     } else '  None configured',
     'Service checks',
-    base::paste(' ', checks$id,
-      base::ifelse(base::is.na(checks$component), '',
-        base::paste(checks$api, checks$service, checks$method, checks$purpose)),
-      checks$target, checks$outcome, '-', checks$reason,
-      base::ifelse(base::is.na(checks$http_status), '', base::paste('HTTP', checks$http_status)),
-      base::ifelse(base::is.na(checks$elapsed_ms), '', base::paste(checks$elapsed_ms, 'ms')),
-      if (base::is.na(report$dry_run) || base::is.na(report$verbose)) {
-        base::paste('| Dry run', checks$dry_run, '| Verbose', checks$verbose)
-      } else '')
+    base::vapply(base::seq_len(base::nrow(checks)), function(i) {
+      row <- checks[i, ]
+      parts <- base::c(
+        row$id,
+        if (!base::is.na(row$component)) {
+          group <- if (row$api == row$service) row$api else base::paste0(row$api, ' [', row$service, ']')
+          base::c(group, base::paste(row$method, row$purpose))
+        },
+        row$target,
+        base::paste(row$outcome, '-', row$reason),
+        if (!base::is.na(row$http_status)) base::paste('HTTP', row$http_status),
+        if (!base::is.na(row$elapsed_ms)) base::paste(row$elapsed_ms, 'ms'),
+        if (base::is.na(report$dry_run) || base::is.na(report$verbose)) {
+          base::paste('Dry run', row$dry_run, '| Verbose', row$verbose)
+        }
+      )
+      base::paste0('  ', base::paste(parts, collapse = ' | '))
+    }, base::character(1))
   )
   base::writeLines(lines)
   if (!base::is.null(log_file)) {

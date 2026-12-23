@@ -10,7 +10,7 @@ operation,server,neutral,operations[].server,Effective server of the operation
 operation,server_relative,neutral,operations[].server.relative,Used only by a configured server resolver
 operation,parameters,neutral,operations[].parameters,See the parameter stage
 operation,body,neutral,operations[].body.type,JSON Schema today; neutral type tree in the IR
-operation,declared_body,openapi_only,operations[].native,Source declares a requestBody omitted by wrapper policy
+operation,body_omitted,derived,operations[].body,Source declares a request body omitted by wrapper policy
 operation,body_location,neutral,operations[].body.source_location,Source pointer for the request body schema
 operation,body_field,openapi_only,operations[].native,Original Swagger body parameter name
 operation,body_required,neutral,operations[].body.required,
