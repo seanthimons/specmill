@@ -470,6 +470,15 @@ apply_files <- function(
   if (!length(pending)) {
     return(entries)
   }
+  # Commit the one client-owned scaffold last, outside the recovery journal.
+  # Neither rollback nor crash recovery may delete an author's file.
+  scaffold <- attr(desired, 'create_only', exact = TRUE)
+  if (length(scaffold)) {
+    if (length(scaffold) != 1L || !scaffold %in% names(desired)) {
+      stop('Expected one client-owned scaffold')
+    }
+    pending <- Filter(function(entry) entry$file != scaffold, pending)
+  }
   lock <- acquire_lock(root)
   if (is.null(lock)) {
     stop(
@@ -560,6 +569,18 @@ apply_files <- function(
       ) {
         stop('Cannot verify applied output')
       }
+    }
+  }
+  if (length(scaffold)) {
+    staged <- file.path(transaction, 'client.new')
+    writeLines(enc2utf8(desired[[scaffold]]), staged, useBytes = TRUE)
+    destination <- project_path(root, scaffold)
+    dir.create(dirname(destination), recursive = TRUE, showWarnings = FALSE)
+    # A hard link publishes the verified bytes without a check-then-copy race.
+    if (!identical(output_hash(staged), text_hash(desired[[scaffold]])) ||
+        file.exists(destination) ||
+        !suppressWarnings(file.link(staged, destination))) {
+      stop('Cannot create client-owned scaffold without replacement: ', scaffold)
     }
   }
   complete <- TRUE

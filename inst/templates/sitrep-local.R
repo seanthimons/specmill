@@ -18,11 +18,13 @@
     ids <- base::names(registry)
     duplicate <- base::duplicated(ids) | base::duplicated(ids, fromLast = TRUE)
     file_result <- function(id, path) {
-      if (base::is.null(path) || base::identical(path, '') || base::identical(path, NA_character_)) {
+      if (base::is.null(path) || (base::is.character(path) && base::length(path) == 1L &&
+          (base::is.na(path) || !base::nzchar(path)))) {
         base::return(result(id, 'unset', 'Database path is unset', 'file'))
       }
-      if (!base::is.character(path) || base::length(path) != 1L || base::is.na(path) ||
-          base::grepl('^[A-Za-z][A-Za-z0-9+.-]*://|^[/\\\\]{2}|[[:cntrl:]]', path)) {
+      # Do not echo URIs, connection strings or network paths even with show_paths.
+      if (!base::is.character(path) || base::length(path) != 1L ||
+          base::grepl('^[/\\\\]{2}|[:?#=;|[:cntrl:]]', base::sub('^[A-Za-z]:[/\\\\]', '', path))) {
         base::return(result(id, 'invalid', 'Expected a local file path'))
       }
       path <- base::path.expand(path[[1L]])

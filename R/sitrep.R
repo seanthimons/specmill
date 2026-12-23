@@ -1,3 +1,5 @@
+sitrep_checks_file <- 'R/sitrep_checks.R'
+
 # Literal aliases and lowercase .r files can also mask an exported function.
 check_sitrep_name <- function(root, package, operations, previous) {
   name <- paste0(package, '_sitrep')
@@ -7,7 +9,7 @@ check_sitrep_name <- function(root, package, operations, previous) {
   if (tolower(name) %in% tolower(operations)) {
     conflict()
   }
-  extension <- project_path(root, 'R/sitrep_checks.R')
+  extension <- project_path(root, sitrep_checks_file)
   private <- '.sitrep_checks'
   reject <- function() {
     stop(
@@ -17,7 +19,7 @@ check_sitrep_name <- function(root, package, operations, previous) {
   if (
     private %in%
       tolower(operations) ||
-      'r/sitrep_checks.r' %in% tolower(names(previous))
+      tolower(sitrep_checks_file) %in% tolower(names(previous))
   ) {
     reject()
   }
@@ -46,8 +48,9 @@ check_sitrep_name <- function(root, package, operations, previous) {
       binding <- definition_name(expr)
       if (
         tg_call_name(expr) %in%
-          c('assign', 'delayedAssign') &&
-          length(expr) > 1L
+          c('assign', 'delayedAssign', '<-', '=', '<<-') &&
+          length(expr) > 1L &&
+          is.character(expr[[2L]])
       ) {
         binding <- expr[[2L]]
       }

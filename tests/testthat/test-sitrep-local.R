@@ -233,3 +233,76 @@ test_that('invalid and failing local checks cannot replace service results or le
   expect_identical(report$local_checks$outcome, 'error')
   expect_false(any(grepl('secret-sentinel', c(lines, deparse(report)))))
 })
+
+test_that('late file creation does not overwrite or remove author code on rollback or recovery', {
+  root <- withr::local_tempdir()
+  dir.create(file.path(root, 'R'))
+  path <- file.path(root, 'R/sitrep_checks.R')
+  author <- '# Added during apply'
+  desired <- list(
+    'R/generated.R' = 'x <- TRUE',
+    'R/sitrep_checks.R' = 'mine <- FALSE'
+  )
+  attr(desired, 'create_only') <- 'R/sitrep_checks.R'
+  context <- new.env(parent = asNamespace('specmill'))
+  context$project_path <- function(root, relative) {
+    destination <- specmill:::project_path(root, relative)
+    if (
+      identical(destination, path) && length(specmill:::recovery_journals(root))
+    ) {
+      writeLines(author, path)
+    }
+    destination
+  }
+  apply <- specmill::apply_files
+  environment(apply) <- context
+  expect_error(
+    apply(root, desired, mode = 'apply'),
+    'sitrep_checks',
+    fixed = TRUE
+  )
+  expect_identical(readLines(path), author)
+  expect_false(file.exists(file.path(root, 'R/generated.R')))
+  specmill::recover_client(root, 'apply')
+  expect_identical(readLines(path), author)
+})
+
+test_that('named empty paths, database URIs and standard error are handled privately', {
+  root <- withr::local_tempdir()
+  sitrep_client(root)
+  sitrep_generate(root)
+  runtime <- sitrep_runtime(root)
+  runtime$.sitrep_checks <- function() {
+    list(
+      named_empty = function() list(file = c(db = '')),
+      named_missing = function() list(file = c(db = NA_character_)),
+      uri = function() list(file = 'file:/tmp/db?key=private-sentinel'),
+      dsn = function() list(file = 'DSN=client;PWD=private-sentinel'),
+      caught = function() {
+        cat('private-sentinel', file = stderr())
+        try(stop('private-sentinel'))
+        list(flag = TRUE)
+      }
+    )
+  }
+  messages <- capture.output(
+    {
+      lines <- capture.output(
+        report <- runtime$Sample.Client_sitrep(show_paths = TRUE)
+      )
+      cat('restored', file = stderr())
+    },
+    type = 'message'
+  )
+  expect_identical(messages, 'restored')
+  expect_false(any(grepl('private-sentinel', c(lines, deparse(report)))))
+  expect_identical(
+    report$local_checks$outcome,
+    c('unset', 'unset', 'invalid', 'invalid', 'pass')
+  )
+  expect_true(all(is.na(report$local_checks$path)))
+  conflict <- file.path(root, 'R/zz-extra.R')
+  writeLines('".sitrep_checks" <- function() list()', conflict)
+  expect_error(sitrep_generate(root), 'sitrep_checks', fixed = TRUE)
+  expect_identical(readLines(conflict), '".sitrep_checks" <- function() list()')
+})

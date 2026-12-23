@@ -3207,14 +3207,14 @@ generate_client <- function(
       project, configured_operations, runtime_definitions
     )
     owners[['R/api_sitrep.R']] <- 'specmill sitrep'
-    if ('r/sitrep_checks.r' %in% tolower(names(desired))) {
+    if (tolower(sitrep_checks_file) %in% tolower(names(desired))) {
       stop('Wrapper file collides with R/sitrep_checks.R')
     }
-    if (!file.exists(project_path(root, 'R/sitrep_checks.R'))) {
-      desired[['R/sitrep_checks.R']] <- file_text(system.file(
+    if (!file.exists(project_path(root, sitrep_checks_file))) {
+      desired[[sitrep_checks_file]] <- file_text(system.file(
         'templates/sitrep-checks.R', package = 'specmill', mustWork = TRUE
       ))
-      owners[['R/sitrep_checks.R']] <- character()
+      owners[[sitrep_checks_file]] <- character()
     }
   }
   wrapper_sources <- desired[grepl('^R/', names(desired))]
@@ -3588,8 +3588,8 @@ generate_client <- function(
   if (mode != 'plan' && length(diagnostics)) {
     stop('Invalid selected operation defaults; inspect plan diagnostics before generation')
   }
-  if (!is.null(sitrep) && 'R/sitrep_checks.R' %in% names(desired)) {
-    attr(desired, 'create_only') <- 'R/sitrep_checks.R'
+  if (!is.null(sitrep) && sitrep_checks_file %in% names(desired)) {
+    attr(desired, 'create_only') <- sitrep_checks_file
   }
   # Unsupported operations never remove previous output or manual files.
   result <- apply_files(

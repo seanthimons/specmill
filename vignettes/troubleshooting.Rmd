@@ -171,7 +171,10 @@ database_path <- function() getOption('catalogueclient.database')
 - `file` takes one local path. A missing setting (`NULL`, `NA_character_`
   or `""`) reports `unset`. The check uses file metadata and read permissions
   to report `missing`, `unreadable` or `readable`, with the size in bytes when
-  available. It never opens a database or validates its contents.
+  available. It never opens a database or validates its contents. Supply
+  a filesystem path. Network paths, URIs and connection strings are
+  rejected, including paths containing `?`, `#`, `=`, `;`, `|` or a colon
+  outside a drive prefix.
 - `env` takes the **name** of an environment variable. Only the presence of
   a nonempty value is reported.
 - `flag` takes one `TRUE` or `FALSE` and reports `pass` or `fail`.
