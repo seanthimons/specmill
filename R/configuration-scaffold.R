@@ -41,6 +41,8 @@ configuration_name_diagnostics <- function(operations, package) {
       c(
         'api_request',
         'api_sitrep',
+        'sitrep_checks',
+        '.sitrep_checks',
         'run_hook',
         paste0(tolower(package), c('_run_verbose', '_dry_run', '_sitrep'))
       )
@@ -114,7 +116,7 @@ configuration_proposal <- function(
         group <- 'group'
       }
       if (
-        grepl('^[0-9]|^(con|prn|aux|nul|com[0-9]|lpt[0-9]|api_request|api_sitrep)$', group)
+        grepl('^[0-9]|^(con|prn|aux|nul|com[0-9]|lpt[0-9]|api_request|api_sitrep|sitrep_checks)$', group)
       ) {
         group <- paste0('group_', group)
       }

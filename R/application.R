@@ -332,6 +332,12 @@ apply_files <- function(
     verified <- !exists ||
       (!is.null(previous) && identical(before[[i]], previous$hash)) ||
       (is.null(previous) && !is.null(owned) && isTRUE(owned(path)))
+    # A create-only scaffold participates in the same lock and rollback as
+    # generated output but is never adopted into the ownership manifest.
+    create_only <- name %in% attr(desired, 'create_only')
+    if (create_only && (exists || !is.null(previous))) {
+      stop('Client-owned scaffold conflicts with existing output: ', name)
+    }
     # A badge protects client code, not output the manifest owns unchanged.
     owned_hash <- exists &&
       !is.null(previous) &&
@@ -341,7 +347,8 @@ apply_files <- function(
       grepl('\\.R$', name) &&
       has_protected_lifecycle(path)
     # Restored desired bytes can reconcile an existing owner's stale hash.
-    adoptable[[i]] <<- (verified || (same && !is.null(previous))) && !protected
+    adoptable[[i]] <<- !create_only &&
+      (verified || (same && !is.null(previous))) && !protected
     action <- if (same) {
       'unchanged'
     } else if (protected) {
