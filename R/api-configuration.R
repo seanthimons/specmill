@@ -92,11 +92,14 @@ expand_api_configuration <- function(config, file, callbacks) {
         group[[field]] <- config[[field]]
       }
     }
-    group$defaults <- merge_settings(defaults, group$defaults %or% list())
+    group_defaults <- group$defaults %or% list()
+    group$defaults <- merge_settings(defaults, group_defaults)
     list(
       file = file,
       service = group,
       api = api,
+      api_defaults = defaults,
+      group_defaults = group_defaults,
       methods = methods,
       exclude = exclude
     )

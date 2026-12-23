@@ -10,6 +10,8 @@ operation,server,neutral,operations[].server,Effective server of the operation
 operation,server_relative,neutral,operations[].server.relative,Used only by a configured server resolver
 operation,parameters,neutral,operations[].parameters,See the parameter stage
 operation,body,neutral,operations[].body.type,JSON Schema today; neutral type tree in the IR
+operation,body_location,neutral,operations[].body.source_location,Source pointer for the request body schema
+operation,body_field,openapi_only,operations[].native,Original Swagger body parameter name
 operation,body_required,neutral,operations[].body.required,
 operation,body_media,neutral,operations[].body.media,
 operation,body_encoding,neutral,operations[].body.form_encoding,Form serialization (style/explode per property)
@@ -31,6 +33,7 @@ operation,source_operation,openapi_only,operations[].native,Raw OpenAPI operatio
 operation,response,neutral,operations[].responses,Raw responses map today; status-keyed list in the IR
 operation,summary,neutral,operations[].summary,Defaults to name today
 operation,routes,policy,,policy$routes_overrides
+operation,excluded_inputs,policy,,Source evidence for parameters removed by policy before import
 operation,excluded_parameters,policy,,policy exclusions
 operation,response_sources,policy,,Reviewed choice among duplicate responses across sources
 operation,status,diagnostic,diagnostics[].status,Present on retained-unsupported operations built from inventory records
@@ -68,6 +71,8 @@ parameter,allow_empty_value,neutral,operations[].parameters[].allow_empty_value,
 parameter,schema,neutral,operations[].parameters[].type,JSON Schema today; neutral type tree in the IR. Defaults live on the type
 parameter,validation_schema,neutral,operations[].parameters[].validation_type,
 parameter,example,neutral,operations[].parameters[].example,Wrapped as list(example=) today; the IR holds the bare value
+parameter,parameter_description,neutral,operations[].parameters[].description,Parameter description kept separately from its type
+parameter,parameter_examples,openapi_only,operations[].native,Named examples retained separately from the schema and singular example
 parameter,source_location,neutral,operations[].parameters[].source_location,JSON Pointer today
 parameter,style,neutral,operations[].parameters[].style,
 parameter,explode,neutral,operations[].parameters[].explode,

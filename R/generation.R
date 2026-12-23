@@ -163,6 +163,35 @@ pagination_settings <- function(operation, pagination, explicit) {
   )
 }
 
+pagination_default_field <- function(p, pg) {
+  if (is.null(pg$start)) {
+    return(NULL)
+  }
+  if (identical(p$name, pg$parameter) && identical(p$location, pg$location)) {
+    return('start')
+  }
+  if (
+    identical(pg$mode, 'offset') &&
+      identical(p$name, pg$size_parameter) &&
+      identical(p$location, 'query')
+  ) {
+    return('page_size')
+  }
+  NULL
+}
+
+apply_pagination_defaults <- function(op) {
+  if (!is.null(op$paginate$start)) {
+    for (index in seq_along(op$parameters)) {
+      field <- pagination_default_field(op$parameters[[index]], op$paginate)
+      if (!is.null(field)) {
+        op$parameters[[index]]$public_default <- op$paginate[[field]]
+      }
+    }
+  }
+  op
+}
+
 transport_arguments <- function(operation) {
   c(
     if (!is.null(operation$server)) 'server',
@@ -2636,24 +2665,7 @@ generate_client <- function(
             )
           }
         }
-        if (!is.null(op$paginate$start)) {
-          for (index in seq_along(op$parameters)) {
-            param <- op$parameters[[index]]
-            if (
-              identical(param$name, op$paginate$parameter) &&
-                identical(param$location, op$paginate$location)
-            ) {
-              op$parameters[[index]]$public_default <- op$paginate$start
-            }
-            if (
-              identical(op$paginate$mode, 'offset') &&
-                identical(param$name, op$paginate$size_parameter) &&
-                identical(param$location, 'query')
-            ) {
-              op$parameters[[index]]$public_default <- op$paginate$page_size
-            }
-          }
-        }
+        op <- apply_pagination_defaults(op)
         helper <- operation_spec$helper
         extended <- op$paginate$mode %in% c('cursor', 'offset') ||
           !is.null(op$paginate$items) ||

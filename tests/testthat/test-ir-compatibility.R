@@ -27,6 +27,7 @@ ir_compatibility_acceptance <- function() {
           parameters = list(list(
             name = 'q',
             `in` = 'query',
+            description = 'Words to look up',
             schema = list(type = 'string', default = 'all')
           )),
           responses = response
@@ -80,6 +81,13 @@ ir_compatibility_acceptance <- function() {
   ir <- project(file, parsed, records$source_data)
   ir$service$id <- 'reviewed'
   stopifnot(!length(validate(ir)), length(ir$operations) == 4L)
+  stopifnot(
+    identical(ir$operations[[1L]]$parameters[[1L]]$description, 'Words to look up'),
+    identical(
+      ir$operations[[3L]]$body$source_location$pointer,
+      records$operations[[3L]]$body_location
+    )
+  )
   roundtrip <- adapt(ir, records)
   stopifnot(identical(roundtrip, records))
   ir$operations[[1L]]$name <- 'renamed_first'

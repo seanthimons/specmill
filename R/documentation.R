@@ -76,6 +76,55 @@ validate_documentation <- function(docs) {
   invisible(docs)
 }
 
+pagination_argument_descriptions <- function(op) {
+  parameters <- parameter_names(op$parameters)
+  index <- which(vapply(
+    op$parameters,
+    function(p) {
+      identical(p$name, op$paginate$parameter) &&
+        identical(p$location, op$paginate$location)
+    },
+    logical(1)
+  ))[[1L]]
+  c(
+    all_pages = paste0(
+      'TRUE (the default) requests page after page, starting at ',
+      parameters[[index]],
+      ', until a page comes back empty',
+      if (!identical(op$paginate$completed, 'empty')) {
+        ' or the client says it was the last'
+      },
+      ' or max_pages is reached, and returns the pages combined. FALSE ',
+      'requests only the page given in ',
+      parameters[[index]],
+      '.'
+    ),
+    max_pages = paste0(
+      'Maximum number of pages requested when all_pages is ',
+      'TRUE. Reaching it stops paging',
+      if (!isFALSE(op$paginate$warn_limits)) ' with a warning',
+      if (is.null(op$iterate)) {
+        if (!isFALSE(op$paginate$metadata)) {
+          "; attr(result, 'pagination')$stop_reason records why paging stopped."
+        } else {
+          '.'
+        }
+      } else {
+        ', and it applies to each item or chunk.'
+      }
+    )
+  )
+}
+
+body_argument_description <- function(op) {
+  op$body_description %or%
+    if (identical(op$body_media, 'application/octet-stream')) {
+      'Raw vector of bytes to upload as application/octet-stream.'
+    } else {
+      'Request body.'
+    }
+}
+
 operation_documentation <- function(op, policy = list()) {
   validate_documentation(policy)
   parameters <- parameter_names(op$parameters)
@@ -139,15 +188,9 @@ operation_documentation <- function(op, policy = list()) {
     character(1)
   )
   if (!is.null(op$body)) {
-    body_text <- if (!is.null(policy$parameters[[body_argument]])) {
-      prose(policy$parameters[[body_argument]])
-    } else if (!is.null(op$body_description)) {
-      prose(op$body_description)
-    } else if (identical(op$body_media, 'application/octet-stream')) {
-      'Raw vector of bytes to upload as application/octet-stream.'
-    } else {
-      'Request body.'
-    }
+    body_text <- prose(
+      policy$parameters[[body_argument]] %or% body_argument_description(op)
+    )
     if (!is.null(op$opaque_body)) {
       body_text <- paste(
         body_text,
@@ -182,43 +225,8 @@ operation_documentation <- function(op, policy = list()) {
   }
   paged <- !is.null(op$paginate)
   if (paged) {
-    index <- which(vapply(
-      op$parameters,
-      function(p) {
-        identical(p$name, op$paginate$parameter) &&
-          identical(p$location, op$paginate$location)
-      },
-      logical(1)
-    ))[[1L]]
-    docs <- c(
-      docs,
-      paste0(
-        '@param all_pages TRUE (the default) requests page after page, starting at ',
-        parameters[[index]],
-        ', until a page comes back empty',
-        if (!identical(op$paginate$completed, 'empty')) {
-          ' or the client says it was the last'
-        },
-        ' or max_pages is reached, and returns the pages combined. FALSE ',
-        'requests only the page given in ',
-        parameters[[index]],
-        '.'
-      ),
-      paste0(
-        '@param max_pages Maximum number of pages requested when all_pages is ',
-        'TRUE. Reaching it stops paging',
-        if (!isFALSE(op$paginate$warn_limits)) ' with a warning',
-        if (is.null(op$iterate)) {
-          if (!isFALSE(op$paginate$metadata)) {
-            "; attr(result, 'pagination')$stop_reason records why paging stopped."
-          } else {
-            '.'
-          }
-        } else {
-          ', and it applies to each item or chunk.'
-        }
-      )
-    )
+    descriptions <- pagination_argument_descriptions(op)
+    docs <- c(docs, paste('@param', names(descriptions), descriptions))
   }
   text <- c(
     # checkRd notes Rd titles that end in a period.

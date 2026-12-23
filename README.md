@@ -71,6 +71,11 @@ for an executable example. Keep independent fixed contracts in RDS or readable
 YAML/JSON; route keys such as `GET /items/{item_id}` survive wrapper renames.
 See [testing](https://seanthimons.github.io/specmill/articles/testing.html).
 
+Use [parameter inspection](https://seanthimons.github.io/specmill/articles/maintenance.html#inspect-parameters)
+to trace original API fields to public arguments and effective defaults.
+For example, `subset(specmill::inspect_parameters(root)$uses, name == 'limit')`
+shows each use with its route, wrapper and configuration source.
+
 ## Adapt incomplete API schemas
 
 Keep the upstream schema intact and record reviewed exceptions in service YAML.

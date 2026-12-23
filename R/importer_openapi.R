@@ -885,6 +885,7 @@ openapi_records_ir <- function(files, parsed, source_data, origin = '') {
           )
         )]
         result <- result[!vapply(result, is.null, logical(1))]
+        result$description <- parameter$parameter_description
         result$type <- openapi_ir_type(
           parameter$schema,
           context,
@@ -939,7 +940,8 @@ openapi_records_ir <- function(files, parsed, source_data, origin = '') {
           context,
           schema_location(at, 'requestBody')
         ),
-        form_encoding = openapi_ir_object(record$body_encoding)
+        form_encoding = openapi_ir_object(record$body_encoding),
+        source_location = openapi_ir_location(context, record$body_location)
       )
       if ('example' %in% names(record$body_example)) {
         operation$body['example'] <- record$body_example['example']
@@ -1253,6 +1255,16 @@ openapi_read_records <- function(files, view) {
                   )
                 )
               }
+              excluded_inputs <- lapply(which(drop), function(index) {
+                p <- params[[index]]
+                list(
+                  name = p$name,
+                  location = p[['in']],
+                  required = isTRUE(p$required),
+                  schema = p$schema %or% p,
+                  source_location = parameter_locations[[index]]
+                )
+              })
               params <- params[!drop]
               parameter_locations <- parameter_locations[!drop]
             }
@@ -1642,6 +1654,12 @@ openapi_read_records <- function(files, view) {
                   explode = encoding$explode,
                   collection_format = encoding$collection_format
                 ),
+                if (!is.null(p$schema) && !is.null(p$description)) {
+                  list(parameter_description = p$description)
+                },
+                if (!is.null(p[['examples']])) {
+                  list(parameter_examples = p[['examples']])
+                },
                 if (!is.null(validation_schema)) {
                   list(validation_schema = validation_schema)
                 }
@@ -1858,6 +1876,13 @@ openapi_read_records <- function(files, view) {
           }
           if (length(excluded)) {
             operation$excluded_parameters <- excluded
+            operation$excluded_inputs <- excluded_inputs
+          }
+          if (!is.null(operation$body)) {
+            operation$body_location <- body_location
+            if (startsWith(version, '2.') && length(bodies)) {
+              operation$body_field <- bodies[[1L]]$name
+            }
           }
           operations[[length(operations) + 1L]] <- operation
           if (length(operation$transport_diagnostics)) {
