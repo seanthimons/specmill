@@ -58,6 +58,78 @@ defaults:
     error_hint: Run catalogueclient::catalogueclient_sitrep() for diagnostics.
 ```
 
+### Approve service probes
+
+A report stays offline unless the caller supplies `online = TRUE`.
+An author chooses each check separately in the project's `specmill.yml`.
+An empty `sitrep: {}` approves nothing. For a client with a reviewed
+public `GET /health` and `HEAD /version`, the following policy also
+approves a separate unauthenticated HEAD of the base URL.
+
+```yaml
+sitrep:
+  probes:
+    readiness:
+      api: catalogueclient
+      operation: GET /health
+    release_endpoint:
+      api: catalogueclient
+      operation: HEAD /version
+      kind: reachability
+    base:
+      api: catalogueclient
+      base_url: true
+```
+
+Use the package name for a flat project or the value of `api` in a
+multi-API file. Add `service: group_id` to restrict a probe to one group.
+Choose simple, non-sensitive names for the keys under `probes`. Each
+name becomes a stable `probe.<name>` check ID. Use the original method
+and literal route from the service selection. Review a route's cost and
+meaning before approving it. Use `kind: reachability` when a response
+only establishes that an endpoint can be reached. Reserve the default
+`health` kind for a route whose successful HTTP status means healthy.
+A base URL probe always means **reachability only**.
+
+Plan and regenerate the package, review the diff, then reinstall it.
+Neither setup nor regeneration sends a probe. Remove an approval and
+regenerate to retire a check. A missing or unsafe route remains skipped.
+Probes never substitute another operation, a GET for a failed HEAD,
+or a documentation example.
+
+```{r approved-diagnostics, eval=FALSE}
+report <- catalogueclient::catalogueclient_sitrep(online = TRUE)
+report$checks[, c('id', 'api', 'service', 'purpose', 'outcome', 'reason',
+                  'http_status', 'elapsed_ms')]
+```
+
+Each call reports one observation. It measures neither uptime nor the
+validity of any credentials. Successful health routes report `healthy`.
+A successful reachability probe reports `reachable`. A 401 or 403
+identifies an authentication requirement or access denial. A 405 on HEAD
+means that method is unsupported. A 429 indicates throttling. A 5xx is a
+server failure. Redirects, other HTTP errors, timeouts and transport
+failures remain separate. A server may be reachable even when its
+health is unknown.
+
+The package request option's `base_url` takes precedence, followed by a
+configured client server resolver, the initialization override and the
+schema server. A rooted relative server replaces the resolver's path.
+Keep resolvers local and side-effect free. They run only for an approved
+online check that needs them. An invalid resolver result never falls
+back to another server. A base check across groups requires a shared
+effective URL. Narrow it to one service when targets differ. An unknown
+transport, a missing target, a local-only host such as `localhost` or
+an ambiguous base is skipped. Verify DNS and the intended audience of
+the destination before approval.
+
+Network checks use fresh curl handles in isolated batches of at most
+four. Each has a five-second timeout. Calls send no credentials, request
+body or user inputs and bypass the usual request helper, hooks, cache
+and response decoding. No retry or redirect is followed. Identical
+method and URL pairs share one request across groups and components.
+Each approval retains its own row. Offline and dry-run calls send nothing.
+
 ## Supported input and transport
 
 specmill reads local JSON, YAML, and YML documents in OpenAPI 3.0, 3.1 or 3.2

@@ -133,7 +133,10 @@ render_sitrep <- function(project, operations, definitions) {
         function(op) identical(op$service, service$id),
         operations
       )
-      sitrep_service(service, selected, definitions)
+      c(
+        list(api = service$policy$api %or% project$package),
+        sitrep_service(service, selected, definitions)
+      )
     }
   )
   # Only reviewed identifiers can be shown, never free-form labels or URLs.
@@ -144,13 +147,30 @@ render_sitrep <- function(project, operations, definitions) {
   }
   settings <- list(
     credentials = sort(unique(unname(variables)), method = 'radix'),
-    services = services
+    services = services,
+    probes = lapply(
+      project$sitrep$probes,
+      sitrep_probe_spec,
+      project = project,
+      operations = operations,
+      definitions = definitions
+    )
   )
   template <- file_text(system.file(
     'templates/sitrep.R',
     package = 'specmill',
     mustWork = TRUE
   ))
+  if (length(settings$probes)) {
+    probes <- file_text(system.file(
+      'templates/sitrep-probes.R',
+      package = 'specmill',
+      mustWork = TRUE
+    ))
+    template <- sub('# APPROVED_PROBES', probes, template, fixed = TRUE)
+  } else {
+    template <- sub('  # APPROVED_PROBES\n', '', template, fixed = TRUE)
+  }
   template <- gsub('CLIENT_PREFIX', project$package, template, fixed = TRUE)
   sub('SITREP_SETTINGS', r_literal(settings), template, fixed = TRUE)
 }

@@ -307,7 +307,7 @@ load_project <- function(
     config_string(package, 'package')
   }
   if (!is.null(project$sitrep)) {
-    config_fields(project$sitrep, character(), 'sitrep')
+    validate_sitrep(project$sitrep)
     if (is.null(package) || !grepl('^[A-Za-z][A-Za-z0-9.]*$', package) ||
         endsWith(package, '.')) {
       stop('sitrep requires a valid package name')

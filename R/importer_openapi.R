@@ -1878,6 +1878,11 @@ openapi_read_records <- function(files, view) {
             operation$excluded_parameters <- excluded
             operation$excluded_inputs <- excluded_inputs
           }
+          # Some GET/HEAD bodies are omitted by the wrapper transport. Their
+          # declaration still disqualifies a route from a body-free probe.
+          if (!is.null(op[['requestBody']]) && is.null(operation$body)) {
+            operation$declared_body <- TRUE
+          }
           if (!is.null(operation$body)) {
             operation$body_location <- body_location
             if (startsWith(version, '2.') && length(bodies)) {
