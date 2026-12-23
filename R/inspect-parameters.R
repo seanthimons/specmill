@@ -172,7 +172,9 @@ parameter_body <- function(op) {
     location = 'body',
     schema = op$body,
     required = op$body_required,
-    source_location = op$body_location,
+    source_location = op$body_location %or%
+      op$ir_operation$body$source_location$pointer %or%
+      op$ir_operation$source_location$pointer,
     example = op$body_example
   )
 }
@@ -539,7 +541,8 @@ parameter_operation_uses <- function(
 #' @details
 #' For flat projects the package (or `default`) identifies the API. For nested
 #' projects the API name and service (group ID) come from the API file.
-#' `source` is project-relative. `source_location` identifies schema evidence.
+#' `source` is project-relative. `source_location` identifies schema evidence,
+#' using the operation pointer if the importer provides no specific body pointer.
 #' Configuration sources use a relative file and a JSON Pointer within its YAML.
 #' A schema or generated fallback is labelled separately.
 #'

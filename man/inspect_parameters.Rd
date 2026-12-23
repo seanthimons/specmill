@@ -41,7 +41,8 @@ reading credential values.
 \details{
 For flat projects the package (or \code{default}) identifies the API. For nested
 projects the API name and service (group ID) come from the API file.
-\code{source} is project-relative. \code{source_location} identifies schema evidence.
+\code{source} is project-relative. \code{source_location} identifies schema evidence,
+using the operation pointer if the importer provides no specific body pointer.
 Configuration sources use a relative file and a JSON Pointer within its YAML.
 A schema or generated fallback is labelled separately.
 

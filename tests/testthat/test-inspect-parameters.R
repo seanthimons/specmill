@@ -471,3 +471,23 @@ test_that('an explicit inputs map replaces inherited defaults, including the sou
   expect_identical(row$default_source, 'none')
   expect_identical(row$schema_default, list(1000L))
 })
+
+test_that('Discovery bodies retain neutral source evidence and paging controls remain local', {
+  root <- withr::local_tempdir()
+  parameter_client(
+    root,
+    test_path('fixtures', 'discovery', 'monitoring.json'),
+    'monitor'
+  )
+  inventory <- specmill::inspect_parameters(root)
+  bodies <- subset(inventory$uses, location == 'body')
+  expect_equal(nrow(bodies), 2L)
+  expect_true(all(grepl(
+    '/methods/lookup',
+    bodies$source_location,
+    fixed = TRUE
+  )))
+  controls <- subset(inventory$uses, location == 'client')
+  expect_setequal(controls$name, c('all_pages', 'max_pages'))
+  expect_true(all(is.na(controls$wire_location)))
+})
