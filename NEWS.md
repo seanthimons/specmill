@@ -1,17 +1,30 @@
+## specmill 0.5.6 (2026-12-23)
+
+Full set of changes:
+[`v0.5.5...v0.5.6`](https://github.com/seanthimons/specmill/compare/v0.5.5...v0.5.6)
+
 ## specmill 0.5.5 (2026-12-23)
 
 #### New features
 
+- trace distinct fields and wrapper inputs to schema and policy
+  ([63691cf](https://github.com/seanthimons/specmill/tree/63691cf30b19ce2098ed8996616c4285f5e7d10e))
 - generate an offline package situation report
   ([76a5fa2](https://github.com/seanthimons/specmill/tree/76a5fa2c9e975301c15b8251a7c0d3a4f18adfb0))
 
 #### Bug fixes
 
+- retain available operation pointers for imported request bodies
+  ([dd2e9c0](https://github.com/seanthimons/specmill/tree/dd2e9c06059920d7d4716faee8c89f38d1b79114))
+- preserve mapped sources and report pagination and invalid defaults
+  ([b733397](https://github.com/seanthimons/specmill/tree/b733397b995edd82a882a7bb9f07edf4a3bcb803))
 - honor adopted helper settings and protect sitrep aliases
   ([121aa0e](https://github.com/seanthimons/specmill/tree/121aa0eff769fc157fc8affcf84fb1e09d3956d9))
 
 #### Tests
 
+- verify generated signatures and document parameter provenance
+  ([32eccc6](https://github.com/seanthimons/specmill/tree/32eccc6cbc93373ae7495e85e58fbd9e246a7ebd))
 - include sitrep in the selected method exports
   ([901fb84](https://github.com/seanthimons/specmill/tree/901fb842d414bdc2bc543ac286fdf04f2a31fcae))
 
