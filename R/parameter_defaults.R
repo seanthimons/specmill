@@ -23,7 +23,9 @@ parameter_default <- function(p) {
 
 # Inspect array elements after the same conversion used in R formals.
 check_empty_query <- function(p, value) {
-  if (p$location != 'query' || isTRUE(p$allow_empty_value)) return(invisible())
+  if (p$location != 'query' || isTRUE(p$allow_empty_value)) {
+    return(invisible())
+  }
   if (is.list(value) && identical(p$schema$type, 'array')) {
     value <- unlist(value, use.names = FALSE)
   }
@@ -33,8 +35,8 @@ check_empty_query <- function(p, value) {
 }
 
 # Reuse the encoder from our own shipped template. Never execute a client
-# helper or prepare an HTTP request while checking a generation default.
-parameter_default_encoder <- function() {
+# helper or prepare an HTTP request when checking examples and defaults.
+parameter_encoder <- function() {
   request <- parse(text = request_helper_template())[[1L]][[3L]]
   statements <- as.list(body(eval(request, baseenv())))
   # encode_parameter() calls the template's wire_text(), so take both.
@@ -53,7 +55,12 @@ parameter_default_encoder <- function() {
   if (!is.function(runtime$encode_parameter)) {
     stop('Missing parameter encoder in request template')
   }
-  runtime$encode_parameter
+  function(value, p) {
+    p$style <- p$style %or%
+      if (p$location %in% c('path', 'header')) 'simple' else 'form'
+    p$explode <- p$explode %or% (p$style == 'form')
+    runtime$encode_parameter(value, p)
+  }
 }
 
 parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
@@ -94,13 +101,9 @@ parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
         check_empty_query(p, value)
         if (native_transport) {
           if (is.null(encode)) {
-            encode <- parameter_default_encoder()
+            encode <- parameter_encoder()
           }
-          wire <- p
-          wire$style <- p$style %or%
-            if (p$location %in% c('path', 'header')) 'simple' else 'form'
-          wire$explode <- p$explode %or% (wire$style == 'form')
-          encode(value, wire)
+          encode(value, p)
         }
         NULL
       },

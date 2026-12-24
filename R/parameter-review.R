@@ -129,7 +129,7 @@ parameter_bounds <- c(
 
 # Validate one supplied value. Supplying the body explicitly and dropping all
 # parameters uses the existing media checks without synthesizing other inputs.
-parameter_candidate_problem <- function(value, p, raw, op) {
+parameter_candidate_problem <- function(value, p, raw, op, encode = NULL) {
   check <- function(x) {
     schema <- x$validation_schema %or% x$schema
     parameter_values(
@@ -139,6 +139,7 @@ parameter_candidate_problem <- function(value, p, raw, op) {
       list(value = x$location)
     )
     check_empty_query(x, value)
+    if (!is.null(encode) && x$location != 'client') encode(value, x)
   }
   tryCatch(
     {
@@ -180,7 +181,9 @@ parameter_example_evidence <- function(row, p, raw, op, unknown) {
     stale = NULL
   ) {
     at <- source
-    if (source == 'reviewed') {
+    if (source == 'reviewed' && !is.null(row$shared_example_source)) {
+      at <- row$reviewed_examples_source
+    } else if (source == 'reviewed') {
       at <- schema_location(
         schema_location(row$reviewed_examples_source, index),
         stale %or% row$public_name

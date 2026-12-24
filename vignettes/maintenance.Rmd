@@ -244,7 +244,7 @@ priority.
 
 At the same scope, existing YAML defaults win over a rule. Within that
 YAML layer, `docs.parameters` wins over the original-field description.
-Two competing rules with different values at the winning scope stop
+Two competing description rules with different values at the winning scope stop
 generation with both source pointers. Correct one scope or value. Misspelled
 operation overrides still fail. Excluded inputs, replacement interfaces
 defined with `inputs` and preparation callbacks require individual review.
@@ -365,6 +365,123 @@ again and look for `change == 'new'` and `status == 'inherited'` on that
 wrapper. A string `limit` appears as incompatible. An operation-specific
 description remains an exception. No new approval is needed for compatible
 uses in the approved scope.
+
+### Share example values
+
+An example can stand alone or sit beside a description. For a native
+query parameter, add `example: 5` to the `lookup_limit` rule and supply
+an example for each required lookup input. The help call can then pass
+`limit = 5L` while the function still uses 10 when the caller omits
+`limit`. If a wrapper calls that argument `rows`, its help uses `rows`.
+The example has no effect on the request when the argument is omitted.
+
+Consider a second client named `chem`. In its `descriptors` group, the
+[descriptor service](https://github.com/seanthimons/specmill-schemas/blob/af23ee7/base/specmill-testing/chemi-descriptors-prod.json)
+accepts a single structure in a GET query or an array in a POST body.
+An author can explicitly expose two R interfaces with these settings in
+the service file. Merge them with any existing `names` and `operations`.
+
+```yaml
+names:
+  GET /api/descriptors: chemi_descriptors
+  POST /api/descriptors: chemi_descriptors_bulk
+operations:
+  GET /api/descriptors:
+    inputs:
+      smiles: {type: character, required: true}
+      type: {type: character, required: true}
+    request:
+      arguments:
+        method: {value: GET}
+        path: {value: /api/descriptors}
+        path_params: {value: {}}
+        query:
+          object:
+            smiles: {from: [params, smiles]}
+            type: {from: [params, type]}
+        body: {value: null}
+  POST /api/descriptors:
+    inputs:
+      query: {type: character, required: true}
+      type: {type: character, required: true}
+    request:
+      arguments:
+        method: {value: POST}
+        path: {value: /api/descriptors}
+        path_params: {value: {}}
+        query: {value: {}}
+        body:
+          object:
+            chemicals: {array: [{from: [params, query]}]}
+            type: {from: [params, type]}
+```
+
+In this client, set `parameters_file: apis/parameters.yml` in
+`specmill.yml` and put the following rules in that catalogue. The
+`client` location matches explicit `inputs` or `extra_parameters` by
+their declared names. It supports examples only. Here the author has
+reviewed the two meanings of `smiles` and `query` and the conversion
+to a one-element array.
+
+```yaml
+rules:
+  structure:
+    scope: {api: chem, group: descriptors}
+    location: client
+    names: [smiles, query]
+    type: string
+    required: true
+    example: CCO
+  engine:
+    scope: {api: chem, group: descriptors}
+    location: client
+    names: [type]
+    type: string
+    required: true
+    example: rdkit
+```
+
+```{r parameter-example-plan, eval=FALSE}
+inventory <- specmill::inspect_parameters(root)
+subset(inventory$uses, service == 'descriptors',
+       select = c(wrapper, public_name, bindings, reviewed_examples_source))
+plan <- specmill::generate_client(root, config = 'specmill.yml', mode = 'plan')
+subset(plan$parameter_rules, field == 'example',
+       select = c(wrapper, public_name, status, change, effective, reason))
+```
+
+After review and apply, the two help pages show these calls inside
+`\dontrun{}`. Building the help sends no requests. Examples never
+authorize a sitrep probe.
+
+```r
+chemi_descriptors(smiles = "CCO", type = "rdkit")
+chemi_descriptors_bulk(query = "CCO", type = "rdkit")
+```
+
+A new compatible input in scope inherits its rule. Review new uses before
+applying. The generator checks the public input and any unambiguous direct
+schema binding. Inspect nested mappings and transformations yourself.
+No preparation callback runs to discover an example. Leave credentials
+out of the catalogue. Environment-bound inputs, declared credential
+names and recognizable secret fields are withheld. A name check cannot
+recognize an arbitrary secret pasted into an ordinary value.
+
+With no explicit calls, the generator assembles one call from the
+winning values. For any remaining required argument it looks for a
+single inline parameter or media example, then a schema example. It
+never invents inputs, chooses an enum member, uses a default to fill a
+gap or fetches an external example. Optional inputs without a rule stay
+out of the call. For arrays, supply a YAML sequence of scalar items.
+
+Check `status` and `reason` for missing, invalid, placeholder or ambiguous
+values, including competing examples at the same scope. An incomplete
+call stays out of the help. Correct the rule or give the operation its
+own `docs.examples` sequence. Explicit calls keep their arguments, order
+and scenario indices. An empty sequence (`docs: {examples: []}`) opts out.
+On a native wrapper, a [testing scenario](testing.html) can select the
+complete call with `example: 1`. Give a scenario explicit `inputs` to
+keep its request independent of the shared example.
 
 ## 2. Generate and verify
 

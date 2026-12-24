@@ -611,7 +611,8 @@ testing_declarations <- function(
     }
     if (!is.null(scenario$example)) {
       examples <- spec$docs$examples %or% list()
-      if (scenario$example > length(examples)) {
+      pending <- scenario$example == 1L && !is.null(spec$shared_example_problem)
+      if (!pending && scenario$example > length(examples)) {
         stop(where, ': docs example ', scenario$example, ' does not exist')
       }
     }

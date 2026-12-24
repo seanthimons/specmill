@@ -76,6 +76,10 @@ distinguishes \code{absent}, \code{null} and \code{value}. \code{default_state} 
 when present, including an explicit null. Plural examples are kept separately.
 \code{reviewed_examples} preserves one input map per documentation call, including
 empty maps where that argument was omitted. No example becomes a default.
+For a \href{https://seanthimons.github.io/specmill/articles/maintenance.html#share-example-values}{shared call},
+\code{reviewed_examples_source} points to each argument's rule or inline evidence.
+Incomplete calls appear in \code{parameter_rules} with reasons. Credential and
+unmatched example rules withhold their values.
 \code{example_evidence} records each reviewed and inline candidate with its
 source and any validation problem. \code{has_example} means at least one
 usable value was declared. A declared default, an enum member and a

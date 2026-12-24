@@ -27,7 +27,8 @@ read_parameter_rules <- function(root, file) {
           'type',
           'items',
           'required',
-          'description'
+          'description',
+          'example'
         ),
         at
       )
@@ -42,8 +43,8 @@ read_parameter_rules <- function(root, file) {
         }
       }
       location <- config_string(rule$location, paste0(at, '/location'))
-      if (!location %in% c('query', 'path', 'header', 'cookie')) {
-        stop(at, '/location must be query, path, header or cookie')
+      if (!location %in% c('query', 'path', 'header', 'cookie', 'client')) {
+        stop(at, '/location must be query, path, header, cookie or client')
       }
       fields <- config_sequence(rule$names, paste0(at, '/names'))
       if (!length(fields) || anyDuplicated(fields)) {
@@ -70,9 +71,19 @@ read_parameter_rules <- function(root, file) {
       ) {
         stop(at, '/required must be true or false')
       }
-      description <- config_string(rule$description, paste0(at, '/description'))
-      if (!nzchar(trimws(description))) {
-        stop(at, '/description must contain text')
+      values <- config_data(rule[intersect(
+        c('description', 'example'),
+        names(rule)
+      )])
+      if (!length(values)) {
+        stop(at, ': supply a description or example')
+      }
+      if (location == 'client' && !identical(names(values), 'example')) {
+        stop(at, '/location client supports example only')
+      }
+      if ('description' %in% names(values)) {
+        text <- config_string(values$description, paste0(at, '/description'))
+        if (!nzchar(trimws(text))) stop(at, '/description must contain text')
       }
       list(
         id = id,
@@ -85,7 +96,7 @@ read_parameter_rules <- function(root, file) {
         type = type,
         items = rule$items,
         required = rule$required,
-        fields = list(description = description)
+        fields = values
       )
     }),
     ids
@@ -168,16 +179,27 @@ parameter_rule_choice <- function(rules, field, where, local) {
       logical(1)
     ))
   ) {
+    sources <- vapply(
+      top,
+      function(x) schema_location(x$at, field),
+      character(1)
+    )
+    if (field == 'example') {
+      at <- paste(sources, collapse = ', ')
+      return(list(
+        problem = 'ambiguous',
+        reason = at,
+        source = at,
+        competing = names(top)
+      ))
+    }
     stop(
       'Conflicting parameter rules for ',
       where,
       ' (',
       field,
       '): ',
-      paste(
-        vapply(top, function(x) schema_location(x$at, field), character(1)),
-        collapse = ', '
-      )
+      paste(sources, collapse = ', ')
     )
   }
   list(
@@ -223,26 +245,28 @@ parameter_rule_record <- function(
   )
 }
 
-apply_parameter_rules <- function(configured, declared, service) {
-  op <- configured$operation
+# Filter at field level. A more specific description has no authority
+# over independently reviewed examples on the same parameter.
+parameter_rule_targets <- function(op, declared, service, field) {
   public <- parameter_names(op$parameters)
-  explicit <- service$operations[[op$key]]$docs$parameters
-  unknown <- unknown_documented_parameters(op, explicit)
-  if (length(unknown) && is.null(service$prepare)) {
-    stop(
-      op$id,
-      ': Documentation references missing public parameter: ',
-      paste(unknown, collapse = ', ')
-    )
-  }
   identity <- function(p) paste(p$location, p$name)
   inputs <- vapply(op$parameters, identity, character(1))
   api <- service$policy$api %or% service$package %or% 'default'
-  records <- list()
+  if (field == 'example') {
+    client <- Filter(function(p) p$location == 'client', op$parameters)
+    declared <- c(declared, client)
+  }
+  targets <- list()
   for (p in declared) {
+    if (p$location == 'client') {
+      p$required <- isTRUE(p$public_required)
+    }
     rules <- Filter(
       function(rule) {
-        identical(rule$location, p$location) && p$name %in% rule$names
+        field %in%
+          names(rule$fields) &&
+          identical(rule$location, p$location) &&
+          p$name %in% rule$names
       },
       service$parameter_rules
     )
@@ -253,25 +277,99 @@ apply_parameter_rules <- function(configured, declared, service) {
     i <- match(key, inputs)
     argument <- if (!is.na(i)) public[[i]]
     problems <- lapply(rules, parameter_rule_mismatch, p = p)
-    unavailable <- if (isTRUE(op$explicit_inputs)) {
+    unavailable <- if (isTRUE(op$explicit_inputs) && p$location != 'client') {
       'Explicit public interface'
     } else if (is.na(i)) {
       'Excluded input'
     } else if (!is.null(service$prepare)) {
       'Preparation callback needs individual review'
     }
-    eligible <- rules[lengths(problems) == 0L]
-    field <- 'description'
+    targets[[key]] <- list(
+      key = key,
+      api = api,
+      field = field,
+      parameter = p,
+      index = i,
+      argument = argument,
+      rules = rules,
+      eligible = rules[lengths(problems) == 0L],
+      problems = problems,
+      unavailable = unavailable
+    )
+  }
+  targets
+}
+
+parameter_rule_records <- function(op, target, winner) {
+  records <- list()
+  selected <- c(winner$id, winner$competing)
+  for (id in names(target$rules)) {
+    problem <- target$problems[[id]]
+    status <- if (!is.null(problem)) {
+      'incompatible'
+    } else if (!is.null(winner$problem) && id %in% selected) {
+      winner$problem
+    } else if (!is.null(target$unavailable) || !length(selected)) {
+      'exception'
+    } else if (!identical(id, winner$id)) {
+      'shadowed'
+    } else {
+      'inherited'
+    }
+    reason <- problem %or%
+      target$unavailable %or%
+      (if (identical(status, winner$problem)) winner$reason) %or%
+      switch(
+        status,
+        exception = 'Local policy',
+        shadowed = 'Another rule takes precedence',
+        ''
+      )
+    records[[length(records) + 1L]] <- parameter_rule_record(
+      target$rules[[id]],
+      target$field,
+      op,
+      target$api,
+      target$parameter,
+      target$argument,
+      status,
+      reason,
+      winner
+    )
+  }
+  records
+}
+
+apply_parameter_rules <- function(configured, declared, service) {
+  op <- configured$operation
+  explicit <- service$operations[[op$key]]$docs$parameters
+  unknown <- unknown_documented_parameters(op, explicit)
+  if (length(unknown) && is.null(service$prepare)) {
+    stop(
+      op$id,
+      ': Documentation references missing public parameter: ',
+      paste(unknown, collapse = ', ')
+    )
+  }
+  field <- 'description'
+  for (target in parameter_rule_targets(op, declared, service, field)) {
+    key <- target$key
+    argument <- target$argument
     winner <- NULL
-    if (length(eligible) && is.null(unavailable)) {
+    if (length(target$eligible) && is.null(target$unavailable)) {
       local <- parameter_local_description(service, op$key, key, argument)
-      winner <- parameter_rule_choice(eligible, field, paste(op$id, key), local)
+      winner <- parameter_rule_choice(
+        target$eligible,
+        field,
+        paste(op$id, key),
+        local
+      )
       configured$spec$docs$parameters[[argument]] <- winner$value
       configured$parameter_sources[[key]][[field]] <- winner$source
-    } else if (is.null(unavailable)) {
+    } else if (is.null(target$unavailable)) {
       # Even an incompatible rule has a current interface to compare against.
       text <- configured$spec$docs$parameters[[argument]]
-      native <- op$parameters[[i]]
+      native <- op$parameters[[target$index]]
       winner <- list(
         value = text %or% native$schema$description %or% native$name,
         source = if (!is.null(text)) {
@@ -281,43 +379,23 @@ apply_parameter_rules <- function(configured, declared, service) {
             service,
             op$key,
             c('parameters', key, 'description'),
-            if (is.null(p$schema$description)) 'name' else 'schema'
+            if (is.null(target$parameter$schema$description)) {
+              'name'
+            } else {
+              'schema'
+            }
           )
         }
       )
     }
-    for (id in names(rules)) {
-      problem <- problems[[id]]
-      status <- if (!is.null(problem)) {
-        'incompatible'
-      } else if (!is.null(unavailable) || is.null(winner$id)) {
-        'exception'
-      } else if (!identical(id, winner$id)) {
-        'shadowed'
-      } else {
-        'inherited'
-      }
-      reason <- problem %or%
-        unavailable %or%
-        switch(
-          status,
-          exception = 'Local policy',
-          shadowed = 'Another rule takes precedence',
-          ''
-        )
-      records[[length(records) + 1L]] <- parameter_rule_record(
-        rules[[id]],
-        field,
-        op,
-        api,
-        p,
-        argument,
-        status,
-        reason,
-        winner
-      )
-    }
+    configured$parameter_rules <- c(
+      configured$parameter_rules,
+      parameter_rule_records(op, target, winner)
+    )
   }
-  configured$parameter_rules <- records
+  targets <- parameter_rule_targets(op, declared, service, 'example')
+  if (length(targets)) {
+    configured <- apply_parameter_examples(configured, targets, service)
+  }
   configured
 }

@@ -469,7 +469,11 @@ parameter_use <- function(
     } else {
       field_origin('required', if (client) 'generated' else 'schema')
     },
-    reviewed_examples_source = origin(c('docs', 'examples')),
+    shared_example_source = configured$parameter_sources[[identity]]$example,
+    reviewed_examples_source = configured$parameter_sources[[
+      identity
+    ]]$example %or%
+      origin(c('docs', 'examples')),
     constraints = schema[intersect(constraints, names(schema))],
     public_constraints = public_schema[local],
     constraints_source = if (client && !isTRUE(p$pagination_control)) {
@@ -511,6 +515,12 @@ parameter_use <- function(
     op,
     context$unknown
   )
+  if (!is.null(configured$example_problems[[identity]])) {
+    row$example_evidence <- c(
+      row$example_evidence,
+      list(configured$example_problems[[identity]])
+    )
+  }
   if (client && default_state == 'value') {
     row$default_problem <- parameter_candidate_problem(row$default, p, raw, op)
   }
@@ -648,6 +658,10 @@ parameter_operation_uses <- function(
 #' when present, including an explicit null. Plural examples are kept separately.
 #' `reviewed_examples` preserves one input map per documentation call, including
 #' empty maps where that argument was omitted. No example becomes a default.
+#' For a [shared call](https://seanthimons.github.io/specmill/articles/maintenance.html#share-example-values),
+#' `reviewed_examples_source` points to each argument's rule or inline evidence.
+#' Incomplete calls appear in `parameter_rules` with reasons. Credential and
+#' unmatched example rules withhold their values.
 #' `example_evidence` records each reviewed and inline candidate with its
 #' source and any validation problem. `has_example` means at least one
 #' usable value was declared. A declared default, an enum member and a
