@@ -100,6 +100,7 @@ pagination_settings <- function(operation, pagination, explicit, check_start = T
       !cursor &&
       !required &&
       is.null(pagination[['start']]) &&
+      is.null(p$default_rule) &&
       is.null(parameter_default(p))
   ) {
     stop(
@@ -2299,7 +2300,8 @@ generate_client <- function(
   owners <- list()
   configured_operations <- list()
   rule_records <- list()
-  default_blocked <- character()
+  prior_defaults <- query_default_history(baseline$parameter_rules)
+  default_blocked <- list()
   retained_sources <- character()
   source_names <- list()
   portable_rename_ids <- character()
@@ -2314,7 +2316,6 @@ generate_client <- function(
     renderer <- service$renderer %or% render_operation
     for (op in parsed[[i]]$operations) {
       configured <- configure_operation(op, service)
-      rule_records <- c(rule_records, configured$parameter_rules)
       op <- configured$operation
       if (
         !is.null(op$response_cache) &&
@@ -2793,9 +2794,16 @@ generate_client <- function(
         parameter_default_diagnostics(op,
           native_transport = is.null(operation_spec[['request']]))
       } else list()
+      rule_records <- c(
+        rule_records,
+        operation_rule_records(configured, service, prior_defaults[[op$id]], default_diagnostics)
+      )
       if (length(default_diagnostics)) {
         diagnostics <- c(diagnostics, default_diagnostics)
-        default_blocked[op$id] <- op$name
+        prior <- if (length(baseline$schema_inventory) && length(op$source) == 1L) {
+          baseline$schema_inventory[[schema_label(op$source)]]$functions[[op$key]]
+        }
+        default_blocked[[op$id]] <- unique(c(op$name, unlist(prior)))
         for (j in seq_along(inventory)) {
           if (identical(inventory[[j]]$id, op$id)) {
             inventory[[j]]$status <- 'unsupported'
@@ -3060,7 +3068,7 @@ generate_client <- function(
       testing_entries,
       runtime_definitions,
       authentication,
-      c(held_names, unname(default_blocked)),
+      c(held_names, unlist(default_blocked, use.names = FALSE)),
       union(withheld, names(default_blocked)),
       previous
     )
@@ -3201,7 +3209,7 @@ generate_client <- function(
       # plan may explain an owned group, but must never adopt unknown code.
       blocked <- intersect(
         extra_names,
-        default_blocked[unlist(previous[[file]]$operations)]
+        unlist(default_blocked[unlist(previous[[file]]$operations)], use.names = FALSE)
       )
       retired <- setdiff(extra_names, blocked)
       if (

@@ -288,7 +288,12 @@ inspect_client <- function(
     entries <- list()
     for (operation in parsed$operations) {
       configured <- inspect_parameter_configuration(operation, service, history)
-      rule_records <- c(rule_records, configured$parameter_rules)
+      if (!operation$id %in% history$held) {
+        rule_records <- c(
+          rule_records,
+          operation_rule_records(configured, service, history$defaults[[operation$id]])
+        )
+      }
       name <- operation$name
       definition <- definitions[[name]]
       contract <- fixed_contract(service, operation)

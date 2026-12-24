@@ -6,6 +6,7 @@ parameter_rule_history <- function(project) {
   saved <- baseline$parameter_rules %or% list()
   list(
     saved = saved,
+    defaults = query_default_history(saved),
     held = character(),
     deferrals = if (length(saved) || length(project$parameter_rules)) {
       baseline$deferrals
@@ -55,7 +56,11 @@ inspect_parameter_configuration <- function(op, service, history) {
     if (row$field == 'description' && !is.null(row$effective)) {
       result$spec$docs$parameters[[row$public_name]] <- row$effective
       result$parameter_sources[[key]]$description <- row$effective_source
-    } else if (row$field == 'default' && row$status == 'inherited') {
+    } else if (
+      row$field == 'default' &&
+        row$effective_state %in% c('value', 'null', 'omitted') &&
+        !isTRUE(grepl('/pagination/', row$effective_source, fixed = TRUE))
+    ) {
       params <- result$operation$parameters
       i <- match(
         key,
@@ -65,7 +70,7 @@ inspect_parameter_configuration <- function(op, service, history) {
         result$operation$parameters[[i]]['public_default'] <- list(
           row$effective
         )
-        result$operation$parameters[[i]]$default_rule <- row$source
+        result$parameter_sources[[key]]$default <- row$effective_source
       }
     } else if (row$field == 'example' && row$status == 'inherited') {
       inputs[[row$public_name]] <- row$effective
@@ -101,6 +106,7 @@ parameter_rule_snapshot <- function(rules, records, saved, held) {
     records <- unname(records[order(key, method = 'radix')])
   }
   report <- parameter_rule_report(rules, records, saved)
+  records <- Filter(function(x) x$status != 'removed', records)
   deferred <- report$operation_id %in% held
   report$status[deferred] <- 'deferred'
   report$reason[deferred] <- 'Kept the last applied wrapper'
@@ -112,6 +118,13 @@ parameter_rule_snapshot <- function(rules, records, saved, held) {
 parameter_rule_report <- function(rules, records, baseline) {
   current <- setNames(records, parameter_rule_keys(records))
   previous <- setNames(baseline, parameter_rule_keys(baseline))
+  applied <- unlist(
+    query_default_history(baseline),
+    recursive = FALSE,
+    use.names = FALSE
+  ) %or%
+    list()
+  names(applied) <- vapply(applied, `[[`, character(1), 'use_id')
   rows <- lapply(union(names(current), names(previous)), function(key) {
     now <- current[[key]]
     old <- previous[[key]]
@@ -120,6 +133,8 @@ parameter_rule_report <- function(rules, records, baseline) {
       now$status <- 'removed'
       now$reason <- 'Rule or matching input no longer present'
       now$effective <- now$effective_source <- now$effective_state <- NULL
+      change <- 'lost'
+    } else if (now$status == 'removed') {
       change <- 'lost'
     } else if (is.null(old)) {
       change <- if (now$status == 'incompatible') 'incompatible' else 'new'
@@ -137,6 +152,7 @@ parameter_rule_report <- function(rules, records, baseline) {
     # A new, unrelated shape does not inherit. Losing a default that users
     # already relied on needs a replacement policy before the next write.
     if (now$field == 'default') {
+      old <- applied[[now$use_id]]
       now$blocked <- now$status == 'invalid' ||
         (identical(old$status, 'inherited') &&
           now$status == 'incompatible' &&
@@ -154,7 +170,7 @@ parameter_rule_report <- function(rules, records, baseline) {
     now
   })
   matched <- vapply(
-    Filter(function(x) x$status != 'incompatible', records),
+    Filter(function(x) !x$status %in% c('incompatible', 'removed'), records),
     `[[`,
     character(1),
     'rule_id'

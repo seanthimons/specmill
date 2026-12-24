@@ -337,7 +337,8 @@ parameter_use <- function(
     } else if (isTRUE(p$pagination_control)) {
       origin(c('pagination', p$name), 'generated')
     } else {
-      p$default_rule %or% field_origin('default')
+      configured$parameter_sources[[identity]]$default %or%
+        p$default_rule %or% field_origin('default')
     }
     if (client && source == 'none') default_state <- 'absent'
   }
@@ -806,7 +807,15 @@ inspect_parameters <- function(
       if (is.null(original) || !is.null(records[[original$id]])) {
         next
       }
-      rule_records <- c(rule_records, configured$parameter_rules)
+      if (!is.null(configured) && !original$id %in% history$held) {
+        rule_records <- c(
+          rule_records,
+          operation_rule_records(
+            configured, service, history$defaults[[original$id]],
+            configured$default_problems
+          )
+        )
+      }
       records[[original$id]] <- parameter_operation_uses(
         list(api = api, source = relative(original$source)),
         service,

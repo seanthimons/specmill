@@ -534,8 +534,9 @@ changes[c('wrapper', 'public_name', 'status', 'change', 'blocked',
 The first plan compares the rule with the local or schema default.
 `lookupDescriptors`, `lookupPairs` and `lookupTerms` change from 10 to
 25. `sparqlQuery` stays at 1000. After applying, the next plan compares
-with the last applied rule for each input. A new compatible lookup inherits
-automatically. Inspect `source` to find the exact rule field and
+with the last applied value for each input, even when a rule changes
+ID. Removing a default shows the value that will take its place. A new
+compatible lookup inherits automatically. Inspect `source` to find the exact rule field and
 `effective_source` to see where a more specific setting won.
 
 Defaults follow the [same precedence](#share-parameter-descriptions) as
@@ -580,6 +581,10 @@ apply and check stop with the route and rule. Review the new contract.
 Narrow the rule or give the affected operation its own valid default.
 The generator checks types, constraints and native encoding before writing.
 An integer requires a number such as `25` in YAML. A quoted `"25"` is a string.
+For an array, supply a sequence without null elements. A page or offset
+loop needs a nonnegative integer starting position. Set `pagination.start`
+to pin it independently of the shared policy. An explicit offset page
+size still wins when the starting position comes from a rule or the schema.
 
 ## 2. Generate and verify
 

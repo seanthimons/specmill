@@ -204,6 +204,60 @@ test_that('null, zero and false remain distinct from absent policy and local exc
   parameter_generate(root, 'check')
 })
 
+test_that('replacement and removal compare the same query use across rule IDs', {
+  root <- withr::local_tempdir()
+  parameter_client(root)
+  write_parameter_rules(root, list(lookup_limit = lookup_default()))
+  parameter_generate(root, 'apply')
+  old_source <- 'apis/parameters.yml#/rules/lookup_limit/default'
+  replacement <- lookup_default(50L)
+  write_parameter_rules(root, list(renamed = replacement))
+  plan <- parameter_generate(root, 'plan')
+  changes <- query_defaults(plan)
+  expect_identical(nrow(changes), 6L)
+  expect_true(all(changes$previous_source == old_source))
+  expect_identical(changes$previous, rep(list(25L), 6L))
+  expect_identical(changes$effective, rep(list(50L), 6L))
+  expect_true(all(
+    changes$effective_source == 'apis/parameters.yml#/rules/renamed/default'
+  ))
+  expect_equal(sum(changes$change == 'lost'), 3L)
+  expect_equal(sum(changes$change == 'new'), 3L)
+  expect_identical(
+    plan$parameter_rules,
+    specmill::inspect_parameters(root)$parameter_rules
+  )
+  broader <- lookup_default(60L)
+  broader$scope <- 'project'
+  write_parameter_rules(
+    root,
+    list(lookup_limit = lookup_default(), project = broader)
+  )
+  candidates <- query_defaults(specmill::inspect_parameters(root))
+  shadowed <- subset(candidates, rule_id == 'project' & service == 'lookup')
+  expect_identical(shadowed$status, rep('shadowed', 3L))
+  expect_identical(shadowed$previous, rep(list(25L), 3L))
+  expect_identical(shadowed$previous, shadowed$effective)
+  write_parameter_rules(root, list(lookup_limit = lookup_rule()))
+  plan <- parameter_generate(root, 'plan')
+  changes <- query_defaults(plan)
+  expect_identical(changes$previous, rep(list(25L), 3L))
+  expect_identical(changes$effective, rep(list(10L), 3L))
+  expect_true(all(changes$effective_source == 'schema'))
+  expect_true(all(changes$status == 'removed'))
+  expect_identical(
+    plan$parameter_rules,
+    specmill::inspect_client(root)$parameter_rules
+  )
+  expect_identical(
+    plan$parameter_rules,
+    specmill::inspect_parameters(root)$parameter_rules
+  )
+  parameter_generate(root, 'apply')
+  expect_identical(formals(parameter_client_env(root)$lookupPairs)$limit, 10L)
+  expect_equal(nrow(query_defaults(parameter_generate(root, 'check'))), 0L)
+})
+
 test_that('tighter constraints reject inherited values and identify the rule before any writes', {
   root <- withr::local_tempdir()
   parameter_client(root)
@@ -280,6 +334,40 @@ test_that('tighter constraints reject inherited values and identify the rule bef
   parameter_generate(root, 'check')
 })
 
+test_that('plans preserve a blocked operation under its last applied name', {
+  root <- withr::local_tempdir()
+  parameter_client(root)
+  write_parameter_rules(root, list(lookup_limit = lookup_default()))
+  parameter_generate(root, 'apply')
+  file <- parameter_policy_file(root)
+  cfg <- read_parameter_policy(file)
+  route <- 'GET /lookup/term'
+  cfg$operations[[route]] <- list(
+    parameters = list('query limit' = list(default = '25'))
+  )
+  yaml::write_yaml(cfg, file)
+  plan <- parameter_generate(root, 'plan')
+  bad <- subset(query_defaults(plan), wrapper == 'lookupTerms')
+  expect_identical(bad$status, 'invalid')
+  expect_true(bad$blocked)
+  expect_match(bad$effective_source, '/operations/GET ~1lookup~1term/')
+  expect_identical(
+    plan$parameter_rules,
+    specmill::inspect_parameters(root)$parameter_rules
+  )
+  cfg$names[[route]] <- 'fetchTerms'
+  yaml::write_yaml(cfg, file)
+  before <- parameter_hashes(root)
+  plan <- parameter_generate(root, 'plan')
+  renamed <- subset(query_defaults(plan), wrapper == 'fetchTerms')
+  expect_true(renamed$blocked)
+  group <- Filter(function(x) x$file == 'R/lookup.R', plan$files)
+  expect_identical(group[[1L]]$action, 'protected')
+  expect_match(group[[1L]]$reason, 'lookupTerms')
+  expect_error(parameter_generate(root, 'apply'), 'GET /lookup/term.*limit')
+  expect_identical(before, parameter_hashes(root))
+})
+
 test_that('a newly selected route inherits while a drifted string limit needs review', {
   root <- withr::local_tempdir()
   parameter_client(root)
@@ -324,6 +412,17 @@ test_that('a newly selected route inherits while a drifted string limit needs re
     'GET /lookup/pair.*lookup_limit'
   )
   expect_identical(parameter_hashes(root), hashes)
+  write_parameter_rules(root, list(replacement = lookup_default(30L)))
+  renamed <- query_defaults(parameter_generate(root, 'plan'))
+  lost <- subset(renamed, wrapper == 'lookupPairs' & rule_id == 'replacement')
+  expect_identical(lost$previous, list(25L))
+  expect_identical(lost$effective, list('All'))
+  expect_true(lost$blocked)
+  expect_error(
+    parameter_generate(root, 'apply'),
+    'GET /lookup/pair.*replacement'
+  )
+  write_parameter_rules(root, list(lookup_limit = lookup_default()))
   cfg$operations[['GET /lookup/pair']] <- list(
     parameters = list('query limit' = list(default = 'All'))
   )
@@ -431,6 +530,7 @@ test_that('query defaults validate the original YAML shape, constraints and wire
   root <- withr::local_tempdir()
   descriptor_client(root)
   parameter_schema_edit(root, function(doc) {
+    doc$openapi <- '3.0.3'
     op <- doc$paths[['/api/descriptors']]$get
     op$parameters <- c(
       op$parameters,
@@ -448,7 +548,7 @@ test_that('query defaults validate the original YAML shape, constraints and wire
           explode = TRUE,
           schema = list(
             type = 'array',
-            items = list(type = 'integer', minimum = 1L)
+            items = list(type = 'integer', minimum = 1L, nullable = TRUE)
           )
         )
       )
@@ -490,13 +590,17 @@ test_that('query defaults validate the original YAML shape, constraints and wire
   )
   expect_error(parameter_generate(root, 'apply'), 'GET /api/descriptors.*rules')
   expect_identical(before, parameter_hashes(root))
-  for (bad in list(list(), list(1L, '2'), list(0L), list(1L, NULL))) {
+  for (bad in list(list(), list(1L, '2'), list(0L), list(1L, NULL, 3L))) {
     rules$ids$default <- bad
     write_parameter_rules(root, rules['ids'])
     entry <- query_defaults(specmill::inspect_parameters(root))
     expect_identical(entry$status, 'invalid')
     expect_true(entry$blocked)
   }
+  expect_match(entry$reason, 'null element')
+  before <- parameter_hashes(root)
+  expect_error(parameter_generate(root, 'apply'), 'GET /api/descriptors.*ids')
+  expect_identical(parameter_hashes(root), before)
   rules$time$default <- 0L
   rules$format$default <- 'TSV'
   rules$labels$default <- list('C', 'N')
@@ -643,6 +747,40 @@ test_that('a deferred lookup keeps its applied default and source until retry', 
   parameter_generate(root, 'check')
 })
 
+test_that('a deferred local exception reports the value still on disk', {
+  root <- withr::local_tempdir()
+  parameter_client(root)
+  write_parameter_rules(root, list(lookup_limit = lookup_default()))
+  file <- parameter_policy_file(root)
+  cfg <- read_parameter_policy(file)
+  route <- 'GET /lookup/term'
+  pin <- function(n) {
+    cfg$operations[[route]] <- list(
+      parameters = list('query limit' = list(default = n))
+    )
+    yaml::write_yaml(cfg, file)
+  }
+  pin(7L)
+  parameter_generate(root, 'apply')
+  specmill::generate_client(
+    root,
+    config = 'specmill.yml',
+    mode = 'apply',
+    deferrals = list(
+      enroll = setNames('Keep the local limit', paste('lookup', route))
+    )
+  )
+  pin(8L)
+  review <- specmill::inspect_parameters(root)
+  seen <- subset(query_defaults(review), wrapper == 'lookupTerms')
+  use <- subset(lookup_limits(review), wrapper == 'lookupTerms')
+  expect_identical(seen$status, 'deferred')
+  expect_identical(seen$effective, list(7L))
+  expect_identical(use$default, seen$effective)
+  expect_identical(use$default_source, seen$effective_source)
+  expect_identical(formals(parameter_client_env(root)$lookupTerms)$limit, 7L)
+})
+
 test_that('existing pagination starts and sizes remain explicit exceptions', {
   root <- withr::local_tempdir()
   parameter_client(root, companions = 'pagination')
@@ -685,6 +823,33 @@ test_that('existing pagination starts and sizes remain explicit exceptions', {
   expect_identical(formals(client$sparqlQuery)$limit, 12L)
   expect_identical(formals(client$sparqlQuery)$offset, 25L)
   parameter_generate(root, 'check')
+  for (value in list(NULL, -1L)) {
+    rule['default'] <- list(value)
+    write_parameter_rules(root, list(paging = rule))
+    before <- parameter_hashes(root)
+    review <- specmill::inspect_parameters(root)
+    plan <- parameter_generate(root, 'plan')
+    expect_identical(plan$parameter_rules, review$parameter_rules)
+    position <- subset(query_defaults(plan), name == 'offset')
+    expect_identical(position$status, 'invalid')
+    expect_true(position$blocked)
+    expect_match(position$reason, 'pagination.start')
+    expect_error(parameter_generate(root, 'apply'), 'GET /sparql.*paging')
+    expect_identical(before, parameter_hashes(root))
+  }
+  write_parameter_rules(root, list(lookup_limit = lookup_rule()))
+  review <- specmill::inspect_parameters(root)
+  restored <- subset(query_defaults(review), service == 'sparql')
+  expect_identical(restored$effective, list(12L, 0L))
+  expect_identical(restored$previous, list(12L, 25L))
+  expect_identical(
+    review$parameter_rules,
+    parameter_generate(root, 'plan')$parameter_rules
+  )
+  expect_identical(
+    review$parameter_rules,
+    specmill::inspect_client(root)$parameter_rules
+  )
 })
 
 test_that('a blocked default can be planned without disturbing recorded scenarios', {

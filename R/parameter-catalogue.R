@@ -131,6 +131,11 @@ parameter_rule_shape_problem <- function(value, p) {
   ) {
     return('Expected a matching scalar or sequence')
   }
+  # R vectors have no NULL element. Flattening one here would silently
+  # shorten the request even if the schema permits nullable array items.
+  if (is.list(value) && any(vapply(value, is.null, logical(1)))) {
+    return('A parameter vector cannot represent a null element')
+  }
   NULL
 }
 

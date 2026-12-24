@@ -84,9 +84,13 @@ parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
     } else {
       p$schema$default
     }
-    # NULL is omission for optional parameter transports, regardless of schema
-    # nullability. An absent default also emits NULL.
-    if (is.null(value)) {
+    # A page or offset loop needs a numeric position before its first request.
+    pg <- operation$paginate
+    position <- !is.null(rule) &&
+      isTRUE(pg$mode %in% c('page', 'offset')) &&
+      identical(p$name, pg$parameter) &&
+      identical(p$location, pg$location)
+    if (is.null(value) && !position) {
       next
     }
     phase <- 'schema'
@@ -95,6 +99,17 @@ parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
         if (!is.null(rule)) {
           shape <- parameter_rule_shape_problem(value, p)
           if (!is.null(shape)) stop(shape)
+        }
+        if (
+          position &&
+            (!is.numeric(value) ||
+              length(value) != 1L ||
+              !is.finite(value) ||
+              value < 0 ||
+              value != floor(value) ||
+              value > 2^53 - 1)
+        ) {
+          stop('pagination.start requires a nonnegative integer position')
         }
         parameter_values(
           setNames(list(value), p$name),
@@ -159,7 +174,11 @@ parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
       ),
       guidance = paste0(
         if (!is.null(rule)) paste0('Review ', rule, '. '),
-        'Set an explicit valid default or NULL omission with parameters["',
+        if (position) {
+          'Set pagination.start or a valid starting default with parameters["'
+        } else {
+          'Set an explicit valid default or NULL omission with parameters["'
+        },
         p$location,
         ' ',
         p$name,
