@@ -586,6 +586,104 @@ loop needs a nonnegative integer starting position. Set `pagination.start`
 to pin it independently of the shared policy. An explicit offset page
 size still wins when the starting position comes from a rule or the schema.
 
+### Review defaults after a schema update
+
+Keep an applied client as the baseline. In this MeSH example the author
+approved `lookup_limit` at 25 and pinned the term lookup at 7. The lookup
+group selects every path except SPARQL. This lets new lookups inherit the
+rule. An explicit `selection.include` list would still limit selection.
+The author uses a file per operation so each wrapper can be retired
+separately. Before the first apply, omit `defaults.file` and use these
+settings in `apis/lookup.yml`.
+
+```yaml
+selection:
+  exclude: ['^/sparql$']
+operations:
+  GET /lookup/term:
+    parameters:
+      query limit:
+        default: 7
+```
+
+Suppose a refreshed schema adds `GET /lookup/chemical` with the descriptor
+lookup's parameters, retires `GET /lookup/descriptor`, lowers the pair
+lookup's maximum from 50 to 10 and changes the term lookup's upstream
+default from 10 to 12. Remove the retired route's entry from `names` if
+present. Leave the old wrapper on disk and run a read-only plan.
+
+```{r default-update-plan, eval=FALSE}
+review <- function(mode, prune = NULL) {
+  specmill::generate_client(root, config = 'specmill.yml', mode = mode,
+                            prune = prune)
+}
+plan <- review('plan')
+defaults <- subset(plan$parameter_rules, field == 'default')
+defaults[c('rule_id', 'wrapper', 'change', 'status', 'impact', 'causes',
+           'previous', 'previous_source', 'effective', 'effective_source')]
+subset(defaults, blocked | masked,
+       select = c(wrapper, previous_schema_default, schema_default,
+                  previous_constraints, constraints, reason))
+```
+
+| Wrapper | What to review |
+|:--|:--|
+| `lookupChemicals` | New match. Omitting `limit` sends 25 instead of the schema's 10. |
+| `lookupDescriptors` | Lost match. The route was removed. Review the old wrapper before pruning. |
+| `lookupPairs` | Blocked. The inherited 25 exceeds the new maximum of 10. |
+| `lookupTerms` | Masked. The upstream default changed, but the local exception still sends 7. |
+
+Use `impact == 'request'` to isolate changes to requests when callers omit
+an argument. A switch between an omitted key and an explicit null leaves
+the request unchanged. Description and example edits have separate rows.
+Check `causes` for changes to scope, type, location, requiredness, constraints
+or policy. A new incompatible input cannot inherit. Losing a previously
+inherited query to an incompatible input requires review. An unmatched
+rule field has no compatible uses left. For equally specific conflicting
+defaults, review both sources and choose one value or pin the operation.
+
+Older manifests may have no record of a prior constraint or of a schema
+default hidden by a pin. The first reviewed apply records that baseline.
+Planning and checking leave it untouched.
+
+For the pair lookup, add this entry under the existing `operations` key
+alongside the term exception.
+
+```yaml
+GET /lookup/pair:
+  parameters:
+    query limit:
+      default: 9
+```
+
+After reviewing the retirement, name the operation explicitly. A check
+before applying warns about the changed schema and fails on stale files.
+For shared files, follow the [pruning rules](#prune-retired-output).
+
+```{r default-update-apply, eval=FALSE}
+retired <- 'lookup GET /lookup/descriptor'
+fixed <- review('plan', prune = retired)
+stopifnot(!any(fixed$parameter_rules$blocked))
+review('apply', prune = retired)
+review('check')
+```
+
+Reload the client and verify the requests offline. Review independent
+request fixtures and recorded responses separately. Generation leaves
+them in the author's control.
+
+```{r default-update-requests, eval=FALSE}
+local({
+  old <- options(mesh.dry_run = TRUE)
+  on.exit(options(old))
+  c(lookupChemicals(label = 'vitamin C')$url,
+    lookupPairs(label = 'C', descriptor = 'D000001')$url,
+    lookupTerms(label = 'C')$url)
+})
+```
+
+The URLs end in `limit=25`, `limit=9` and `limit=7`, respectively.
+
 ### Preview public argument names
 
 Renaming an R argument can break existing named calls even if the HTTP

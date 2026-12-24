@@ -37,6 +37,13 @@ wrapper apply. Each row identifies the rule, field, status and change.
 Compare \code{value} and \code{source} with \code{effective}, \code{effective_source},
 \code{previous} and \code{previous_source}. For query defaults, \code{previous_state}
 and \code{effective_state} distinguish explicit null, omission and values.
+\code{impact} separates changes to omitted requests (\code{request}) from
+\code{documentation}, \code{example}, \code{unchanged}, \code{removed}, \code{unmatched} and
+\code{blocked} outcomes. Inspect the \code{causes} list column for each default.
+\code{masked} identifies a changed upstream default hidden by policy.
+Compare \code{previous_schema_default} with \code{schema_default} and their
+\verb{_state} columns, \code{previous_constraints} with \code{constraints},
+and the prior and current scope, type and requiredness.
 \code{blocked} flags changes that prevent apply and check.
 A removed or unmatched rule may have
 no current use. See the \href{https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions}{catalogue guide}.
@@ -92,6 +99,10 @@ applies only to optional query parameters. On the first match,
 \code{parameter_rules} compares it with the local or schema default.
 Later plans compare with the last wrapper apply. A rule can set an explicit
 null to omit the field or supply a value such as zero or false.
+\href{https://seanthimons.github.io/specmill/articles/maintenance.html#review-defaults-after-a-schema-update}{Review defaults after an update}.
+Earlier manifests may lack upstream bounds or defaults behind local
+exceptions. Unknown prior values are left blank until a reviewed apply.
+Equally specific conflicting defaults have state \code{ambiguous} and no winner.
 \code{example_evidence} records each reviewed and inline candidate with its
 source and any validation problem. \code{has_example} means at least one
 usable value was declared. A declared default, an enum member and a

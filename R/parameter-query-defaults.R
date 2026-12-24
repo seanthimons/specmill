@@ -82,7 +82,7 @@ query_default_target <- function(target, configured, service, pages) {
       paste(op$id, target$key),
       local
     )
-    choice$state <- parameter_state(choice, 'value')
+    choice$state <- choice$problem %or% parameter_state(choice, 'value')
     target$winner <- choice
   }
   target
@@ -93,6 +93,11 @@ query_default_records <- function(op, target) {
   for (i in seq_along(records)) {
     row <- records[[i]]
     row$baseline <- target$baseline
+    row$contract <- query_default_contract(
+      target$parameter,
+      target$rules[[row$rule_id]],
+      target$baseline$state
+    )
     row$effective_state <- target$winner$state
     row$value_state <- if (identical(target$baseline$state, 'environment')) {
       'withheld'
@@ -155,7 +160,27 @@ query_default_history <- function(records) {
   }
   inherited <- vapply(rows, function(x) x$status == 'inherited', logical(1))
   rows <- rows[order(!inherited)]
-  split(rows, vapply(rows, `[[`, character(1), 'operation_id'))
+  list(
+    operations = split(rows, vapply(rows, `[[`, character(1), 'operation_id')),
+    wrappers = split(rows, vapply(rows, `[[`, character(1), 'wrapper'))
+  )
+}
+
+# After a group move the operation ID changes. Pair a prior wrapper only
+# within the same API and exact route. A shared field spelling is not enough.
+prior_query_rows <- function(history, op, api) {
+  rows <- history$operations[[op$operation_id %or% op$id]]
+  if (length(rows)) {
+    return(rows)
+  }
+  Filter(
+    function(row) {
+      identical(row$api, api) &&
+        identical(row$method, op$method) &&
+        identical(row$path, op$path)
+    },
+    history$wrappers[[op$wrapper %or% op$name]]
+  )
 }
 
 # A removed approval can expose another rule, a local setting or a schema
@@ -175,12 +200,52 @@ removed_query_defaults <- function(configured, service, previous, current) {
   public <- parameter_names(op$parameters)
   result <- list()
   for (row in lost) {
+    inherited <- row$status == 'inherited'
     key <- paste(row$location, row$name)
     i <- match(key, inputs)
+    row$wrapper <- op$name
+    row$status <- 'removed'
+    row$reason <- 'Rule no longer applies to this query input'
+    if (row$operation_id != op$id) {
+      row$loss <- 'scope'
+      row$reason <- paste('Wrapper moved from', row$service, 'to', op$service)
+    }
     if (is.na(i)) {
+      other <- Filter(function(p) p$name == row$name, op$parameters)
+      selectors <- matching_parameter_rules(service, 'default', row)
+      row$blocked <- inherited && length(selectors) > 0L
+      row$loss <- if (length(other)) 'location' else 'input removed'
+      row$reason <- paste('No longer declared as', key)
+      if (length(other)) {
+        locations <- vapply(other, `[[`, character(1), 'location')
+        row$reason <- paste(
+          row$reason,
+          'now found in',
+          paste(locations, collapse = ', ')
+        )
+      }
+      if (row$blocked) {
+        sources <- vapply(
+          selectors,
+          function(rule) schema_location(rule$at, 'default'),
+          character(1)
+        )
+        row$reason <- paste(
+          row$reason,
+          'Review',
+          paste(sources, collapse = ', ')
+        )
+      }
+      row$contract <- row$effective <- row$effective_source <- NULL
+      row$effective_state <- 'unavailable'
+      row$public_name <- NULL
+      result[[length(result) + 1L]] <- row
       next
     }
-    now <- Find(function(x) x$use_id == row$use_id, current)
+    now <- Find(
+      function(x) x$location == row$location && x$name == row$name,
+      current
+    )
     if (is.null(now)) {
       target <- list(key = key, index = i, argument = public[[i]])
       fallback <- query_default_target(
@@ -192,23 +257,39 @@ removed_query_defaults <- function(configured, service, previous, current) {
       row['effective'] <- list(fallback$value)
       row$effective_state <- fallback$state
       row$effective_source <- fallback$source
+      row$contract <- query_default_contract(
+        op$parameters[[i]],
+        NULL,
+        fallback$state
+      )
     } else {
       row['effective'] <- list(now$effective)
       row$effective_state <- now$effective_state
       row$effective_source <- now$effective_source
+      row$contract <- now$contract
     }
-    row$wrapper <- op$name
+    row$type <- paste(
+      op$parameters[[i]]$schema$type %or% 'unknown',
+      collapse = '|'
+    )
+    row$required <- isTRUE(op$parameters[[i]]$required)
     row$public_name <- public[[i]]
-    row$status <- 'removed'
-    row$reason <- 'Rule no longer applies to this query input'
     result[[length(result) + 1L]] <- row
   }
   result
 }
 
-operation_rule_records <- function(configured, service, previous, problems) {
+operation_rule_records <- function(configured, service, history, problems) {
   rows <- configured$parameter_rules
   defaults <- Filter(function(x) x$field == 'default', rows)
+  if (!length(defaults) && !length(history)) {
+    return(rows)
+  }
+  previous <- prior_query_rows(
+    history,
+    configured$operation,
+    service$policy$api %or% service$package %or% 'default'
+  )
   if (!length(defaults) && !length(previous)) {
     return(rows)
   }
@@ -223,7 +304,8 @@ operation_rule_records <- function(configured, service, previous, problems) {
     ) {
       parameter_default_diagnostics(
         apply_pagination_defaults(op),
-        native_transport = is.null(configured$spec[['request']])
+        native_transport = is.null(configured$spec[['request']]),
+        rules = defaults
       )
     }
   }
@@ -238,7 +320,7 @@ operation_rule_records <- function(configured, service, previous, problems) {
       },
       problems
     )
-    if (!is.null(problem)) {
+    if (!is.null(problem) && problem$code != 'parameter_default_conflict') {
       rows[[i]]$status <- 'invalid'
       rows[[i]]$reason <- problem$reason
     }
