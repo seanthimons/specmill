@@ -1,3 +1,18 @@
+## specmill 0.5.16 (2026-12-24)
+
+#### New features
+
+- explain inherited defaults as query contracts change
+  ([fd22c05](https://github.com/seanthimons/specmill/tree/fd22c0512190ade51a8b841036092b771c26fc79))
+
+#### Bug fixes
+
+- compare applied query inputs across rule and route changes
+  ([252d7c3](https://github.com/seanthimons/specmill/tree/252d7c3fd7dff4b5c186b6e0e1ac7283f0b07145))
+
+Full set of changes:
+[`v0.5.15...v0.5.16`](https://github.com/seanthimons/specmill/compare/v0.5.15...v0.5.16)
+
 ## specmill 0.5.15 (2026-12-24)
 
 Full set of changes:
