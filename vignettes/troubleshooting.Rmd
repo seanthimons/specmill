@@ -101,7 +101,8 @@ For multiple APIs, preview and initialize with the same reviewed catalogue.
 Each row identifies its API and tag group. Each API has a separate base
 URL option. The selected values go into `dev/init.R` and the corresponding
 `sitrep.probes` entries carry a `review` value. Treat that value as opaque.
-A changed server or operation can invalidate the selection before replay.
+It belongs to one named check. A changed server, operation, input contract
+or check ID can invalidate the selection before replay.
 
 For an existing client, inspect
 `specmill::generate_client(root, config = 'specmill.yml', mode = 'plan')$probe_candidates`.
@@ -115,7 +116,9 @@ existing file. Planning and generation leave your policy untouched.
 
 Authors can also write manual entries without a `review` value. These
 are labelled `manual` in the plan. They follow the effective target, so
-review their destinations yourself on each schema refresh. The same
+review their destinations yourself on each schema refresh. For example, a
+server resolver can supply a target at runtime. The preview cannot run
+the resolver and excludes that target from scripted approval. The same
 public, body-free route and input checks apply. For a client with a reviewed
 public `GET /health` and `HEAD /version`, the following policy also
 approves a separate unauthenticated HEAD of the base URL.
@@ -143,7 +146,8 @@ and literal route from the service selection. Review a route's cost and
 meaning before approving it. Use `kind: reachability` when a response
 only establishes that an endpoint can be reached. Reserve the default
 `health` kind for a route whose successful HTTP status means healthy.
-A base URL probe always means **reachability only**.
+A base URL probe and routes with a `version` or `versions` path segment
+always mean **reachability only**.
 
 Plan and regenerate the package, review the diff, then reinstall it.
 Neither setup nor regeneration sends a probe. Remove an approval and

@@ -75,6 +75,9 @@ sitrep_route_problem <- function(op, policy = list()) {
   if (!is.null(op$body) || isTRUE(op$body_omitted)) {
     return('Request body declared')
   }
+  if (isTRUE(op$uncertain_inputs)) {
+    return('Unresolved input requirements')
+  }
   # [] and an empty object inside the list are public. An empty map in
   # place of the list, a null entry or a nested array is not that signal.
   security <- op$security
@@ -121,6 +124,7 @@ sitrep_probe_spec <- function(
   project,
   operations,
   transports,
+  id,
   review = FALSE
 ) {
   base <- isTRUE(probe$base_url)
@@ -157,7 +161,11 @@ sitrep_probe_spec <- function(
       'unresolved'
     },
     path = if (!base && length(selected)) selected[[1L]]$path,
-    purpose = if (base || identical(probe$kind, 'reachability')) {
+    purpose = if (
+      base ||
+        identical(probe$kind, 'reachability') ||
+        probe_version_route(probe$operation)
+    ) {
       'reachability only'
     } else {
       'health'
@@ -206,7 +214,7 @@ sitrep_probe_spec <- function(
   }
   entry$targets <- unique(targets)
   if (review || !is.null(probe$review)) {
-    current <- probe_review(probe, selected, entry$targets)
+    current <- probe_review(probe, selected, entry$targets, id)
     if (review) {
       entry$review <- current
     } else if (!identical(probe$review, current$approval)) {

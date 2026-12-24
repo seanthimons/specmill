@@ -516,6 +516,7 @@ test_that('interactive setup shows exclusions, asks for distinct choices and can
   expect_null(cancelled)
   expect_false(dir.exists(root))
   expect_true(any(grepl('reachability only', lines)))
+  expect_true(any(grepl('GET /health -> health', lines, fixed = TRUE)))
   expect_true(any(grepl('literal GET or HEAD', lines)))
   expect_error(capture.output(run('2', 'y')), 'eligible')
   expect_error(capture.output(run('all', 'y')), 'eligible')
@@ -648,4 +649,160 @@ test_that('Swagger YAML sends exactly the separately approved requests on explic
     sort(result$checks$outcome),
     c('healthy', 'reachable', 'reachable')
   )
+})
+
+test_that('uncertain requiredness and a reserved authentication header block suggestions', {
+  file <- withr::local_tempfile(fileext = '.json')
+  param <- function(required, name = 'q', where = 'query') {
+    list(list(
+      name = name,
+      `in` = where,
+      required = required,
+      schema = list(type = 'string')
+    ))
+  }
+  review_schema(
+    file,
+    list(
+      '/readyz' = review_route('ready', parameters = param('true')),
+      '/healthz' = review_route('health', parameters = param(NULL)),
+      '/live' = review_route('live', parameters = param(1L)),
+      '/ping' = review_route(
+        'ping',
+        parameters = param(TRUE, 'Authorization', 'header')
+      ),
+      '/version' = review_route('version', parameters = param(FALSE))
+    )
+  )
+  x <- review_preview(tempfile(), file)$probe_candidates
+  blocked <- subset(x, !is.na(operation) & operation != 'GET /version')
+  expect_equal(nrow(blocked), 4L)
+  expect_true(all(is.na(blocked$approval)))
+  expect_true(all(grepl('input|Unsupported', blocked$exclusion)))
+  expect_false(anyNA(subset(x, operation == 'GET /version')$approval))
+})
+
+test_that('availability reports are not service checks and declared summaries survive generated names', {
+  file <- withr::local_tempfile(fileext = '.json')
+  root <- withr::local_tempdir()
+  review_schema(
+    file,
+    list(
+      '/health' = review_route('health', summary = 'health'),
+      '/test' = review_route('ping', summary = 'ping'),
+      '/other' = review_route('getServiceAvailability'),
+      '/health/version' = review_route('build'),
+      '/status/download' = review_route(
+        'getAvailabilityReport',
+        description = 'Download past availability data for reports.'
+      ),
+      '/inventory' = review_route('getProductAvailability'),
+      '/metrics' = review_route(
+        'getUsage',
+        description = 'Download historical service availability reports.'
+      )
+    )
+  )
+  x <- review_preview(root, file)$probe_candidates
+  expect_setequal(
+    stats::na.omit(x$operation),
+    c('GET /health', 'GET /test', 'GET /other', 'GET /health/version')
+  )
+  expect_identical(
+    subset(x, operation == 'GET /health/version')$purpose,
+    'reachability only'
+  )
+  keep <- subset(x, operation %in% c('GET /health', 'GET /test'))
+  review_initialize(root, file, approve_probes = keep$approval)
+  after <- sitrep_generate(root, 'plan')$probe_candidates
+  expect_setequal(subset(after, status == 'approved')$id, keep$id)
+  expect_identical(review_preview(root, file)$probe_candidates, after)
+})
+
+test_that('manual probes are independent even with a shared operation or resolver', {
+  file <- withr::local_tempfile(fileext = '.json')
+  root <- withr::local_tempdir()
+  review_schema(
+    file,
+    list(
+      '/health' = review_route('health'),
+      '/version' = review_route('version')
+    )
+  )
+  review_initialize(root, file)
+  probe <- list(api = 'reviewclient', operation = 'GET /health')
+  manual <- list(
+    first = probe,
+    second = probe,
+    build = list(api = 'reviewclient', operation = 'GET /version')
+  )
+  sitrep_policy(root, manual)
+  x <- review_preview(root, file)$probe_candidates
+  expect_identical(subset(x, id == 'build')$purpose, 'reachability only')
+  expect_identical(anyDuplicated(x$approval), 0L)
+  choice <- subset(x, id == 'second')$approval
+  proposal <- review_preview(root, file, approve_probes = choice)
+  expect_identical(
+    subset(proposal$probe_candidates, status == 'approved')$id,
+    'second'
+  )
+  probes <- yaml::yaml.load(proposal$files[['specmill.yml']])$sitrep$probes
+  expect_identical(probes$second$review, choice)
+  expect_null(probes$first$review)
+  sitrep_policy(root, probes)
+  plan <- sitrep_generate(root, 'plan')$probe_candidates
+  expect_identical(subset(plan, status == 'approved')$id, 'second')
+  sitrep_generate(root)
+  runtime <- sitrep_runtime(root)
+  capture.output(out <- runtime$reviewclient_sitrep())
+  expect_identical(
+    subset(out$checks, component == 'build')$purpose,
+    'reachability only'
+  )
+  path <- file.path(root, 'apis/default.yml')
+  service <- yaml::read_yaml(path, handlers = list(seq = function(x) x))
+  service$defaults$server <- list(resolver = 'choose_host', key = 'host')
+  yaml::write_yaml(service, path)
+  writeLines(
+    "choose_host <- function(key, server) stop('Do not call in a preview')",
+    file.path(root, 'R/choose_host.R')
+  )
+  updated <- sitrep_generate(root, 'plan')$probe_candidates
+  expect_identical(subset(updated, id == 'first')$status, 'manual')
+  expect_identical(subset(updated, id == 'second')$status, 'changed')
+  expect_true(all(is.na(updated$approval)))
+})
+
+test_that('a malformed optional input invalidates the previously approved operation', {
+  file <- withr::local_tempfile(fileext = '.json')
+  root <- withr::local_tempdir()
+  paths <- list(
+    '/live' = review_route(
+      'live',
+      parameters = list(
+        list(
+          name = 'detail',
+          `in` = 'query',
+          required = FALSE,
+          schema = list(type = 'string')
+        )
+      )
+    )
+  )
+  review_schema(file, paths)
+  x <- review_preview(root, file)$probe_candidates
+  review_initialize(
+    root,
+    file,
+    approve_probes = subset(x, operation == 'GET /live')$approval
+  )
+  paths[['/live']]$get$parameters[[1L]]$required <- 'true'
+  review_schema(file.path(root, 'schema/openapi.json'), paths)
+  row <- subset(
+    sitrep_generate(root, 'plan')$probe_candidates,
+    operation == 'GET /live'
+  )
+  expect_identical(row$status, 'changed')
+  expect_true(is.na(row$approval))
+  expect_match(row$exclusion, 'input')
 })

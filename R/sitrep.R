@@ -253,12 +253,12 @@ render_sitrep <- function(
   settings <- list(
     credentials = sort(unique(unname(variables)), method = 'radix'),
     services = services,
-    probes = lapply(
+    probes = Map(
+      function(probe, id) {
+        sitrep_probe_spec(probe, project, operations, transports, id)
+      },
       project$sitrep$probes,
-      sitrep_probe_spec,
-      project = project,
-      operations = operations,
-      transports = transports
+      names(project$sitrep$probes)
     )
   )
   template <- file_text(system.file(

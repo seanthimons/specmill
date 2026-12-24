@@ -167,6 +167,7 @@ ir_request_records <- function(ir, view) {
       method = op$binding$method,
       path = op$binding$path,
       route = op$binding$path,
+      declared_summary = summary_text(op$summary, NULL, NULL),
       summary = summary_text(op$summary, op$description, op$name),
       description = op$description %or% '',
       deprecated = isTRUE(op$deprecated),

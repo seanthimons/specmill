@@ -1178,6 +1178,13 @@ openapi_read_records <- function(files, view) {
               rep('path', length(item$parameters)),
               rep('operation', length(op$parameters))
             )
+            # Preserve uncertainty before normalizing flags and dropping
+            # reserved headers. A diagnostic request cannot assume omission
+            # is safe just because a wrapper has no corresponding formal.
+            uncertain_inputs <- any(vapply(params, function(p) {
+              'required' %in% names(p) &&
+                !identical(p$required, TRUE) && !identical(p$required, FALSE)
+            }, logical(1)))
             if (!identical(version, '2.0')) {
               reserved <- vapply(
                 params,
@@ -1189,6 +1196,11 @@ openapi_read_records <- function(files, view) {
                 },
                 logical(1)
               )
+              if (any(vapply(
+                params[reserved], function(p) isTRUE(p$required), logical(1)
+              ))) {
+                uncertain_inputs <- TRUE
+              }
               params <- params[!reserved]
               parameter_locations <- parameter_locations[!reserved]
               parameter_groups <- parameter_groups[!reserved]
@@ -1846,6 +1858,7 @@ openapi_read_records <- function(files, view) {
               response = response_operation$responses,
               response_correction = config_data(response_correction),
               opaque_body = opaque_reviews[[key]],
+              declared_summary = summary_text(op$summary, NULL, NULL),
               summary = summary_text(op$summary, op$description, name)
             )
           },
@@ -1880,8 +1893,11 @@ openapi_read_records <- function(files, view) {
           }
           # Some GET/HEAD bodies are omitted by the wrapper transport. Their
           # declaration still disqualifies a route from a body-free probe.
-          if (!is.null(op[['requestBody']]) && is.null(operation$body)) {
+          if ('requestBody' %in% names(op) && is.null(operation$body)) {
             operation$body_omitted <- TRUE
+          }
+          if (uncertain_inputs) {
+            operation$uncertain_inputs <- TRUE
           }
           if (!is.null(operation$body)) {
             operation$body_location <- body_location

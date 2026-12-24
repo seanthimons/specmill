@@ -163,6 +163,9 @@ setup_client <- function() {
   for (change in proposal$changes) {
     cat(change$action, change$file, '\n')
   }
+  for (op in proposal$operations) {
+    cat(op$key, '->', op$name, '\n')
+  }
   print(proposal$diagnostics)
   settings$approve_probes <- prompt_probe_approval(proposal$probe_candidates)
   if (

@@ -1,14 +1,22 @@
+probe_version_route <- function(path) {
+  any(grepl('/versions?(/|$)', path, ignore.case = TRUE))
+}
+
 # Work from the same operation records as generation. A phrase in documentation
 # is evidence to review, never authority to make a request.
 probe_evidence <- function(op) {
   segments <- strsplit(tolower(op$path %or% ''), '/', fixed = TRUE)[[1L]]
   words <- configuration_words(op$operationId %or% '')
   text <- tolower(paste(
-    if (!identical(op$summary, op$name)) op$summary else '',
+    op$declared_summary %or% '',
     op$description %or% ''
   ))
-  if (any(segments %in% c('version', 'versions'))) {
-    return(list(rank = 3L, reason = 'Version route, no health assertion'))
+  if (probe_version_route(op$path)) {
+    return(list(
+      rank = 3L,
+      kind = 'reachability',
+      reason = 'Version route, no health assertion'
+    ))
   }
   if (
     any(grepl(
@@ -18,20 +26,31 @@ probe_evidence <- function(op) {
   ) {
     return(list(
       rank = 1L,
+      kind = 'health',
       reason = 'Explicit health, readiness or liveness path'
     ))
+  }
+  # Availability of a product, data extract or historical report is
+  # unrelated to whether the service itself answers.
+  if (
+    any(segments %in% c('download', 'downloads', 'reports')) ||
+      any(grepl('(^|_)(download|reports?|historical)($|_)', words)) ||
+      any(grepl('\\b(downloads?|historical|reports?)\\b', text))
+  ) {
+    return(NULL)
   }
   if (
     any(
       segments %in% c('ping', 'serviceavailable', 'isavailable', 'availability')
     ) ||
       any(grepl(
-        '(^|_)(ping|service_available|is_available|api_available|availability)($|_)',
+        '(^|_)(ping|is_available|(service|api|server|system)_(available|availability))($|_)|^(check_)?availability$',
         words
       ))
   ) {
     return(list(
       rank = 2L,
+      kind = 'health',
       reason = 'Ping or availability in the route or operation ID'
     ))
   }
@@ -43,6 +62,7 @@ probe_evidence <- function(op) {
   ) {
     return(list(
       rank = 2L,
+      kind = 'health',
       reason = 'Ping or availability in the summary or description'
     ))
   }
@@ -51,7 +71,7 @@ probe_evidence <- function(op) {
 
 # Only a statically resolved, unique service can be elected in setup. Explicit
 # manual policy can also use a client resolver at runtime, never in a preview.
-probe_review <- function(probe, selected, targets) {
+probe_review <- function(probe, selected, targets, id) {
   urls <- unique(vapply(
     targets,
     function(target) {
@@ -84,7 +104,7 @@ probe_review <- function(probe, selected, targets) {
         id = op$operationId,
         security = op$security,
         evidence = probe_evidence(op),
-        summary = if (!identical(op$summary, op$name)) op$summary,
+        summary = op$declared_summary,
         description = op$description,
         parameters = lapply(op$parameters, function(p) {
           list(
@@ -102,6 +122,7 @@ probe_review <- function(probe, selected, targets) {
   list(
     target = target,
     approval = schema_identity(list(
+      id = id,
       api = probe$api,
       service = probe$service,
       operation = probe$operation,
@@ -113,6 +134,14 @@ probe_review <- function(probe, selected, targets) {
   )
 }
 
+probe_choice_id <- function(probe) {
+  if (isTRUE(probe$base_url)) {
+    return(paste0(probe$api, '_base'))
+  }
+  key <- schema_identity(list(probe$service, probe$operation))
+  paste(probe$api, probe$kind, substr(key, 1L, 10L), sep = '_')
+}
+
 # Each record retains the selected tag group. The base URL choice is separate
 # and belongs to the API once, even when several groups use that server.
 probe_candidates <- function(project, operations, transports) {
@@ -120,7 +149,12 @@ probe_candidates <- function(project, operations, transports) {
   pending <- names(previous)
   rows <- list()
   add <- function(probe, evidence, id = NULL, problem = NULL) {
-    selected <- if (isTRUE(probe$base_url)) {
+    base <- isTRUE(probe$base_url)
+    new <- is.null(id)
+    if (new) {
+      id <- probe_choice_id(probe)
+    }
+    selected <- if (base) {
       Filter(function(op) is.null(op$probe_problem), operations)
     } else {
       operations
@@ -130,43 +164,23 @@ probe_candidates <- function(project, operations, transports) {
       project,
       selected,
       transports,
+      id,
       review = TRUE
     )
     exclusion <- problem %or% entry$blocked %or% entry$review$exclusion
     approval <- if (is.null(exclusion)) entry$review$approval
-    status <- if (is.null(id)) {
+    status <- if (new) {
       'suggested'
     } else if (!length(entry$services)) {
       'removed'
-    } else if (
-      !is.null(exclusion) ||
-        (!is.null(probe$review) && !identical(probe$review, approval))
-    ) {
+    } else if (!is.null(problem) || !is.null(entry$blocked)) {
       'changed'
     } else if (is.null(probe$review)) {
       'manual'
+    } else if (!identical(probe$review, approval)) {
+      'changed'
     } else {
       'approved'
-    }
-    base <- isTRUE(probe$base_url)
-    if (is.null(id)) {
-      id <- paste0(
-        probe$api,
-        if (base) {
-          '_base'
-        } else {
-          paste0(
-            '_',
-            probe$kind,
-            '_',
-            substr(
-              schema_identity(list(probe$service, probe$operation)),
-              1L,
-              10L
-            )
-          )
-        }
-      )
     }
     rows[[length(rows) + 1L]] <<- data.frame(
       id = id,
@@ -218,7 +232,7 @@ probe_candidates <- function(project, operations, transports) {
         api = services[[op$service]],
         service = op$service,
         operation = op$key,
-        kind = if (why$rank == 3L) 'reachability' else 'health'
+        kind = why$kind
       ),
       why,
       op$probe_problem
