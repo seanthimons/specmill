@@ -771,7 +771,11 @@ Treat a change to a released argument as a **breaking change**. Update
 client-owned code before regenerating. For example, change a named call
 from `lookupDetail(DTXSID = id)` to `lookupDetail(dtxsid = id)`. In a hook
 that reads that wrapper's parameters, change `state$params$DTXSID` to
-`state$params$dtxsid`. Review other wrappers that use the same hook.
+`state$params$dtxsid`. Check the keys a pre-request hook returns, too.
+For example, `list(params = list(dtxsid = id))` updates the renamed input.
+Review other wrappers that use the same hook. Check validators, cache
+keys, result formatters and code that builds pagination expressions.
+An outdated cache key can return the result for a different input.
 Tell downstream users which calls they need to migrate. The old name is
 not retained as an alias.
 
@@ -797,6 +801,13 @@ request mappings and hook bindings. For instance, a mapping that reads
 Keep `parameters` selectors, `batch.fan_out` and `pagination.parameter`
 keyed to the original API fields. A header also called `DTXSID` keeps
 its own public argument, such as `DTXSID.1`.
+
+The manifest associates the spellings used by a generated wrapper with
+the original API, route, location and field. If you later replace or
+withdraw the approval, the generator can still read an example,
+request binding or fixed test input written using the earlier name.
+Only the current name appears in the R signature. Keep the manifest with
+the generated files and resolve duplicate inputs in the source policy.
 
 The original policy files, hook functions, manual wrappers, fixed request
 expectations and recorded responses stay in place. Check their independent

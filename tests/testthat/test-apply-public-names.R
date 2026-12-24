@@ -646,6 +646,16 @@ test_that('generated validation and client validators cannot silently lose an in
   expect_error(parameter_generate(root, 'apply'), 'check_id.*DTXSID')
   expect_identical(parameter_hashes(root), before)
   writeLines(
+    'check_id <- function(values) { inputs <- values; stopifnot(is.character(inputs$DTX)) }',
+    validator
+  )
+  before <- parameter_hashes(root)
+  partial <- specmill::inspect_parameters(root)$public_renames
+  expect_identical(partial$wrapper[partial$blocked], 'lookupDetail')
+  expect_match(partial$reason[partial$blocked], 'check_id.*partial')
+  expect_error(parameter_generate(root, 'check'), 'check_id.*partial')
+  expect_identical(parameter_hashes(root), before)
+  writeLines(
     "check_id <- function(values) stopifnot(is.character(values[['dtxsid']]))",
     validator
   )
@@ -714,5 +724,40 @@ test_that('a custom order preserves the published identities of same-named field
     row$proposed_formals,
     list(names(formals(parameter_client_env(root)$lookupDetail)))
   )
+  parameter_generate(root, 'check')
+})
+
+test_that('a group move and wrapper rename still find the old argument and its callers', {
+  root <- withr::local_tempdir()
+  chemical_client(root)
+  file <- parameter_policy_file(root, 'chemicals')
+  cfg <- read_parameter_policy(file)
+  cfg$defaults$file <- NULL
+  yaml::write_yaml(cfg, file)
+  rule <- chemical_rule('substance')
+  write_parameter_rules(root, list(shared = rule))
+  parameter_generate(root, 'apply')
+  manual <- file.path(root, 'R/local.R')
+  writeLines('local_call <- function(x) lookupDetail(substance = x)', manual)
+  cfg$id <- rule$scope$group <- 'chemistry'
+  cfg$names[['GET /chemicals/detail']] <- 'lookupItem'
+  rule$public_name <- 'id'
+  yaml::write_yaml(cfg, file)
+  write_parameter_rules(root, list(shared = rule))
+  before <- parameter_hashes(root)
+  plan <- parameter_generate(root, 'plan')
+  rows <- subset(plan$public_renames, status == 'proposed')
+  detail <- subset(rows, wrapper == 'lookupItem')
+  expect_identical(detail$previous_wrapper, 'lookupDetail')
+  expect_identical(detail$previous_name, 'substance')
+  expect_identical(detail$impact, 'breaking')
+  expect_identical(rows$wrapper[rows$blocked], 'lookupItem')
+  expect_match(detail$migration, 'lookupDetail.*substance.*lookupItem.*id')
+  expect_error(parameter_generate(root, 'apply'), 'R/local.R')
+  expect_identical(parameter_hashes(root), before)
+  writeLines('local_call <- function(x) lookupItem(id = x)', manual)
+  changes <- parameter_generate(root, 'apply')$public_renames
+  expect_false(any(changes$blocked))
+  expect_identical(names(formals(parameter_client_env(root)$lookupItem)), 'id')
   parameter_generate(root, 'check')
 })

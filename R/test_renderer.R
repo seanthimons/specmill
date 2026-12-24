@@ -14,6 +14,17 @@ test_cache_off <- function(operation, package) {
   )
 }
 
+# Resolve both kinds of rename against the original fixture keys. A query
+# can become "body" in the same call that maps a legacy body to "payload".
+contract_aliases <- function(operation, spec, inputs) {
+  aliases <- spec$argument_renames
+  body <- operation$body_name
+  if (!is.null(body) && !body %in% names(inputs) && !'body' %in% names(aliases)) {
+    aliases <- c(aliases, body = body)
+  }
+  aliases
+}
+
 render_contract <- function(operation, spec, contract) {
   if ('calls' %in% names(contract)) {
     return(render_fixed_contract(operation, spec, contract))
@@ -26,7 +37,7 @@ render_contract <- function(operation, spec, contract) {
   }
   contract['inputs'] <- list(renamed_inputs(
     contract$inputs,
-    spec$argument_renames,
+    contract_aliases(operation, spec, contract$inputs),
     operation$id
   ))
   stopifnot(identical(make.names(spec$package), spec$package))
@@ -39,10 +50,6 @@ render_contract <- function(operation, spec, contract) {
       ' must set all_pages to false in its inputs; describe a page sequence ',
       'with calls'
     )
-  }
-  if (!is.null(operation$body_name)) {
-    names(contract$inputs)[names(contract$inputs) == 'body'] <-
-      operation$body_name
   }
   args <- paste(
     vapply(
@@ -185,7 +192,7 @@ validate_fixed_contract <- function(contract) {
 
 render_fixed_contract <- function(operation, spec, contract) {
   validate_fixed_contract(contract)
-  aliases <- spec$argument_renames
+  aliases <- contract_aliases(operation, spec, contract$inputs)
   inputs <- renamed_inputs(contract$inputs, aliases, operation$id)
   stopifnot(identical(make.names(spec$package), spec$package))
   if (is.null(spec$contracts_file)) {
@@ -250,12 +257,6 @@ render_fixed_contract <- function(operation, spec, contract) {
           '  old <- names(contract$inputs)',
           '  move <- old %in% names(aliases)',
           '  names(contract$inputs)[move] <- unname(aliases[old[move]])'
-        )
-      },
-      if (!is.null(operation$body_name)) {
-        paste0(
-          '  names(contract$inputs)[names(contract$inputs) == "body"] <- ',
-          r_literal(operation$body_name)
         )
       },
       '  captured <- list()',

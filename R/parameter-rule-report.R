@@ -7,6 +7,7 @@ parameter_rule_history <- function(project) {
   list(
     saved = saved,
     manifest = baseline,
+    bindings = parameter_rule_index(baseline$argument_bindings),
     applied = operation_rule_history(saved),
     held = character(),
     deferrals = if (length(saved) || length(project$parameter_rules)) {
@@ -44,10 +45,10 @@ inspect_rule_deferrals <- function(history, inventory, root) {
 # Do not resolve competing or newly edited rules against a withheld wrapper.
 inspect_parameter_configuration <- function(op, service, history) {
   if (!op$id %in% history$held) {
-    return(configure_operation(op, service))
+    return(configure_operation(op, service, history$bindings))
   }
   service$parameter_rules <- list()
-  result <- configure_operation(op, service)
+  result <- configure_operation(op, service, history$bindings)
   applied <- history$applied$public$operations[[op$id]]
   if (length(applied)) {
     result <- restore_public_names(result, applied, service)

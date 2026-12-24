@@ -888,7 +888,7 @@ inspect_parameters <- function(
   rownames(routes) <- NULL
   rule_snapshot <- parameter_rule_snapshot(
     project$parameter_rules, rule_records, history$manifest, history$held,
-    public_name_context(project$root, history$manifest), inventory
+    public_name_context(project$root, history$manifest, callbacks), inventory
   )
   c(
     list(

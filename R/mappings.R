@@ -917,7 +917,7 @@ validate_settings <- function(
   invisible(settings)
 }
 
-configure_operation <- function(operation, service) {
+configure_operation <- function(operation, service, bindings = NULL) {
   settings <- merge_settings(
     service$defaults %or% list(),
     service$operations[[operation$key]] %or% list()
@@ -1192,10 +1192,13 @@ configure_operation <- function(operation, service) {
   configured <- list(operation = operation, spec = spec)
   # Resolve public names before checking examples and request references.
   # Selectors always use the original declarations.
-  if (length(service$parameter_rules)) {
+  if (length(service$parameter_rules) || length(bindings)) {
+    previous <- prior_rule_rows(
+      bindings, operation, service$policy$api %or% service$package %or% 'default'
+    )
     targets <- parameter_rule_targets(operation, declared, service, 'public_name')
-    if (length(targets)) {
-      configured <- apply_public_names(configured, targets, service)
+    if (length(targets) || length(previous)) {
+      configured <- apply_public_names(configured, targets, service, previous)
     }
   }
   if (is.null(ordered)) {

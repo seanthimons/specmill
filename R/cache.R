@@ -64,6 +64,24 @@ validate_cache <- function(cache, callbacks) {
   }
 }
 
+cache_internal_names <- function() {
+  c(
+    'cache_state',
+    'cache_environment',
+    'cache_key',
+    'cache_missing',
+    'cache_index',
+    'cache_entries',
+    'cache_chunks',
+    'send'
+  )
+}
+
+cache_callbacks <- function(cache) {
+  fields <- intersect(c('key', 'entries', 'combine', 'project'), names(cache))
+  unlist(cache[fields], use.names = FALSE)
+}
+
 cache_callback <- function(name) {
   paste0(
     'base::get(',

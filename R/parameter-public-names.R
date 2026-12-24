@@ -40,10 +40,13 @@ check_public_name <- function(choice, target, configured, before, after) {
     )
     return(choice)
   }
-  if (
-    name == '.api_validation' ||
-      (name == '.specmill_order' && !is.null(configured$spec$result_order))
-  ) {
+  helpers <- c(
+    '.api_validation',
+    if (!is.null(configured$spec$result_order)) '.specmill_order',
+    if (!is.null(configured$spec$cache)) cache_internal_names(),
+    if (!is.null(configured$spec$batch$concurrency)) '.specmill_prepare'
+  )
+  if (name %in% helpers) {
     choice$problem <- 'collision'
     choice$reason <- paste('Argument collision with generated helper', name)
     return(choice)
@@ -77,7 +80,7 @@ check_public_name <- function(choice, target, configured, before, after) {
   choice
 }
 
-apply_public_names <- function(configured, targets, service) {
+apply_public_names <- function(configured, targets, service, previous) {
   op <- configured$operation
   before <- parameter_names(op$parameters)
   after <- before
@@ -88,11 +91,13 @@ apply_public_names <- function(configured, targets, service) {
     choice <- choices[[key]]
     if (length(i) && !is.na(i) && !is.null(choice$id)) after[i] <- choice$value
   }
-  changed <- before != after
-  aliases <- setNames(after[changed], before[changed])
+  bindings <- argument_bindings(op, configured$spec, before, after, previous)
+  aliases <- bindings$aliases
+  configured$argument_bindings <- bindings$records
   # An author may already have updated parameter_order. Compare the two
   # signatures in the same order, accepting either spelling for that input.
   order <- unlist(configured$spec$parameter_order, use.names = FALSE)
+  order <- renamed_arguments(order, aliases)
   proposed <- match(order, after)
   use <- !is.na(proposed) & !order %in% before
   if (any(use)) {
@@ -150,7 +155,7 @@ apply_public_names <- function(configured, targets, service) {
   }
   # Keep an invalid proposal inspectable without rendering a duplicate
   # formal or letting make.unique() silently resolve a collision.
-  if (blocked || identical(before, after)) {
+  if (blocked || !length(aliases)) {
     return(configured)
   }
   rename_wrapper_arguments(configured, aliases, service)
@@ -227,25 +232,26 @@ check_public_renames <- function(rows) {
 public_name_context <- function(
   root,
   manifest,
+  callbacks,
   definitions = client_definitions(root)
 ) {
-  applied <- Filter(
-    function(row) row$field == 'public_name' && !is.null(row$effective),
-    manifest$parameter_rules %or% list()
-  )
   list(
     root = root,
     files = manifest$files,
+    callbacks = callbacks,
     client_functions = definitions,
     inventory = manifest$schema_inventory,
-    applied = split(applied, vapply(applied, `[[`, character(1), 'use_id')),
+    applied = parameter_rule_index(c(
+      manifest$parameter_rules,
+      manifest$query_baselines
+    )),
     manual = manual_call_sources(root, manifest$files)
   )
 }
 
 # The same route may be served by more than one API. Check both the route
 # history and the operation IDs of the file that actually owns the wrapper.
-previous_public_wrapper <- function(row, context) {
+previous_public_wrapper <- function(row, context, operation_id) {
   relative <- function(fn) substring(fn$file_path, nchar(context$root) + 2L)
   key <- paste(row$method, row$path)
   candidates <- unique(unlist(
@@ -259,7 +265,7 @@ previous_public_wrapper <- function(row, context) {
         return(FALSE)
       }
       owner <- context$files[[relative(fn)]]
-      row$operation_id %in% unlist(owner$operations, use.names = FALSE)
+      operation_id %in% unlist(owner$operations, use.names = FALSE)
     },
     candidates
   )
@@ -269,7 +275,7 @@ previous_public_wrapper <- function(row, context) {
     sources <- grep('^R/.*[.][rR]$', names(context$files), value = TRUE)
     recorded <- Filter(
       function(path) {
-        row$operation_id %in% unlist(context$files[[path]]$operations)
+        operation_id %in% unlist(context$files[[path]]$operations)
       },
       sources
     )
@@ -295,7 +301,7 @@ previous_public_wrapper <- function(row, context) {
     paste(file, 'contains a client-owned function')
   } else if (!owned_output(found$file_path, owner)) {
     paste(file, 'was edited since the last apply')
-  } else if (!row$operation_id %in% unlist(owner$operations)) {
+  } else if (!operation_id %in% unlist(owner$operations)) {
     paste(file, 'belongs to a different operation')
   }
   list(
@@ -307,13 +313,20 @@ previous_public_wrapper <- function(row, context) {
 }
 
 public_name_comparison <- function(row, context) {
-  found <- previous_public_wrapper(row, context)
+  records <- prior_rule_rows(context$applied, row, row$api)
+  id <- if (length(records)) records[[1L]]$operation_id else row$operation_id
+  found <- previous_public_wrapper(row, context, id)
   previous <- found$formals
   # A wrapper can change several arguments in one apply. Recover their
   # individual identities from the approved fields, never by position.
-  prior <- Find(
-    function(x) identical(x$api, row$api) && x$effective %in% previous,
-    context$applied[[row$use_id]]
+  prior <- parameter_input_record(
+    Filter(
+      function(x) {
+        identical(x$field, 'public_name') && isTRUE(x$effective %in% previous)
+      },
+      records
+    ),
+    row
   )
   old <- if (!is.null(prior)) {
     prior$effective
@@ -379,6 +392,23 @@ public_name_comparison <- function(row, context) {
       review$reasons,
       'Cannot determine the prior argument unambiguously'
     )
+  }
+  # Two unique signatures can still redirect an existing named call to
+  # a different field. Require a distinct name during that migration.
+  if (impact == 'breaking') {
+    reused <- c(
+      intersect(old, row$proposed_formals),
+      intersect(proposed, previous)
+    )
+    if (length(reused)) {
+      review$reasons <- c(
+        review$reasons,
+        paste(
+          'Argument collision with a different input in the previous or proposed signature:',
+          paste(reused, collapse = ', ')
+        )
+      )
+    }
   }
   list(
     previous_wrapper = found$name,

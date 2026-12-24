@@ -904,17 +904,7 @@ render_operation <- function(operation, spec) {
     }
   }
   if (!is.null(spec$cache)) {
-    reserved_cache <- c(
-      'cache_state',
-      'cache_environment',
-      'cache_key',
-      'cache_missing',
-      'cache_index',
-      'cache_entries',
-      'cache_chunks',
-      'send'
-    )
-    if (any(reserved_cache %in% state_parameters)) {
+    if (any(cache_internal_names() %in% state_parameters)) {
       stop('cache internal name collides with a client input')
     }
     if (
@@ -2333,6 +2323,10 @@ generate_client <- function(
   configured_operations <- list()
   rule_records <- list()
   prior_rules <- operation_rule_history(baseline$parameter_rules)
+  prior_bindings <- parameter_rule_index(baseline$argument_bindings)
+  bindings <- Filter(
+    function(x) x$operation_id %in% withheld, baseline$argument_bindings %or% list()
+  )
   query_baselines <- Filter(
     function(x) x$operation_id %in% withheld, baseline$query_baselines %or% list()
   )
@@ -2350,7 +2344,8 @@ generate_client <- function(
     service <- services[[i]]
     renderer <- service$renderer %or% render_operation
     for (op in parsed[[i]]$operations) {
-      configured <- configure_operation(op, service)
+      configured <- configure_operation(op, service, prior_bindings)
+      bindings <- c(bindings, configured$argument_bindings)
       op <- configured$operation
       if (
         !is.null(op$response_cache) &&
@@ -2400,14 +2395,7 @@ generate_client <- function(
       }
       cache <- configured$spec$cache
       if (!is.null(cache)) {
-        cache_callbacks <- unlist(
-          cache[intersect(
-            c('key', 'entries', 'combine', 'project'),
-            names(cache)
-          )],
-          use.names = FALSE
-        )
-        for (name in cache_callbacks) {
+        for (name in cache_callbacks(cache)) {
           if (
             !name %in% names(runtime_definitions) || name %in% operation_names
           ) {
@@ -3556,7 +3544,7 @@ generate_client <- function(
     rule_records,
     baseline,
     withheld,
-    public_name_context(root, baseline, runtime_definitions), inventory
+    public_name_context(root, baseline, callbacks, runtime_definitions), inventory
   )
   if (mode != 'plan') check_public_renames(rule_snapshot$public_renames)
   blocked_rules <- rule_snapshot$report[rule_snapshot$report$blocked, , drop = FALSE]
@@ -3572,6 +3560,7 @@ generate_client <- function(
   }
   if ('wrappers' %in% artifacts && !is.null(config)) {
     attr(desired, 'parameter_rules') <- rule_snapshot$records
+    attr(desired, 'argument_bindings') <- bindings %or% list()
     attr(desired, 'query_baselines') <- query_baselines
   }
   attr(desired, 'schema_inventory') <- schema_inventory

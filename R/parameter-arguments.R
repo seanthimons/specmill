@@ -13,6 +13,59 @@ order_wrapper_parameters <- function(op, spec, allow_rename = FALSE) {
   op
 }
 
+# Policy and fixed fixtures may still use an earlier reviewed spelling.
+# Keep that link by native field, even after a replacement or withdrawal.
+# These bindings are used only when reading client files, never as formals.
+argument_bindings <- function(op, spec, before, after, previous) {
+  changed <- before != after
+  aliases <- setNames(after[changed], before[changed])
+  records <- list()
+  occupied <- c(
+    before,
+    after,
+    names(spec$private_params),
+    if (!is.null(op$body)) body_argument_name(op)
+  )
+  for (i in seq_along(op$parameters)) {
+    p <- op$parameters[[i]]
+    prior <- parameter_input_record(previous, p)
+    if (!changed[[i]] && is.null(prior)) {
+      next
+    }
+    spellings <- sort(
+      unique(c(
+        before[[i]],
+        after[[i]],
+        unlist(prior$spellings, use.names = FALSE)
+      )),
+      method = 'radix'
+    )
+    older <- setdiff(spellings, occupied)
+    if (length(intersect(older, names(aliases)))) {
+      stop(
+        'Ambiguous previous public_name in ',
+        op$id,
+        ': ',
+        paste(older, collapse = ', ')
+      )
+    }
+    if (length(older)) {
+      aliases[older] <- after[[i]]
+    }
+    records[[length(records) + 1L]] <- list(
+      api = spec$policy$api %or% spec$package %or% 'default',
+      operation_id = op$id,
+      method = op$method,
+      path = op$path,
+      wrapper = op$name,
+      location = p$location,
+      name = p$name,
+      spellings = as.list(spellings)
+    )
+  }
+  list(aliases = aliases, records = records)
+}
+
 renamed_arguments <- function(arguments, aliases) {
   if (!length(aliases) || !length(arguments)) {
     return(arguments)
@@ -41,25 +94,47 @@ renamed_inputs <- function(inputs, aliases, where) {
 
 # Only a reference into the wrapper's params names an R argument.
 # Object keys, constants and subsequent path components are API data.
-rename_parameter_binding <- function(binding, aliases) {
-  if ('from' %in% names(binding)) {
-    path <- binding$from
-    if (length(path) > 1L && identical(path[[1L]], 'params')) {
-      binding$from[[2L]] <- renamed_arguments(path[[2L]], aliases)
+resolve_request_bindings <- function(spec, aliases = NULL) {
+  callbacks <- character()
+  visit <- function(binding) {
+    if ('from' %in% names(binding)) {
+      path <- binding$from
+      if (length(path) > 1L && identical(path[[1L]], 'params')) {
+        binding$from[[2L]] <- renamed_arguments(path[[2L]], aliases)
+      }
+    } else if ('callback' %in% names(binding)) {
+      callbacks <<- c(callbacks, binding$callback)
+    } else {
+      for (key in intersect(
+        names(binding),
+        c('object', 'array', 'compact_object', 'vector')
+      )) {
+        binding[[key]] <- lapply(binding[[key]], visit)
+      }
     }
-  } else {
-    for (key in intersect(
-      names(binding),
-      c('object', 'array', 'compact_object', 'vector')
-    )) {
-      binding[[key]] <- lapply(
-        binding[[key]],
-        rename_parameter_binding,
-        aliases
-      )
+    binding
+  }
+  update <- function(bindings, fields = names(bindings)) {
+    keys <- intersect(fields, names(bindings))
+    bindings[keys] <- lapply(bindings[keys], visit)
+    bindings
+  }
+  if (length(spec[['request']]$arguments)) {
+    spec$request$arguments <- update(spec$request$arguments)
+  }
+  if (length(spec[['request']]$pagination)) {
+    spec$request$pagination <- update(
+      spec$request$pagination,
+      c('when', 'start', 'page_size', 'max_pages')
+    )
+  }
+  if (length(spec$cache)) {
+    spec$cache <- update(spec$cache, c('enabled', 'environment'))
+    if (!is.null(spec$cache$input)) {
+      spec$cache$input <- renamed_arguments(spec$cache$input, aliases)
     }
   }
-  binding
+  list(spec = spec, callbacks = unique(callbacks))
 }
 
 # Deferrals keep the wrapper on disk. Read its applied names by original
@@ -90,6 +165,8 @@ rename_wrapper_arguments <- function(configured, aliases, service) {
   spec <- configured$spec
   original <- parameter_names(op$parameters)
   public <- renamed_arguments(original, aliases)
+  documented <- names(spec$docs$parameters)
+  sources <- match(public, renamed_arguments(documented, aliases))
   body <- if (!is.null(op$body)) body_argument_name(op)
   for (i in seq_along(op$parameters)) {
     p <- op$parameters[[i]]
@@ -98,15 +175,14 @@ rename_wrapper_arguments <- function(configured, aliases, service) {
     # identical spellings cannot also rename its unrelated neighbour.
     op$parameters[[i]]$public_name <- public[[i]]
     if (
-      original[[i]] %in%
-        names(spec$docs$parameters) &&
+      !is.na(sources[[i]]) &&
         is.null(configured$parameter_sources[[key]]$description)
     ) {
       configured$parameter_sources[[key]]$description <-
         parameter_origin(
           service,
           op$key,
-          c('docs', 'parameters', original[[i]])
+          c('docs', 'parameters', documented[[sources[[i]]]])
         )
     }
   }
@@ -126,9 +202,6 @@ rename_wrapper_arguments <- function(configured, aliases, service) {
       op$id
     )
   }
-  if (!is.null(spec$cache$input)) {
-    spec$cache$input <- renamed_arguments(spec$cache$input, aliases)
-  }
   if (!is.null(spec$docs$parameters)) {
     spec$docs$parameters <- renamed_inputs(spec$docs$parameters, aliases, op$id)
   }
@@ -140,13 +213,7 @@ rename_wrapper_arguments <- function(configured, aliases, service) {
       op$id
     )
   }
-  if (length(spec[['request']]$arguments)) {
-    spec$request$arguments <- lapply(
-      spec$request$arguments,
-      rename_parameter_binding,
-      aliases
-    )
-  }
+  spec <- resolve_request_bindings(spec, aliases)$spec
   spec$argument_renames <- aliases
   configured$operation <- op
   configured$spec <- spec
