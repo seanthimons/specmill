@@ -282,6 +282,90 @@ the selected group. A service with a fixed `selection.include` list still
 requires a selection edit to generate the new wrapper. No extra parameter
 entry is needed. Regenerate and check the package after review.
 
+### Propose parameter groups
+
+Start with the MeSH client **before** adding the catalogue above. Inspect
+the four uses of `limit`, then ask for possible groups. Both calls work
+from the local project. The same input gives the same proposal.
+
+```{r parameter-proposal-review, eval=FALSE}
+inventory <- specmill::inspect_parameters(root)
+subset(inventory$uses, name == 'limit',
+       select = c(api, service, wrapper, wire_name, schema_default))
+review <- specmill::propose_parameters(root)
+stopifnot(identical(review, specmill::propose_parameters(root)))
+targets <- subset(review$uses, api == 'mesh' & service == 'lookup' &
+                    location == 'query' & name == 'limit')
+targets[c('rule_id', 'wrapper', 'public_name', 'wire_name', 'text', 'match')]
+choice <- subset(review$suggestions, rule_id %in% targets$rule_id &
+                   basis == 'name' & draft)
+choice[c('evidence', 'service', 'names', 'type', 'required', 'n_affected', 'review')]
+```
+
+Here the proposal covers the three lookup wrappers. The SPARQL route
+stays outside the group. The matcher prefers repetition within a group.
+When only different groups match, review the wider API scope carefully.
+A second API with the same fields gets separate proposals. A query and a
+header with the same spelling also stay separate.
+
+Read the evidence before choosing a rule.
+
+* **Name** matching splits words and folds case. `chemicalId`,
+  `chemical_id` and `CHEMICAL_ID` retain their exact wire spellings.
+* **Description** matching uses a local vocabulary and compares concepts
+  in upstream text. For example, `smiles` described as “SMILES string” and
+  `structure` described as “Molecule in SMILES notation” can be related.
+  A different chemical encoding or a bare field name gives insufficient
+  evidence. Similar language alone can mislead. In ECHO, the beginning and
+  end of a sample period serve different roles despite nearly identical text.
+* Check `review` for generic names such as `query`, different units, types,
+  requiredness or conflicting descriptions. Unit recognition is limited to
+  common terms in the text. No conversion takes place. Check each use's
+  `match` and `reason` for individual exceptions, existing coverage,
+  unavailable inputs and incompatible shapes. `existing_rule` identifies
+  current coverage. An `incompatible_rule` is shown separately and leaves
+  other shapes available for review. A missing `yaml` in a row means
+  there is no safe draft for that candidate.
+
+The combined `review$yaml` favors noncompeting name rules. When a
+description match overlaps them, the individual row's `yaml` may offer
+an alternative. Choose one approach for those uses. If no groups match,
+both tables have zero rows and the draft contains `rules: {}`.
+
+For a separate review file, pass `file = 'review/parameters.yml'` to
+`propose_parameters()`. The file must be new and outside project inputs,
+schema patterns and generated directories. Keep draft files out of package
+builds. Running the proposal alone creates no file.
+
+Select just the lookup rule, read the text and give it a durable ID.
+The following prints YAML for the author to review.
+
+```{r parameter-proposal-select, eval=FALSE}
+stopifnot(nrow(choice) == 1L, choice$n_affected == 3L)
+lookup_limit <- review$rules[[choice$rule_id]]
+lookup_limit$description <- 'Maximum number of matching concepts.'
+approved <- list(rules = list(lookup_limit = lookup_limit))
+cat(yaml::as.yaml(approved))
+```
+
+Copy the approved entry under `rules` in `apis/parameters.yml`, preserving
+any other entries. Set `parameters_file` as shown above. Inspect the plan
+and apply it after review. The shared wording leaves defaults and public
+names unchanged.
+
+```{r parameter-proposal-plan, eval=FALSE}
+plan <- specmill::generate_client(root, config = 'specmill.yml', mode = 'plan')
+subset(plan$parameter_rules, rule_id == 'lookup_limit',
+       select = c(wrapper, name, public_name, change, status, effective))
+```
+
+Suppose a schema update adds `GET /lookup/chemical` with an optional integer
+`query limit`. Include the new route in the lookup selection. Run the plan
+again and look for `change == 'new'` and `status == 'inherited'` on that
+wrapper. A string `limit` appears as incompatible. An operation-specific
+description remains an exception. No new approval is needed for compatible
+uses in the approved scope.
+
 ## 2. Generate and verify
 
 ```{r loop, eval=FALSE}
