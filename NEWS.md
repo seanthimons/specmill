@@ -1,12 +1,21 @@
+## specmill 0.5.13 (2026-12-24)
+
+Full set of changes:
+[`v0.5.12...v0.5.13`](https://github.com/seanthimons/specmill/compare/v0.5.12...v0.5.13)
+
 ## specmill 0.5.12 (2026-12-24)
 
 #### New features
 
+- build reviewed example calls for public wrapper arguments
+  ([bbaa837](https://github.com/seanthimons/specmill/tree/bbaa83726cb1f9b4542d32271c3917617987b8a4))
 - propose scoped parameter groups for offline review
   ([9969425](https://github.com/seanthimons/specmill/tree/9969425438abdd3a930439e1129a6f1cdc95c192))
 
 #### Bug fixes
 
+- validate mapped and nested example inputs before publishing calls
+  ([649e7de](https://github.com/seanthimons/specmill/tree/649e7dee1caf36e7c87934226f72146d8c1bae66))
 - separate incompatible rules and protect schema globs in drafts
   ([b5182c7](https://github.com/seanthimons/specmill/tree/b5182c7c2f2dc4b18e8c56d33b866b118a2941be))
 
