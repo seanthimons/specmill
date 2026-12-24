@@ -1,3 +1,18 @@
+## specmill 0.5.12 (2026-12-24)
+
+#### New features
+
+- propose scoped parameter groups for offline review
+  ([9969425](https://github.com/seanthimons/specmill/tree/9969425438abdd3a930439e1129a6f1cdc95c192))
+
+#### Bug fixes
+
+- separate incompatible rules and protect schema globs in drafts
+  ([b5182c7](https://github.com/seanthimons/specmill/tree/b5182c7c2f2dc4b18e8c56d33b866b118a2941be))
+
+Full set of changes:
+[`v0.5.11...v0.5.12`](https://github.com/seanthimons/specmill/compare/v0.5.11...v0.5.12)
+
 ## specmill 0.5.11 (2026-12-24)
 
 Full set of changes:
