@@ -20,6 +20,8 @@ inspect_client(
 \value{
 A list with operations, inventory, diagnostics, manual_exports, coverage, helpers, protected_sources, and testing. Coverage is keyed by service ID and contains total selected operations, implemented exported definitions, and declared contracts with test files. For a service that declares \code{testing}, coverage also counts gaps, scenarios, represented routes and unrecorded routes; \code{testing} holds that service's checked declarations and each selected route's status; and its operations carry \code{gap} and \code{scenarios}. These are declarations, not test results.
 \code{parameter_rules} shows the same catalogue decisions as \code{\link[=inspect_parameters]{inspect_parameters()}}.
+For query defaults, inspect \code{impact}, \code{causes}, \code{masked} and \code{blocked}
+alongside the last applied values and sources.
 \code{public_renames} lists the impact of proposed argument names separately,
 including collisions and dependencies that require review.
 }

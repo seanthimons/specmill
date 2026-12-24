@@ -98,15 +98,28 @@ parameter_rule_keys <- function(records) {
   )
 }
 
-parameter_rule_snapshot <- function(rules, records, saved, held, context) {
-  saved <- saved %or% list()
+parameter_rule_snapshot <- function(
+  rules,
+  records,
+  manifest,
+  held,
+  context,
+  inventory
+) {
+  saved <- manifest$parameter_rules %or% list()
   retained <- Filter(function(x) x$operation_id %in% held, saved)
   records <- c(records, retained)
   if (length(records)) {
     key <- parameter_rule_keys(records)
     records <- unname(records[order(key, method = 'radix')])
   }
-  report <- parameter_rule_report(rules, records, saved)
+  report <- parameter_rule_report(
+    rules,
+    records,
+    saved,
+    inventory,
+    manifest$query_baselines
+  )
   records <- Filter(function(x) x$status != 'removed', records)
   deferred <- report$operation_id %in% held
   report$status[deferred] <- 'deferred'
@@ -124,16 +137,16 @@ parameter_rule_snapshot <- function(rules, records, saved, held, context) {
 
 # Keep only the applied declarations in the manifest. Transient comparisons
 # are computed from that snapshot, never written back as new observations.
-parameter_rule_report <- function(rules, records, baseline) {
+parameter_rule_report <- function(
+  rules,
+  records,
+  baseline,
+  inventory,
+  observations
+) {
   current <- setNames(records, parameter_rule_keys(records))
   previous <- setNames(baseline, parameter_rule_keys(baseline))
-  applied <- unlist(
-    query_default_history(baseline),
-    recursive = FALSE,
-    use.names = FALSE
-  ) %or%
-    list()
-  names(applied) <- vapply(applied, `[[`, character(1), 'use_id')
+  applied <- query_default_history(baseline, observations)
   rows <- lapply(union(names(current), names(previous)), function(key) {
     now <- current[[key]]
     old <- previous[[key]]
@@ -142,6 +155,26 @@ parameter_rule_report <- function(rules, records, baseline) {
       now$status <- 'removed'
       now$reason <- 'Rule or matching input no longer present'
       now$effective <- now$effective_source <- now$effective_state <- NULL
+      now$contract <- NULL
+      if (now$field == 'default') {
+        route <- Find(function(x) identical(x$id, now$operation_id), inventory)
+        now$loss <- if (identical(route$status, 'excluded')) {
+          'excluded'
+        } else if (!is.null(route)) {
+          'unavailable'
+        } else if (
+          any(vapply(
+            inventory,
+            function(x) identical(x$service, now$service),
+            logical(1)
+          ))
+        ) {
+          'route removed'
+        } else {
+          'scope'
+        }
+        now$reason <- route$reason %or% now$loss
+      }
       change <- 'lost'
     } else if (now$status == 'removed') {
       change <- 'lost'
@@ -154,18 +187,20 @@ parameter_rule_report <- function(rules, records, baseline) {
     } else {
       # JSON reads whole-valued doubles as integers. Require exact values
       # while allowing that storage-mode change.
-      same <- identical(old, now) || isTRUE(all.equal(old, now, tolerance = 0))
+      compared <- now
+      if (is.null(old$contract)) {
+        compared$contract <- NULL
+      }
+      same <- same_parameter_value(old, compared)
       change <- if (same) 'unchanged' else 'changed'
     }
     now$change <- change
-    # A new, unrelated shape does not inherit. Losing a default that users
-    # already relied on needs a replacement policy before the next write.
+    prior <- old
     if (now$field == 'default') {
-      old <- applied[[now$use_id]]
-      now$blocked <- now$status == 'invalid' ||
-        (identical(old$status, 'inherited') &&
-          now$status == 'incompatible' &&
-          isTRUE(now$effective_source %in% c('schema', 'none')))
+      old <- parameter_input_record(
+        prior_query_rows(applied, now, now$api),
+        now
+      )
     }
     if (is.null(old)) {
       now$previous <- now$baseline$value
@@ -176,16 +211,29 @@ parameter_rule_report <- function(rules, records, baseline) {
       now$previous_source <- old$effective_source
       now$previous_state <- old$effective_state
     }
-    now
+    if (now$field == 'default') {
+      query_default_review(now, rules[[now$rule_id]], prior, old)
+    } else {
+      now$impact <- if (change == 'unchanged') {
+        'unchanged'
+      } else if (now$field == 'example') {
+        'example'
+      } else {
+        'documentation'
+      }
+      now
+    }
   })
   matched <- vapply(
     Filter(function(x) !x$status %in% c('incompatible', 'removed'), records),
-    `[[`,
-    character(1),
-    'rule_id'
+    function(x) paste(x$rule_id, x$field),
+    character(1)
   )
-  for (rule in rules[setdiff(names(rules), matched)]) {
+  for (rule in rules) {
     for (field in names(rule$fields)) {
+      if (paste(rule$id, field) %in% matched) {
+        next
+      }
       rows[[length(rows) + 1L]] <- list(
         rule_id = rule$id,
         field = field,
@@ -196,6 +244,7 @@ parameter_rule_report <- function(rules, records, baseline) {
         required = rule$required,
         status = 'unmatched',
         change = 'unmatched',
+        impact = 'unmatched',
         reason = 'No compatible uses',
         source = schema_location(rule$at, field),
         # An unmatched selector has no binding to establish credential safety.
@@ -210,6 +259,7 @@ parameter_rule_report <- function(rules, records, baseline) {
     'field',
     'status',
     'change',
+    'impact',
     'reason',
     'api',
     'service',
@@ -227,7 +277,12 @@ parameter_rule_report <- function(rules, records, baseline) {
     'previous_source',
     'value_state',
     'previous_state',
-    'effective_state'
+    'effective_state',
+    'previous_schema_default_state',
+    'schema_default_state',
+    'previous_type',
+    'previous_scope',
+    'scope'
   )
   result <- as.data.frame(
     setNames(
@@ -244,8 +299,25 @@ parameter_rule_report <- function(rules, records, baseline) {
     stringsAsFactors = FALSE
   )
   result$required <- vapply(rows, function(x) x$required %or% NA, logical(1))
+  result$previous_required <- vapply(
+    rows,
+    function(x) x$previous_required %or% NA,
+    logical(1)
+  )
+  result$masked <- vapply(rows, function(x) isTRUE(x$masked), logical(1))
   result$blocked <- vapply(rows, function(x) isTRUE(x$blocked), logical(1))
-  for (field in c('value', 'effective', 'previous')) {
+  for (field in c(
+    'value',
+    'effective',
+    'previous',
+    'schema_default',
+    'previous_schema_default',
+    'constraints',
+    'previous_constraints',
+    'serialization',
+    'previous_serialization',
+    'causes'
+  )) {
     result[[field]] <- lapply(rows, `[[`, field)
   }
   result <- result[
@@ -275,7 +347,9 @@ print_parameter_rules <- function(rows) {
       x$change,
       ' / ',
       x$status,
-      if (x$blocked) ' / blocked',
+      ' / ',
+      x$impact,
+      if (x$blocked && x$impact != 'blocked') ' / blocked',
       '  ',
       target,
       if (nzchar(x$reason)) paste0('  ', x$reason),
@@ -306,6 +380,7 @@ print_parameter_rules <- function(rows) {
       if (!is.na(x$previous_source)) {
         cat('  previous source ', x$previous_source, sep = '')
       }
+      print_query_drift(x, label)
     } else if (!is.null(x$effective[[1L]])) {
       cat('  ', r_literal(x$effective[[1L]]), sep = '')
     }

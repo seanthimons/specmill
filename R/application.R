@@ -428,6 +428,10 @@ apply_files <- function(
   if (!is.null(rules)) {
     manifest$parameter_rules <- if (length(rules)) rules
   }
+  defaults <- attr(desired, 'query_baselines', exact = TRUE)
+  if (!is.null(defaults)) {
+    manifest$query_baselines <- if (length(defaults)) defaults
+  }
   if (!is.null(attr(desired, 'schema_inventory'))) {
     manifest$schema_inventory <- attr(desired, 'schema_inventory')
   }

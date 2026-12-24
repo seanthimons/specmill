@@ -80,6 +80,10 @@ An incomplete shared example includes a reason and produces no help call.
 An operation's own documentation examples keep their order and inputs.
 A reviewed \code{default} changes what an optional query argument sends when
 omitted. Plan shows the previous and proposed values and their sources.
+Review \code{impact} and \code{causes} for changes to requests, local exceptions,
+schema constraints and query serialization. A \code{masked} upstream default
+can change while the effective default stays the same. Conflicting
+defaults have no winner.
 Resolve blocked rows before applying or checking the client.
 Review \code{public_renames} for changes to named calls, including the
 old and proposed formals, original wire fields and affected files.

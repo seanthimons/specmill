@@ -251,6 +251,8 @@ check_client_hooks <- function(root, config, hooks, callback = 'run_hook') {
 #' @param callbacks Explicit environment containing named development callbacks.
 #' @return A list with operations, inventory, diagnostics, manual_exports, coverage, helpers, protected_sources, and testing. Coverage is keyed by service ID and contains total selected operations, implemented exported definitions, and declared contracts with test files. For a service that declares `testing`, coverage also counts gaps, scenarios, represented routes and unrecorded routes; `testing` holds that service's checked declarations and each selected route's status; and its operations carry `gap` and `scenarios`. These are declarations, not test results.
 #'   `parameter_rules` shows the same catalogue decisions as [inspect_parameters()].
+#'   For query defaults, inspect `impact`, `causes`, `masked` and `blocked`
+#'   alongside the last applied values and sources.
 #'   `public_renames` lists the impact of proposed argument names separately,
 #'   including collisions and dependencies that require review.
 #' @details This is a read-only structural inspection. Unsupported selections
@@ -293,7 +295,7 @@ inspect_client <- function(
       if (!operation$id %in% history$held) {
         rule_records <- c(
           rule_records,
-          operation_rule_records(configured, service, history$defaults[[operation$id]])
+          operation_rule_records(configured, service, history$defaults)
         )
       }
       name <- operation$name
@@ -378,8 +380,8 @@ inspect_client <- function(
   }
   manual <- setdiff(intersect(exports, names(definitions)), selected_names)
   rule_snapshot <- parameter_rule_snapshot(
-    project$parameter_rules, rule_records, history$saved, history$held,
-    public_name_context(root, history$manifest, definitions)
+    project$parameter_rules, rule_records, history$manifest, history$held,
+    public_name_context(root, history$manifest, definitions), inventory
   )
   list(
     operations = operations,

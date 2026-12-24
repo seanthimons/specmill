@@ -223,7 +223,7 @@ parameter_rule_choice <- function(rules, field, where, local) {
       function(x) schema_location(x$at, field),
       character(1)
     )
-    if (field %in% c('example', 'public_name')) {
+    if (field %in% c('example', 'public_name', 'default')) {
       at <- paste(sources, collapse = ', ')
       return(list(
         problem = 'ambiguous',
@@ -284,6 +284,19 @@ parameter_rule_record <- function(
   )
 }
 
+# A changed rule ID must not hide an active selector for a lost input.
+matching_parameter_rules <- function(service, field, p) {
+  Filter(
+    function(rule) {
+      field %in%
+        names(rule$fields) &&
+        identical(rule$location, p$location) &&
+        p$name %in% rule$names
+    },
+    service$parameter_rules
+  )
+}
+
 # Filter at field level. A more specific description has no authority
 # over independently reviewed examples on the same parameter.
 parameter_rule_targets <- function(op, declared, service, field) {
@@ -300,15 +313,7 @@ parameter_rule_targets <- function(op, declared, service, field) {
     if (p$location == 'client') {
       p$required <- isTRUE(p$public_required)
     }
-    rules <- Filter(
-      function(rule) {
-        field %in%
-          names(rule$fields) &&
-          identical(rule$location, p$location) &&
-          p$name %in% rule$names
-      },
-      service$parameter_rules
-    )
+    rules <- matching_parameter_rules(service, field, p)
     if (!length(rules)) {
       next
     }

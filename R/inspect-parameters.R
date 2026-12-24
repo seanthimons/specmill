@@ -405,6 +405,10 @@ parameter_use <- function(
     },
     configured$default_problems
   )
+  if (identical(problem$code, 'parameter_default_conflict')) {
+    default_state <- 'ambiguous'
+    source <- problem$configuration_setting
+  }
   examples <- lapply(policy$docs$examples, function(call) {
     config_data(call[intersect(public_name, names(call))])
   })
@@ -627,6 +631,14 @@ parameter_operation_uses <- function(
 #'     Compare `value` and `source` with `effective`, `effective_source`,
 #'     `previous` and `previous_source`. For query defaults, `previous_state`
 #'     and `effective_state` distinguish explicit null, omission and values.
+#'     `impact` separates changes to omitted requests (`request`) from
+#'     `documentation`, `example`, `unchanged`, `removed`, `unmatched` and
+#'     `blocked` outcomes. Inspect the `causes` list column for each default.
+#'     `masked` identifies a changed upstream default hidden by policy.
+#'     Compare `previous_schema_default` with `schema_default` and their
+#'     `_state` columns, `previous_constraints` with `constraints`,
+#'     `previous_serialization` with `serialization`, and the prior and
+#'     current scope, type and requiredness.
 #'     `blocked` flags changes that prevent apply and check.
 #'     A removed or unmatched rule may have
 #'     no current use. See the [catalogue guide](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions).
@@ -672,10 +684,15 @@ parameter_operation_uses <- function(
 #' Incomplete calls appear in `parameter_rules` with reasons. Credential and
 #' unmatched example rules withhold their values.
 #' A [shared query default](https://seanthimons.github.io/specmill/articles/maintenance.html#share-query-defaults)
-#' applies only to optional query parameters. On the first match,
-#' `parameter_rules` compares it with the local or schema default.
-#' Later plans compare with the last wrapper apply. A rule can set an explicit
+#' applies only to optional query parameters. `parameter_rules` compares
+#' it with the last applied wrapper, even on a first match. For a new use
+#' or a client without that history, the comparison starts from the local
+#' or schema default. A rule can set an explicit
 #' null to omit the field or supply a value such as zero or false.
+#' [Review defaults after an update](https://seanthimons.github.io/specmill/articles/maintenance.html#review-defaults-after-a-schema-update).
+#' Earlier manifests may lack upstream bounds or defaults behind local
+#' exceptions. Unknown prior values are left blank until a reviewed apply.
+#' Equally specific conflicting defaults have state `ambiguous` and no winner.
 #' `example_evidence` records each reviewed and inline candidate with its
 #' source and any validation problem. `has_example` means at least one
 #' usable value was declared. A declared default, an enum member and a
@@ -713,10 +730,11 @@ inspect_parameters <- function(
 ) {
   project <- load_project(root, config, callbacks)
   history <- parameter_rule_history(project)
-  records <- operations <- rule_records <- list()
+  records <- operations <- rule_records <- inventory <- list()
   selected_names <- character()
   for (service in project$services) {
     parsed <- read_service_operations(service)
+    inventory <- c(inventory, parsed$inventory)
     history <- inspect_rule_deferrals(history, parsed$inventory, project$root)
     selected_names <- c(
       selected_names,
@@ -759,7 +777,8 @@ inspect_parameters <- function(
           )
           configured$default_problems <- parameter_default_diagnostics(
             configured$operation,
-            native_transport = status != 'mapped'
+            native_transport = status != 'mapped',
+            rules = configured$parameter_rules
           )
           if (length(configured$default_problems)) {
             reason <- paste(
@@ -819,7 +838,7 @@ inspect_parameters <- function(
         rule_records <- c(
           rule_records,
           operation_rule_records(
-            configured, service, history$defaults[[original$id]],
+            configured, service, history$defaults,
             configured$default_problems
           )
         )
@@ -863,8 +882,8 @@ inspect_parameters <- function(
   ]
   rownames(routes) <- NULL
   rule_snapshot <- parameter_rule_snapshot(
-    project$parameter_rules, rule_records, history$saved, history$held,
-    public_name_context(project$root, history$manifest)
+    project$parameter_rules, rule_records, history$manifest, history$held,
+    public_name_context(project$root, history$manifest), inventory
   )
   c(
     list(

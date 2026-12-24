@@ -83,8 +83,10 @@ Use an optional reviewed catalogue to
 [share a description](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions),
 [build complete example calls](https://seanthimons.github.io/specmill/articles/maintenance.html#share-example-values)
 or [set optional query defaults](https://seanthimons.github.io/specmill/articles/maintenance.html#share-query-defaults).
-Review `plan$parameter_rules` for new matches, exceptions and changes to
-requests when callers omit an argument.
+[Review defaults after a schema update](https://seanthimons.github.io/specmill/articles/maintenance.html#review-defaults-after-a-schema-update).
+Filter `plan$parameter_rules` by `impact == "request"` to find changed
+requests, `masked` for upstream changes hidden by overrides, and `blocked`
+for decisions that need correction before applying.
 Use [the public argument preview](https://seanthimons.github.io/specmill/articles/maintenance.html#preview-public-argument-names)
 to see which named R calls a proposed `public_name` would break. Check
 `plan$public_renames` for collisions, dependent files and migration examples.

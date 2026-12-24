@@ -63,9 +63,28 @@ parameter_encoder <- function() {
   }
 }
 
-parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
+# Catalogue rows and diagnostics refer to the original field, even when
+# the wrapper gives it a different public name.
+parameter_input_record <- function(records, p, name = 'name') {
+  Find(
+    function(x) {
+      identical(x$location, p$location) && identical(x[[name]], p$name)
+    },
+    records
+  )
+}
+
+parameter_default_diagnostics <- function(
+  operation,
+  native_transport = TRUE,
+  rules = list()
+) {
   diagnostics <- list()
   encode <- NULL
+  conflicts <- Filter(
+    function(x) x$field == 'default' && x$status == 'ambiguous',
+    rules
+  )
   for (p in operation$parameters) {
     if (
       !p$location %in% c('path', 'query', 'header', 'cookie') ||
@@ -75,7 +94,8 @@ parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
       next
     }
     origin <- if ('public_default' %in% names(p)) 'configuration' else 'schema'
-    rule <- p$default_rule
+    conflict <- parameter_input_record(conflicts, p)
+    rule <- conflict$effective_source %or% p$default_rule
     if (!is.null(rule)) {
       origin <- 'catalogue'
     }
@@ -90,12 +110,17 @@ parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
       isTRUE(pg$mode %in% c('page', 'offset')) &&
       identical(p$name, pg$parameter) &&
       identical(p$location, pg$location)
-    if (is.null(value) && !position) {
+    if (is.null(value) && !position && is.null(conflict)) {
       next
     }
     phase <- 'schema'
     error <- tryCatch(
       {
+        if (!is.null(conflict)) {
+          phase <- 'conflict'
+          value <- NULL
+          stop('Conflicting parameter rules at the same scope')
+        }
         if (!is.null(rule)) {
           shape <- parameter_rule_shape_problem(value, p)
           if (!is.null(shape)) stop(shape)
@@ -167,9 +192,10 @@ parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
         ' parameter ',
         p$name,
         if (!is.null(rule)) paste0(' from ', rule),
-        ' (',
-        substr(r_literal(value), 1L, 160L),
-        '): ',
+        if (is.null(conflict)) {
+          paste0(' (', substr(r_literal(value), 1L, 160L), ')')
+        },
+        ': ',
         conditionMessage(error)
       ),
       guidance = paste0(

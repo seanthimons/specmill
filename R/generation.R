@@ -1803,6 +1803,10 @@ trim_line_ends <- function(code) {
 #'   An operation's own documentation examples keep their order and inputs.
 #'   A reviewed `default` changes what an optional query argument sends when
 #'   omitted. Plan shows the previous and proposed values and their sources.
+#'   Review `impact` and `causes` for changes to requests, local exceptions,
+#'   schema constraints and query serialization. A `masked` upstream default
+#'   can change while the effective default stays the same. Conflicting
+#'   defaults have no winner.
 #'   Resolve blocked rows before applying or checking the client.
 #'   Review `public_renames` for changes to named calls, including the
 #'   old and proposed formals, original wire fields and affected files.
@@ -2333,6 +2337,9 @@ generate_client <- function(
   configured_operations <- list()
   rule_records <- list()
   prior_defaults <- query_default_history(baseline$parameter_rules)
+  query_baselines <- Filter(
+    function(x) x$operation_id %in% withheld, baseline$query_baselines %or% list()
+  )
   default_blocked <- list()
   retained_sources <- character()
   source_names <- list()
@@ -2792,11 +2799,12 @@ generate_client <- function(
       default_diagnostics <- if (identical(renderer, render_operation) &&
           !identical(operation_spec$implementation, 'existing')) {
         parameter_default_diagnostics(op,
-          native_transport = is.null(operation_spec[['request']]))
+          native_transport = is.null(operation_spec[['request']]),
+          rules = configured$parameter_rules)
       } else list()
       rule_records <- c(
         rule_records,
-        operation_rule_records(configured, service, prior_defaults[[op$id]], default_diagnostics)
+        operation_rule_records(configured, service, prior_defaults, default_diagnostics)
       )
       if (length(default_diagnostics)) {
         diagnostics <- c(diagnostics, default_diagnostics)
@@ -2816,6 +2824,12 @@ generate_client <- function(
           }
         }
         next
+      }
+      if (!is.null(config) && 'wrappers' %in% artifacts &&
+          identical(renderer, render_operation)) {
+        query_baselines <- c(
+          query_baselines, unruled_query_defaults(op, configured, service)
+        )
       }
       configured_operations[[op$name]] <- op
       file <- operation_spec[['file']] %or% paste0('R/', op$name, '.R')
@@ -3544,9 +3558,9 @@ generate_client <- function(
   rule_snapshot <- parameter_rule_snapshot(
     if (!is.null(config)) project$parameter_rules,
     rule_records,
-    baseline$parameter_rules,
+    baseline,
     withheld,
-    public_name_context(root, baseline, runtime_definitions)
+    public_name_context(root, baseline, runtime_definitions), inventory
   )
   blocked_rules <- rule_snapshot$report[rule_snapshot$report$blocked, , drop = FALSE]
   if (mode != 'plan' && nrow(blocked_rules)) {
@@ -3561,6 +3575,7 @@ generate_client <- function(
   }
   if ('wrappers' %in% artifacts && !is.null(config)) {
     attr(desired, 'parameter_rules') <- rule_snapshot$records
+    attr(desired, 'query_baselines') <- query_baselines
   }
   attr(desired, 'schema_inventory') <- schema_inventory
   source_importers <- importer_source_provenance(schema_files, schema_labels, services)
