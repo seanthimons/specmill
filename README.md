@@ -85,6 +85,9 @@ Use an optional reviewed catalogue to
 or [set optional query defaults](https://seanthimons.github.io/specmill/articles/maintenance.html#share-query-defaults).
 Review `plan$parameter_rules` for new matches, exceptions and changes to
 requests when callers omit an argument.
+Use [the public argument preview](https://seanthimons.github.io/specmill/articles/maintenance.html#preview-public-argument-names)
+to see which named R calls a proposed `public_name` would break. Check
+`plan$public_renames` for collisions, dependent files and migration examples.
 
 ## Adapt incomplete API schemas
 

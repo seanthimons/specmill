@@ -247,6 +247,44 @@ transport_arguments <- function(operation) {
   )
 }
 
+# Use the same effective batch settings in the renderer and argument preview.
+configure_batch_limits <- function(op, operation_spec, service) {
+  batch <- Filter(Negate(is.null), operation_spec$batch %or% list())
+  client_split <- isTRUE(op$explicit_inputs) && !is.null(batch$input)
+  op$batch <- if (is.null(op$body) && !client_split) {
+    list()
+  } else {
+    batch[intersect(names(batch), c('max_items', 'max_bytes'))]
+  }
+  if (
+    !is.null(op$batch$max_items) &&
+      !client_split &&
+      !identical(op$body$type, 'array') &&
+      !(identical(op$body_media, 'text/plain') &&
+        identical(op$text_encoding, 'lines'))
+  ) {
+    if (!is.null(service$operations[[op$key]]$batch$max_items)) {
+      stop('max_items requires a top-level array request body: ', op$id)
+    }
+    op$batch$max_items <- NULL
+  }
+  if (
+    length(op$batch) &&
+      !client_split &&
+      (is.null(op$body) ||
+        !op$body_media %in%
+          c('application/json', 'application/octet-stream', 'text/plain'))
+  ) {
+    stop('Batch limits require a supported request body: ', op$id)
+  }
+  op$iterate <- iteration_settings(
+    op,
+    batch,
+    service$operations[[op$key]]$batch %or% list()
+  )
+  op
+}
+
 # Inherited fan_out/split apply only where they fit; operation-level settings must fit.
 iteration_settings <- function(operation, batch, explicit) {
   fan_out <- batch$fan_out
@@ -416,14 +454,8 @@ render_operation <- function(operation, spec) {
       problem$source_location)
   }
   input_names <- vapply(params, `[[`, character(1), 'name')
-  formal_names <- parameter_names(params)
-  formal_names <- if (
-    !is.null(operation$body) && !is.null(operation$body_name)
-  ) {
-    c(formal_names, operation$body_name)
-  } else {
-    make.unique(c(formal_names, if (!is.null(operation$body)) 'body'))
-  }
+  layout <- wrapper_formals(operation, spec)
+  formal_names <- layout$inputs
   mapping <- setNames(
     formal_names[seq_along(input_names)],
     vapply(params, function(p) paste(p$location, p$name), character(1))
@@ -515,23 +547,13 @@ render_operation <- function(operation, spec) {
       paste0(body_name, if (!operation$body_required) ' = NULL' else '')
     )
   }
-  if (length(spec$parameter_order)) {
-    order <- unlist(spec$parameter_order, use.names = FALSE)
-    signature <- signature[match(
-      c(order, setdiff(formal_names, order)),
-      formal_names
-    )]
-  }
+  signature <- signature[layout$positions]
   pg <- operation$paginate
   page_formal <- if (!is.null(pg)) {
     mapping[[paste(pg$location, pg$parameter)]]
   }
-  if (!is.null(pg)) {
-    signature <- c(
-      signature,
-      'all_pages = TRUE',
-      paste0('max_pages = ', r_literal(pg$max_pages))
-    )
+  if (length(layout$controls)) {
+    signature <- c(signature, paste(names(layout$controls), '=', layout$controls))
   }
   refs <- function(location) {
     selected <- Filter(function(p) p$location == location, params)
@@ -1782,6 +1804,9 @@ trim_line_ends <- function(code) {
 #'   A reviewed `default` changes what an optional query argument sends when
 #'   omitted. Plan shows the previous and proposed values and their sources.
 #'   Resolve blocked rows before applying or checking the client.
+#'   Review `public_renames` for changes to named calls, including the
+#'   old and proposed formals, original wire fields and affected files.
+#'   Catalogue `public_name` is preview only. Apply and check reject it.
 #'   See [inspect_parameters()] and the [catalogue guide](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions).
 #' @return A list of class `specmill_generation` with files (file/path/action records), schema_changes (changed source hashes, added endpoints, unselected additions, removed endpoints and their previous configured functions), configured operations, excluded operations with reasons, drift, diagnostics, server_diagnostics, mapping_diagnostics, retained_diagnostics, unused_hooks, inventory, retained_sources, and manifest (toolkit version, input hashes, policy versions). Printing separates selected and excluded operations and reports removals and protections. Operations outside a service's include list remain in inventory but are omitted from the excluded summary to avoid repeating other services' endpoints. File actions include write, unchanged, protected, remove, and retained. Check errors on actions other than unchanged or retained.
 #'   A wrapper plan with `sitrep` enabled also includes a `probe_candidates`
@@ -1891,6 +1916,13 @@ generate_client <- function(
   }
   if (!is.null(config)) {
     project <- load_project(root, config, callbacks, absent_overrides)
+    if (mode != 'plan' && any(vapply(
+      project$parameter_rules,
+      function(x) 'public_name' %in% names(x$fields),
+      logical(1)
+    ))) {
+      stop("Catalogue public_name is preview only. Use mode = 'plan' to review named calls.")
+    }
     authentication <- project$authentication
     sitrep <- project$sitrep
     services <- project$services
@@ -2447,39 +2479,7 @@ generate_client <- function(
       }
       op$guard_literals <- guard_literals
       operation_spec <- configured$spec
-      batch <- Filter(Negate(is.null), operation_spec$batch %or% list())
-      client_split <- isTRUE(op$explicit_inputs) && !is.null(batch$input)
-      op$batch <- if (is.null(op$body) && !client_split) {
-        list()
-      } else {
-        batch[intersect(names(batch), c('max_items', 'max_bytes'))]
-      }
-      if (
-        !is.null(op$batch$max_items) &&
-          !client_split &&
-          !identical(op$body$type, 'array') &&
-          !(identical(op$body_media, 'text/plain') &&
-            identical(op$text_encoding, 'lines'))
-      ) {
-        if (!is.null(service$operations[[op$key]]$batch$max_items)) {
-          stop('max_items requires a top-level array request body: ', op$id)
-        }
-        op$batch$max_items <- NULL
-      }
-      if (
-        length(op$batch) &&
-          !client_split &&
-          (is.null(op$body) ||
-            !op$body_media %in%
-              c('application/json', 'application/octet-stream', 'text/plain'))
-      ) {
-        stop('Batch limits require a supported request body: ', op$id)
-      }
-      op$iterate <- iteration_settings(
-        op,
-        batch,
-        service$operations[[op$key]]$batch %or% list()
-      )
+      op <- configure_batch_limits(op, operation_spec, service)
       if (
         !is.null(op$iterate$empty) &&
           (!op$iterate$empty %in% names(runtime_definitions) ||
@@ -3545,7 +3545,8 @@ generate_client <- function(
     if (!is.null(config)) project$parameter_rules,
     rule_records,
     baseline$parameter_rules,
-    withheld
+    withheld,
+    public_name_context(root, baseline, runtime_definitions)
   )
   blocked_rules <- rule_snapshot$report[rule_snapshot$report$blocked, , drop = FALSE]
   if (mode != 'plan' && nrow(blocked_rules)) {
@@ -3731,6 +3732,7 @@ generate_client <- function(
       schema_changes = schema_changes,
       probe_candidates = probe_review_rows,
       parameter_rules = rule_snapshot$report,
+      public_renames = rule_snapshot$public_renames,
       deferrals = deferral_report,
       excluded = Filter(
         function(x) {
@@ -3794,6 +3796,9 @@ print.specmill_generation <- function(x, ...) {
   }
   if (isTRUE(nrow(x$parameter_rules) > 0L)) {
     print_parameter_rules(x$parameter_rules)
+  }
+  if (isTRUE(nrow(x$public_renames) > 0L)) {
+    print_public_renames(x$public_renames)
   }
   if (length(x$validation)) {
     cat('Schema validation\n')

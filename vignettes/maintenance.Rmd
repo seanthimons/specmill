@@ -586,6 +586,85 @@ loop needs a nonnegative integer starting position. Set `pagination.start`
 to pin it independently of the shared policy. An explicit offset page
 size still wins when the starting position comes from a rule or the schema.
 
+### Preview public argument names
+
+Renaming an R argument can break existing named calls even if the HTTP
+request stays the same. Inspect this change separately from descriptions,
+help examples and defaults.
+
+The [pinned CHeT schema](https://github.com/seanthimons/specmill-schemas/blob/af23ee7/base/specmill-testing/chemi-chet-prod.json)
+declares an optional string query parameter `dtxsid` on
+`GET /chemicals/alias`. In this example the `chem` client adds two spelling
+variants, `DTXSID` on `lookupDetail()` and `dtxs_id` on `lookupProperties()`.
+The author reviewed these fields and wants all three calls to take `dtxsid`.
+With `parameters_file: apis/parameters.yml` in the project file, preview
+this rule in the catalogue.
+
+```yaml
+rules:
+  substance_id:
+    scope: {api: chem, group: chemicals}
+    location: query
+    names: [dtxsid, DTXSID, dtxs_id]
+    type: string
+    public_name: dtxsid
+```
+
+Match original field spellings exactly. Keep the API and group explicit
+to leave other services alone. Existing operation-level names take
+priority. For example, this exception in `apis/chemicals.yml` keeps
+`lookupPinned(substance = id)` on its own contract.
+
+```yaml
+operations:
+  GET /chemicals/pinned:
+    parameters:
+      query DTXSID:
+        name: substance
+```
+
+```{r public-argument-preview, eval=FALSE}
+plan <- specmill::generate_client(root, config = 'specmill.yml', mode = 'plan')
+calls <- plan$public_renames
+calls[c('wrapper', 'location', 'name', 'previous_name', 'proposed_name',
+        'status', 'impact', 'blocked', 'effective_source')]
+subset(calls, impact == 'breaking' | blocked,
+       select = c(previous_formals, proposed_formals, dependencies, reason, migration))
+```
+
+The same table is available from `inspect_parameters(root)` and
+`inspect_client(root)`. `use_id` identifies the service, route, location
+and original field. The rule's `source` and the winning `effective_source`
+can differ. `name` is the original declaration. Check `wire_name`,
+`wire_location` and `bindings` for mapped requests. An unknown binding needs
+individual review.
+
+**Read the plan from the caller's perspective.** A wrapper already on disk
+may have released callers. The preview reports a changed argument as
+`breaking`. For example, a caller would migrate from
+`lookupDetail(DTXSID = id)` to `lookupDetail(dtxsid = id)`. The service
+still expects `DTXSID`. A new wrapper has impact `new` and no previous
+formals. `lookupAlias()` already uses `dtxsid`, so it stays `unchanged`.
+The preview uses local definitions and ownership records. It cannot
+determine which package versions downstream users have installed.
+
+Check `other_locations` when two fields share a spelling. A path argument,
+body, extra input or generated control such as `max_pages` may already
+occupy the proposed name. A collision blocks the proposal. Resolve it
+explicitly before continuing. Also address invalid R names and competing
+rules at the same scope.
+
+Review the listed examples, request mappings, hooks, paging controls,
+batches and tests. The preview checks local R code in `R/` and `tests/`
+for named callers and recognizable dynamic references. Inspect manual
+code and computed names yourself. External callers and arbitrary run-time
+lookups cannot be enumerated from project files.
+
+In this release `public_name` is preview only. The plan leaves generated
+signatures and client files intact. Apply and check stop explicitly while
+the catalogue contains this field. Remove it to continue generating with
+the existing names.
+
 ## 2. Generate and verify
 
 ```{r loop, eval=FALSE}

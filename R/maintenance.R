@@ -251,6 +251,8 @@ check_client_hooks <- function(root, config, hooks, callback = 'run_hook') {
 #' @param callbacks Explicit environment containing named development callbacks.
 #' @return A list with operations, inventory, diagnostics, manual_exports, coverage, helpers, protected_sources, and testing. Coverage is keyed by service ID and contains total selected operations, implemented exported definitions, and declared contracts with test files. For a service that declares `testing`, coverage also counts gaps, scenarios, represented routes and unrecorded routes; `testing` holds that service's checked declarations and each selected route's status; and its operations carry `gap` and `scenarios`. These are declarations, not test results.
 #'   `parameter_rules` shows the same catalogue decisions as [inspect_parameters()].
+#'   `public_renames` lists the impact of proposed argument names separately,
+#'   including collisions and dependencies that require review.
 #' @details This is a read-only structural inspection. Unsupported selections
 #'   remain in coverage totals. Manual exports are listed separately. A present
 #'   test file is not evidence that tests ran or passed.
@@ -375,11 +377,14 @@ inspect_client <- function(
     stop('Operation names collide across services (including case)')
   }
   manual <- setdiff(intersect(exports, names(definitions)), selected_names)
+  rule_snapshot <- parameter_rule_snapshot(
+    project$parameter_rules, rule_records, history$saved, history$held,
+    public_name_context(root, history$manifest, definitions)
+  )
   list(
     operations = operations,
-    parameter_rules = parameter_rule_snapshot(
-      project$parameter_rules, rule_records, history$saved, history$held
-    )$report,
+    parameter_rules = rule_snapshot$report,
+    public_renames = rule_snapshot$public_renames,
     helpers = inspect_request_helpers(
       root,
       unique(c(

@@ -29,7 +29,8 @@ read_parameter_rules <- function(root, file) {
           'required',
           'description',
           'example',
-          'default'
+          'default',
+          'public_name'
         ),
         at
       )
@@ -73,14 +74,22 @@ read_parameter_rules <- function(root, file) {
         stop(at, '/required must be true or false')
       }
       values <- config_data(rule[intersect(
-        c('description', 'example', 'default'),
+        c('description', 'example', 'default', 'public_name'),
         names(rule)
       )])
       if (!length(values)) {
-        stop(at, ': supply a description, example or default')
+        stop(at, ': supply a description, example, default or public_name')
       }
       if (location == 'client' && !identical(names(values), 'example')) {
         stop(at, '/location client supports example only')
+      }
+      if (
+        'public_name' %in%
+          names(values) &&
+          (!is.character(values$public_name) ||
+            length(values$public_name) != 1L)
+      ) {
+        stop(at, '/public_name must be a single string')
       }
       if (
         'default' %in%
@@ -214,7 +223,7 @@ parameter_rule_choice <- function(rules, field, where, local) {
       function(x) schema_location(x$at, field),
       character(1)
     )
-    if (field == 'example') {
+    if (field %in% c('example', 'public_name')) {
       at <- paste(sources, collapse = ', ')
       return(list(
         problem = 'ambiguous',
@@ -430,6 +439,10 @@ apply_parameter_rules <- function(configured, declared, service) {
   targets <- parameter_rule_targets(op, declared, service, 'default')
   if (length(targets)) {
     configured <- apply_parameter_defaults(configured, targets, service)
+  }
+  targets <- parameter_rule_targets(op, declared, service, 'public_name')
+  if (length(targets)) {
+    configured <- preview_public_names(configured, targets, service)
   }
   configured
 }
