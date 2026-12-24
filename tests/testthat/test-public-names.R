@@ -40,6 +40,7 @@ test_that('public name preview distinguishes existing named calls and new wrappe
   change <- subset(names, impact == 'breaking')
   expect_identical(change$wrapper, c('lookupDetail', 'lookupProperties'))
   expect_identical(change$wire_name, c('DTXSID', 'dtxs_id'))
+  expect_identical(change$dependencies, list('help', 'help'))
   expect_identical(change$previous_name, change$wire_name)
   expect_identical(change$proposed_name, c('dtxsid', 'dtxsid'))
   expect_identical(change$previous_formals, list('DTXSID', 'dtxs_id'))
@@ -465,5 +466,148 @@ test_that('unchanged, excluded, unmatched and incompatible names keep distinct d
   text <- paste(capture.output(print(plan)), collapse = '\n')
   expect_match(text, 'missing.*unmatched')
   expect_false(grepl('NA -> NA', text, fixed = TRUE))
+  expect_identical(parameter_hashes(root), before)
+})
+
+test_that('a removed alias and a newly ambiguous prefix keep their old callers visible', {
+  root <- withr::local_tempdir()
+  doc <- chemical_routes()
+  doc$paths[['/chemicals/detail']]$get$parameters[[2L]] <- list(
+    name = 'dtxs_code',
+    `in` = 'query',
+    schema = list(type = 'string')
+  )
+  chemical_client(root, doc)
+  chemical_pin(root)
+  parameter_generate(root, 'apply')
+  file <- parameter_policy_file(root, 'chemicals')
+  cfg <- read_parameter_policy(file)
+  cfg$operations <- NULL
+  yaml::write_yaml(cfg, file)
+  writeLines(
+    c(
+      'by_substance <- function(x) lookupPinned(substance = x)',
+      'by_prefix <- function(x) lookupDetail(dtxs = x)'
+    ),
+    file.path(root, 'R/by_id.R')
+  )
+  write_parameter_rules(root, list(shared = chemical_rule()))
+  before <- parameter_hashes(root)
+  rows <- parameter_generate(root, 'plan')$public_renames
+  pin <- subset(rows, wrapper == 'lookupPinned')
+  expect_identical(pin$previous_name, 'substance')
+  expect_match(pin$migration, 'substance = value.*dtxsid = value')
+  expect_true(pin$blocked)
+  expect_match(pin$reason, 'by_id.R.*substance')
+  other <- subset(rows, wrapper == 'lookupDetail')
+  expect_true(other$blocked)
+  expect_match(other$reason, 'by_id.R.*partial')
+  expect_identical(before, parameter_hashes(root))
+})
+
+test_that('private hook fields and missing subscripts remain visible in the plan', {
+  root <- withr::local_tempdir()
+  chemical_references(root)
+  file <- parameter_policy_file(root, 'chemicals')
+  cfg <- read_parameter_policy(file)
+  cfg$operations[['GET /chemicals/detail']]$private_params <- list(
+    dtxsid = NULL
+  )
+  yaml::write_yaml(cfg, file)
+  hook <- file.path(root, 'R/chemical_hooks.R')
+  writeLines(
+    c(
+      'check_id <- function(state) state',
+      'run_hook <- function(fn_name, hook_type, state) check_id(state)'
+    ),
+    hook
+  )
+  write_parameter_rules(root, list(shared = chemical_rule()))
+  plan <- parameter_generate(root, 'plan')
+  detail <- subset(plan$public_renames, wrapper == 'lookupDetail')
+  expect_true(detail$blocked)
+  expect_identical(detail$status, 'collision')
+  expect_match(detail$reason, 'private.*dtxsid')
+  cfg$operations[['GET /chemicals/detail']]$private_params <- NULL
+  yaml::write_yaml(cfg, file)
+  writeLines(
+    c(
+      'check_id <- function(state) { state$params[]; state }',
+      'run_hook <- function(fn_name, hook_type, state) check_id(state)'
+    ),
+    hook
+  )
+  before <- parameter_hashes(root)
+  inspection <- specmill::inspect_parameters(root)
+  detail <- subset(inspection$public_renames, wrapper == 'lookupDetail')
+  expect_true(detail$blocked)
+  expect_match(detail$reason, 'check_id.*dynamic')
+  expect_identical(
+    inspection$public_renames,
+    parameter_generate(root, 'plan')$public_renames
+  )
+  expect_identical(
+    inspection$public_renames,
+    specmill::inspect_client(root)$public_renames
+  )
+  expect_identical(parameter_hashes(root), before)
+})
+
+test_that('existing callers in defaults, computed call heads and missing sources are reviewed', {
+  root <- withr::local_tempdir()
+  chemical_client(root)
+  parameter_generate(root, 'apply')
+  write_parameter_rules(root, list(shared = chemical_rule()))
+  writeLines(
+    c(
+      "f <- function(x = lookupDetail(DTXSID = 'abc')) x",
+      "g <- function(x) get('lookupProperties')(dtxs_id = x)"
+    ),
+    file.path(root, 'R/legacy.R')
+  )
+  before <- parameter_hashes(root)
+  rows <- parameter_generate(root, 'plan')$public_renames
+  expect_true(all(
+    subset(rows, wrapper %in% c('lookupDetail', 'lookupProperties'))$blocked
+  ))
+  expect_match(
+    subset(rows, wrapper == 'lookupDetail')$reason,
+    'legacy.R.*named'
+  )
+  expect_match(
+    subset(rows, wrapper == 'lookupProperties')$reason,
+    'legacy.R.*dynamic'
+  )
+  expect_identical(before, parameter_hashes(root))
+  source <- file.path(root, 'R/chemicals.R')
+  expect_true(file.rename(source, file.path(root, 'chemicals.old')))
+  before <- parameter_hashes(root)
+  plan <- parameter_generate(root, 'plan')
+  rows <- plan$public_renames
+  expect_false(any(rows$impact == 'new'))
+  expect_true(all(rows$blocked))
+  expect_true(all(grepl('missing', rows$reason)))
+  expect_match(subset(rows, wrapper == 'lookupDetail')$reason, 'legacy.R')
+  expect_identical(rows, specmill::inspect_parameters(root)$public_renames)
+  expect_identical(rows, specmill::inspect_client(root)$public_renames)
+  expect_identical(before, parameter_hashes(root))
+})
+
+test_that('new wrappers can already have local callers written against the original spelling', {
+  root <- withr::local_tempdir()
+  chemical_client(root)
+  writeLines(
+    "helper <- function(x) lookupDetail(DTXSID = x)",
+    file.path(root, 'R/helper.R')
+  )
+  write_parameter_rules(root, list(shared = chemical_rule()))
+  before <- parameter_hashes(root)
+  names <- specmill::inspect_parameters(root)$public_renames
+  item <- subset(names, wrapper == 'lookupDetail')
+  expect_identical(item$impact, 'new')
+  expect_true(item$blocked)
+  expect_match(item$reason, 'helper.R.*named')
+  expect_true('manual callers' %in% item$dependencies[[1L]])
+  expect_identical(names, parameter_generate(root, 'plan')$public_renames)
   expect_identical(parameter_hashes(root), before)
 })

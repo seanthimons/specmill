@@ -1,21 +1,3 @@
-# Compare the complete argument lists. Only the public tokens may change.
-# Original field identities, their order and generated controls stay fixed.
-public_formals <- function(configured, service) {
-  op <- configured$operation
-  args <- c(
-    parameter_names(op$parameters),
-    if (!is.null(op$body)) body_argument_name(op)
-  )
-  order <- unlist(configured$spec$parameter_order, use.names = FALSE)
-  if (length(order)) {
-    args <- c(order, setdiff(args, order))
-  }
-  if (!is.null(query_default_pages(configured, service))) {
-    args <- c(args, 'all_pages', 'max_pages')
-  }
-  args
-}
-
 public_name_choice <- function(target, op, service) {
   local <- parameter_local_policy(
     service,
@@ -35,7 +17,8 @@ public_name_choice <- function(target, op, service) {
   local %or% list(value = target$argument, source = 'generated')
 }
 
-check_public_name <- function(choice, target, op, before, after) {
+check_public_name <- function(choice, target, configured, before, after) {
+  op <- configured$operation
   if (is.null(choice$id)) {
     return(choice)
   }
@@ -47,6 +30,14 @@ check_public_name <- function(choice, target, op, before, after) {
   ) {
     choice$problem <- 'invalid'
     choice$reason <- 'Choose a valid R argument name, excluding ... and ..n'
+    return(choice)
+  }
+  if (name %in% names(configured$spec$private_params)) {
+    choice$problem <- 'collision'
+    choice$reason <- paste(
+      'Argument collision with private hook parameter',
+      name
+    )
     return(choice)
   }
   conflicts <- before[after == name & before != target$argument]
@@ -80,7 +71,11 @@ check_public_name <- function(choice, target, op, before, after) {
 
 preview_public_names <- function(configured, targets, service) {
   op <- configured$operation
-  before <- public_formals(configured, service)
+  before <- wrapper_formals(
+    op,
+    configured$spec,
+    query_default_pages(configured, service)
+  )$arguments
   after <- before
   choices <- lapply(targets, public_name_choice, op, service)
   for (key in names(targets)) {
@@ -90,7 +85,13 @@ preview_public_names <- function(configured, targets, service) {
   }
   for (key in names(targets)) {
     target <- targets[[key]]
-    winner <- check_public_name(choices[[key]], target, op, before, after)
+    winner <- check_public_name(
+      choices[[key]],
+      target,
+      configured,
+      before,
+      after
+    )
     rows <- parameter_rule_records(op, target, winner)
     references <- public_name_dependencies(configured, service, target)
     for (i in seq_along(rows)) {
@@ -135,7 +136,7 @@ public_name_context <- function(
   list(
     root = root,
     files = manifest$files,
-    definitions = definitions,
+    client_functions = definitions,
     inventory = manifest$schema_inventory,
     manual = manual_call_sources(root, manifest$files)
   )
@@ -152,7 +153,7 @@ previous_public_wrapper <- function(row, context) {
   ))
   owners <- Filter(
     function(name) {
-      fn <- context$definitions[[name]]
+      fn <- context$client_functions[[name]]
       if (is.null(fn)) {
         return(FALSE)
       }
@@ -162,8 +163,27 @@ previous_public_wrapper <- function(row, context) {
     candidates
   )
   name <- if (length(owners) == 1L) owners[[1L]] else row$wrapper
-  found <- context$definitions[[name]]
+  found <- context$client_functions[[name]]
   if (is.null(found)) {
+    sources <- grep('^R/.*[.][rR]$', names(context$files), value = TRUE)
+    recorded <- Filter(
+      function(path) {
+        row$operation_id %in% unlist(context$files[[path]]$operations)
+      },
+      sources
+    )
+    if (length(recorded)) {
+      return(list(
+        name = name,
+        file = recorded[[1L]],
+        formals = character(),
+        problem = paste(
+          recorded[[1L]],
+          'is missing the previously applied wrapper'
+        ),
+        missing = TRUE
+      ))
+    }
     return(list(formals = character()))
   }
   file <- relative(found)
@@ -192,11 +212,24 @@ public_name_comparison <- function(row, context) {
     row$public_name
   } else if (!length(row$other_locations) && row$name %in% previous) {
     row$name
+  } else if (length(previous) == length(row$before_formals)) {
+    # A removed local alias can leave exactly one changed position.
+    renamed <- which(previous != row$before_formals)
+    if (
+      length(renamed) == 1L &&
+        identical(row$before_formals[[renamed]], row$public_name)
+    ) {
+      previous[[renamed]]
+    }
   }
   proposed <- row$effective
   impact <- if (row$blocked) {
     'blocked'
-  } else if (is.null(row$public_name) || row$status == 'incompatible') {
+  } else if (
+    is.null(row$public_name) ||
+      row$status == 'incompatible' ||
+      isTRUE(found$missing)
+  ) {
     'unavailable'
   } else if (is.null(found$name)) {
     'new'
@@ -219,10 +252,24 @@ public_name_comparison <- function(row, context) {
       ' = value)'
     )
   }
-  review <- if (!is.null(old) && !identical(old, proposed)) {
-    public_name_review(row, context, found, old)
+  # A client can already have callers targeting a new or missing wrapper.
+  # Use the declared spelling to find them without claiming it was released.
+  candidate <- old %or% row$public_name
+  review <- if (!is.null(candidate) && !identical(candidate, proposed)) {
+    target <- found
+    target$name <- target$name %or% row$wrapper
+    if (!length(target$formals)) {
+      target$formals <- row$before_formals
+    }
+    public_name_review(row, context, target, candidate)
   } else {
     list(dependencies = row$dependencies)
+  }
+  if (impact == 'breaking' && is.null(old)) {
+    review$reasons <- c(
+      review$reasons,
+      'Cannot determine the prior argument unambiguously'
+    )
   }
   list(
     previous_wrapper = found$name,

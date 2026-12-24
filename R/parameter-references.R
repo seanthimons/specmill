@@ -29,7 +29,7 @@ public_name_dependencies <- function(configured, service, target) {
     if (length(spec$parameter_order)) 'parameter_order',
     if (!is.null(request)) 'request mapping',
     if (length(hooks)) 'hooks',
-    if (length(spec$batch)) 'batching',
+    if (!is.null(configure_batch_limits(op, spec, service)$iterate)) 'batching',
     if (!is.null(query_default_pages(configured, service))) 'pagination',
     if (touches(tests$scenarios, 'operation')) 'scenarios',
     if (
@@ -67,6 +67,28 @@ public_name_dependencies <- function(configured, service, target) {
   )
 }
 
+# Index both call heads and formal defaults. A computed head such as
+# get("lookup")(id = x) contains a call of its own.
+public_name_calls <- function(code) {
+  calls <- list()
+  visit <- function(node) {
+    if (is.call(node)) {
+      name <- tg_call_name(node)
+      if (!is.na(name) && nzchar(name)) {
+        calls[[name]] <<- c(calls[[name]], list(node))
+      }
+    }
+    if (is.call(node) || is.pairlist(node) || is.list(node)) {
+      children <- as.list(node)
+      for (i in seq_along(children)) {
+        if (!identical(children[[i]], quote(expr = ))) visit(children[[i]])
+      }
+    }
+  }
+  visit(code)
+  calls
+}
+
 # Look at local R syntax without sourcing files, invoking callbacks or reading
 # recordings. Owned wrappers and generated tests are handled by the renderer.
 manual_call_sources <- function(root, files) {
@@ -84,16 +106,18 @@ manual_call_sources <- function(root, files) {
         next
       }
       code <- tryCatch(as.list(parse(file = path)), error = function(e) NULL)
+      calls <- public_name_calls(code)
       result[[file]] <- list(
         unparsed = if (is.null(code)) readLines(path, warn = FALSE),
         names = unique(unlist(
           lapply(code, tg_all_call_names),
           use.names = FALSE
         )),
-        expressions = code,
-        dynamic = tg_find_calls(
-          code,
-          c('do.call', 'get', 'match.fun', 'getExportedValue')
+        calls = calls,
+        dynamic = unlist(
+          calls[c('do.call', 'get', 'match.fun', 'getExportedValue')],
+          recursive = FALSE,
+          use.names = FALSE
         )
       )
     }
@@ -101,7 +125,7 @@ manual_call_sources <- function(root, files) {
   result
 }
 
-manual_call_problem <- function(source, wrapper, argument, formals) {
+manual_call_problem <- function(source, wrapper, argument, formals, proposed) {
   if (
     length(source$unparsed) &&
       any(grepl(wrapper, source$unparsed, fixed = TRUE))
@@ -124,12 +148,9 @@ manual_call_problem <- function(source, wrapper, argument, formals) {
   if (dynamic) {
     return('dynamic reference')
   }
-  if (!wrapper %in% source$names) {
-    return(NULL)
-  }
-  calls <- tg_find_calls(source$expressions, wrapper)
+  calls <- source$calls[[wrapper]]
   if (!length(calls)) {
-    return('indirect reference')
+    return(if (wrapper %in% source$names) 'indirect reference')
   }
   keys <- unlist(
     lapply(calls, function(call) names(as.list(call)[-1L])),
@@ -141,8 +162,12 @@ manual_call_problem <- function(source, wrapper, argument, formals) {
   # R also matches unambiguous prefixes. An exact match to another formal
   # takes precedence over any partial match.
   partial <- setdiff(keys, c('', formals))
-  if (length(partial) && any(startsWith(argument, partial))) {
-    'partial named call'
+  if (length(partial)) {
+    old <- pmatch(partial, formals, duplicates.ok = TRUE)
+    new <- pmatch(partial, proposed, duplicates.ok = TRUE)
+    if (any(!is.na(old) & (is.na(new) | old != new))) {
+      return('partial named call')
+    }
   }
 }
 
@@ -165,6 +190,9 @@ callback_reference <- function(definition, argument) {
     ) {
       next
     }
+    if (identical(x[[3L]], quote(expr = ))) {
+      return('dynamic input reference')
+    }
     key <- x[[3L]]
     if (identical(tg_call_name(x), '$')) {
       key <- as.character(key)
@@ -181,7 +209,7 @@ public_name_review <- function(row, context, found, old) {
   dependencies <- row$dependencies
   reasons <- character()
   for (name in row$callbacks) {
-    problem <- callback_reference(context$definitions[[name]], old)
+    problem <- callback_reference(context$client_functions[[name]], old)
     if (!is.null(problem)) reasons <- c(reasons, paste(name, problem, old))
   }
   for (file in names(context$manual)) {
@@ -189,7 +217,8 @@ public_name_review <- function(row, context, found, old) {
       context$manual[[file]],
       found$name,
       old,
-      found$formals
+      found$formals,
+      row$proposed_formals
     )
     if (is.null(problem)) {
       next
