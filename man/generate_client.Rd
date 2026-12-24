@@ -81,6 +81,9 @@ An operation's own documentation examples keep their order and inputs.
 A reviewed \code{default} changes what an optional query argument sends when
 omitted. Plan shows the previous and proposed values and their sources.
 Resolve blocked rows before applying or checking the client.
+Review \code{public_renames} for changes to named calls, including the
+old and proposed formals, original wire fields and affected files.
+Catalogue \code{public_name} is preview only. Apply and check reject it.
 See \code{\link[=inspect_parameters]{inspect_parameters()}} and the \href{https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions}{catalogue guide}.
 }
 

@@ -1,0 +1,204 @@
+# Collect dependency names, never example values, request literals or bodies.
+public_name_dependencies <- function(configured, service, target) {
+  op <- configured$operation
+  spec <- configured$spec
+  p <- if (!is.na(target$index)) op$parameters[[target$index]]
+  input <- target$argument
+  hooks <- spec$hooks[[op$name]]
+  request <- spec[['request']]
+  tests <- service$testing
+  touches <- function(cases, field) {
+    any(vapply(
+      cases,
+      function(x) {
+        isTRUE(x[[field]] %in% c(op$key, op$name))
+      },
+      logical(1)
+    ))
+  }
+  mapping <- parameter_mapping(
+    op,
+    spec,
+    p,
+    input %or% NA_character_,
+    if (identical(spec$implementation, 'existing')) 'retained' else 'generated'
+  )
+  dependencies <- c(
+    if (isTRUE(service$documentation)) 'help',
+    if (length(spec$docs$examples)) 'examples',
+    if (length(spec$parameter_order)) 'parameter_order',
+    if (!is.null(request)) 'request mapping',
+    if (length(hooks)) 'hooks',
+    if (length(spec$batch)) 'batching',
+    if (!is.null(query_default_pages(configured, service))) 'pagination',
+    if (touches(tests$scenarios, 'operation')) 'scenarios',
+    if (
+      touches(tests$hook_cases, 'chain') ||
+        touches(tests$hook_integrations, 'operation')
+    ) {
+      'hook tests'
+    },
+    if (!is.null(fixed_contract(service, op))) 'fixed contract',
+    if (length(spec$normalize_inputs)) 'normalization',
+    if (length(spec$validate_inputs)) 'validation'
+  )
+  callbacks <- c(
+    if (length(hooks)) {
+      c(unlist(hooks, use.names = FALSE), spec$hook_callback %or% 'run_hook')
+    },
+    spec$validate_inputs
+  )
+  unsupported <- if (identical(spec$implementation, 'existing')) {
+    'Retained implementation requires a manual review'
+  } else if (!is.null(service$prepare)) {
+    'Dynamic preparation callback requires a manual review'
+  } else if (isTRUE(op$explicit_inputs)) {
+    'Explicit client inputs replace the native interface'
+  } else if (!is.null(request) && is.null(mapping$name) && !is.null(input)) {
+    'Indirect or dynamic request mapping requires review'
+  }
+  list(
+    dependencies = dependencies %or% character(),
+    callbacks = unique(callbacks),
+    bindings = mapping$bindings,
+    wire_location = mapping$location,
+    wire_name = mapping$name,
+    unsupported = unsupported
+  )
+}
+
+# Look at local R syntax without sourcing files, invoking callbacks or reading
+# recordings. Owned wrappers and generated tests are handled by the renderer.
+manual_call_sources <- function(root, files) {
+  result <- list()
+  for (dir in c('R', 'tests')) {
+    relative <- list.files(
+      project_path(root, dir),
+      pattern = '[.][rR]$',
+      recursive = TRUE
+    )
+    for (name in relative) {
+      file <- paste0(dir, '/', name)
+      path <- project_path(root, file)
+      if (owned_output(path, files[[file]])) {
+        next
+      }
+      code <- tryCatch(as.list(parse(file = path)), error = function(e) NULL)
+      result[[file]] <- list(
+        unparsed = if (is.null(code)) readLines(path, warn = FALSE),
+        names = unique(unlist(
+          lapply(code, tg_all_call_names),
+          use.names = FALSE
+        )),
+        expressions = code,
+        dynamic = tg_find_calls(
+          code,
+          c('do.call', 'get', 'match.fun', 'getExportedValue')
+        )
+      )
+    }
+  }
+  result
+}
+
+manual_call_problem <- function(source, wrapper, argument, formals) {
+  if (
+    length(source$unparsed) &&
+      any(grepl(wrapper, source$unparsed, fixed = TRUE))
+  ) {
+    return('cannot parse a possible reference to')
+  }
+  dynamic <- any(vapply(
+    source$dynamic,
+    function(x) {
+      any(vapply(
+        as.list(x)[-1L],
+        function(a) {
+          identical(a, wrapper) || wrapper %in% tg_all_call_names(a)
+        },
+        logical(1)
+      ))
+    },
+    logical(1)
+  ))
+  if (dynamic) {
+    return('dynamic reference')
+  }
+  if (!wrapper %in% source$names) {
+    return(NULL)
+  }
+  calls <- tg_find_calls(source$expressions, wrapper)
+  if (!length(calls)) {
+    return('indirect reference')
+  }
+  keys <- unlist(
+    lapply(calls, function(call) names(as.list(call)[-1L])),
+    use.names = FALSE
+  )
+  if (argument %in% keys) {
+    return('named call')
+  }
+  # R also matches unambiguous prefixes. An exact match to another formal
+  # takes precedence over any partial match.
+  partial <- setdiff(keys, c('', formals))
+  if (length(partial) && any(startsWith(argument, partial))) {
+    'partial named call'
+  }
+}
+
+callback_reference <- function(definition, argument) {
+  if (is.null(definition)) {
+    return('unresolved callback')
+  }
+  expr <- definition$expr[[3L]]
+  members <- tg_find_calls(expr, c('$', '[[', '['))
+  for (x in members) {
+    if (length(x) < 3L) {
+      next
+    }
+    receiver <- x[[2L]]
+    if (
+      !'params' %in% tg_all_call_names(receiver) &&
+        !(is.call(receiver) &&
+          length(receiver) >= 3L &&
+          identical(receiver[[3L]], 'params'))
+    ) {
+      next
+    }
+    key <- x[[3L]]
+    if (identical(tg_call_name(x), '$')) {
+      key <- as.character(key)
+    }
+    if (!is.character(key)) {
+      return('dynamic input reference')
+    }
+    if (identical(key, argument)) return('input reference')
+  }
+  NULL
+}
+
+public_name_review <- function(row, context, found, old) {
+  dependencies <- row$dependencies
+  reasons <- character()
+  for (name in row$callbacks) {
+    problem <- callback_reference(context$definitions[[name]], old)
+    if (!is.null(problem)) reasons <- c(reasons, paste(name, problem, old))
+  }
+  for (file in names(context$manual)) {
+    problem <- manual_call_problem(
+      context$manual[[file]],
+      found$name,
+      old,
+      found$formals
+    )
+    if (is.null(problem)) {
+      next
+    }
+    dependencies <- c(
+      dependencies,
+      if (startsWith(file, 'tests/')) 'tests' else 'manual callers'
+    )
+    reasons <- c(reasons, paste(file, problem, found$name, old))
+  }
+  list(dependencies = unique(dependencies), reasons = reasons)
+}

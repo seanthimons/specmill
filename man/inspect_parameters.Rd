@@ -40,6 +40,10 @@ and \code{effective_state} distinguish explicit null, omission and values.
 \code{blocked} flags changes that prevent apply and check.
 A removed or unmatched rule may have
 no current use. See the \href{https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions}{catalogue guide}.
+\item \code{public_renames} separates proposed R argument names from other
+catalogue changes. Compare \code{previous_formals} and \code{proposed_formals}
+with \code{wire_location} and \code{wire_name}. Review \code{impact}, \code{dependencies},
+\code{blocked}, \code{reason} and \code{migration} before changing named calls.
 \item \code{conflicts} lists different declarations within each \code{parameter_id}.
 Rows with the same \code{field}, \code{layer} and \code{variant} within a parameter
 agree. Compare the typed \code{value} and its \code{state} in the schema and
@@ -93,6 +97,10 @@ source and any validation problem. \code{has_example} means at least one
 usable value was declared. A declared default, an enum member and a
 synthesized test value do not count as explicit examples. Plural examples
 still require review before choosing one. No external example is fetched.
+A \href{https://seanthimons.github.io/specmill/articles/maintenance.html#preview-public-argument-names}{public name preview}
+compares with definitions on disk. Existing wrappers may have released
+callers even when no release history is available. The dependency review
+reads local R syntax and configuration without executing client code.
 Paging controls are client inputs. Invalid defaults keep their declared
 value and public name for review, with the validation reason in
 \code{default_problem}. A default rejected by generation also marks the operation

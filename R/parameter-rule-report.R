@@ -6,6 +6,7 @@ parameter_rule_history <- function(project) {
   saved <- baseline$parameter_rules %or% list()
   list(
     saved = saved,
+    manifest = baseline,
     defaults = query_default_history(saved),
     held = character(),
     deferrals = if (length(saved) || length(project$parameter_rules)) {
@@ -97,7 +98,7 @@ parameter_rule_keys <- function(records) {
   )
 }
 
-parameter_rule_snapshot <- function(rules, records, saved, held) {
+parameter_rule_snapshot <- function(rules, records, saved, held, context) {
   saved <- saved %or% list()
   retained <- Filter(function(x) x$operation_id %in% held, saved)
   records <- c(records, retained)
@@ -110,7 +111,15 @@ parameter_rule_snapshot <- function(rules, records, saved, held) {
   deferred <- report$operation_id %in% held
   report$status[deferred] <- 'deferred'
   report$reason[deferred] <- 'Kept the last applied wrapper'
-  list(records = records %or% list(), report = report)
+  renames <- report$field == 'public_name'
+  preview <- public_name_report(
+    report[renames, , drop = FALSE],
+    records,
+    context
+  )
+  report <- report[!renames, , drop = FALSE]
+  rownames(report) <- NULL
+  list(records = records %or% list(), report = report, public_renames = preview)
 }
 
 # Keep only the applied declarations in the manifest. Transient comparisons
@@ -190,7 +199,9 @@ parameter_rule_report <- function(rules, records, baseline) {
         reason = 'No compatible uses',
         source = schema_location(rule$at, field),
         # An unmatched selector has no binding to establish credential safety.
-        value = if (field == 'description') rule$fields[[field]]
+        value = if (field %in% c('description', 'public_name')) {
+          rule$fields[[field]]
+        }
       )
     }
   }

@@ -630,6 +630,10 @@ parameter_operation_uses <- function(
 #'     `blocked` flags changes that prevent apply and check.
 #'     A removed or unmatched rule may have
 #'     no current use. See the [catalogue guide](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions).
+#'   * `public_renames` separates proposed R argument names from other
+#'     catalogue changes. Compare `previous_formals` and `proposed_formals`
+#'     with `wire_location` and `wire_name`. Review `impact`, `dependencies`,
+#'     `blocked`, `reason` and `migration` before changing named calls.
 #'   * `conflicts` lists different declarations within each `parameter_id`.
 #'     Rows with the same `field`, `layer` and `variant` within a parameter
 #'     agree. Compare the typed `value` and its `state` in the schema and
@@ -677,6 +681,10 @@ parameter_operation_uses <- function(
 #' usable value was declared. A declared default, an enum member and a
 #' synthesized test value do not count as explicit examples. Plural examples
 #' still require review before choosing one. No external example is fetched.
+#' A [public name preview](https://seanthimons.github.io/specmill/articles/maintenance.html#preview-public-argument-names)
+#' compares with definitions on disk. Existing wrappers may have released
+#' callers even when no release history is available. The dependency review
+#' reads local R syntax and configuration without executing client code.
 #' Paging controls are client inputs. Invalid defaults keep their declared
 #' value and public name for review, with the validation reason in
 #' `default_problem`. A default rejected by generation also marks the operation
@@ -854,17 +862,17 @@ inspect_parameters <- function(
     drop = FALSE
   ]
   rownames(routes) <- NULL
+  rule_snapshot <- parameter_rule_snapshot(
+    project$parameter_rules, rule_records, history$saved, history$held,
+    public_name_context(project$root, history$manifest)
+  )
   c(
     list(
       parameters = distinct_parameters(uses),
       uses = uses,
       operations = routes,
-      parameter_rules = parameter_rule_snapshot(
-        project$parameter_rules,
-        rule_records,
-        history$saved,
-        history$held
-      )$report
+      parameter_rules = rule_snapshot$report,
+      public_renames = rule_snapshot$public_renames
     ),
     parameter_review(uses)
   )
