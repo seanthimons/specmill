@@ -1,12 +1,21 @@
+## specmill 0.5.17 (2026-12-24)
+
+Full set of changes:
+[`v0.5.16...v0.5.17`](https://github.com/seanthimons/specmill/compare/v0.5.16...v0.5.17)
+
 ## specmill 0.5.16 (2026-12-24)
 
 #### New features
 
+- apply reviewed public argument names without changing API fields
+  ([d8514b7](https://github.com/seanthimons/specmill/tree/d8514b7a136fd38096520d645dbb6d8e9e87aabe))
 - explain inherited defaults as query contracts change
   ([fd22c05](https://github.com/seanthimons/specmill/tree/fd22c0512190ade51a8b841036092b771c26fc79))
 
 #### Bug fixes
 
+- protect callback inputs and preserve bindings across renames
+  ([d6638fe](https://github.com/seanthimons/specmill/tree/d6638fe451d952c7053e48565f5bb9ace6de6e2d))
 - compare applied query inputs across rule and route changes
   ([252d7c3](https://github.com/seanthimons/specmill/tree/252d7c3fd7dff4b5c186b6e0e1ac7283f0b07145))
 
