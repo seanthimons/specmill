@@ -10,7 +10,7 @@ proposal_inputs <- function(inventory) {
     drop = FALSE
   ]
   rows <- rows[order(rows$use_id, method = 'radix'), , drop = FALSE]
-  rows$normalized <- configuration_words(rows$name)
+  rows$normalized <- gsub('_', '', configuration_words(rows$name), fixed = TRUE)
   rows$text <- rows$parameter_description
   missing <- !is.na(parameter_description_problem(rows$text, rows$name))
   rows$text[missing] <- rows$schema_description[missing]
@@ -41,9 +41,13 @@ proposal_inputs <- function(inventory) {
     ,
     drop = FALSE
   ]
-  assigned <- split(active$rule_id, active$use_id)
-  labels <- vapply(assigned, paste, character(1), collapse = ', ')
-  rows$existing_rule <- unname(labels[match(rows$use_id, names(labels))])
+  assignments <- function(i) {
+    ids <- split(active$rule_id[i], active$use_id[i])
+    labels <- vapply(ids, paste, character(1), collapse = ', ')
+    unname(labels[match(rows$use_id, names(labels))])
+  }
+  rows$existing_rule <- assignments(active$status != 'incompatible')
+  rows$incompatible_rule <- assignments(active$status == 'incompatible')
   rows
 }
 
@@ -67,7 +71,10 @@ name_proposals <- function(rows) {
       result[[length(result) + 1L]] <- parameter_proposal(
         group[i, , drop = FALSE],
         'name',
-        paste('Normalized name', group$normalized[[1L]])
+        paste(
+          'Normalized name',
+          configuration_words(sort(unique(group$name), method = 'radix')[[1L]])
+        )
       )
     }
   }
@@ -114,7 +121,8 @@ proposal_matches <- function(rows, rule) {
     'unit',
     'description_source',
     'status',
-    'existing_rule'
+    'existing_rule',
+    'incompatible_rule'
   )
   used[columns] <- rows[columns]
   used$reason <- vapply(
@@ -134,8 +142,10 @@ proposal_matches <- function(rows, rule) {
   existing <- used$match == 'affected' & !is.na(rows$existing_rule)
   used$match[existing] <- 'covered'
   used$reason[existing] <- 'Existing rule'
+  # Inspect the setting pointer only. A directory may itself be named operations.
+  setting <- sub('^.*#/', '', rows$description_source)
   local <- used$match != 'incompatible' &
-    grepl('/operations/', rows$description_source, fixed = TRUE)
+    grepl('^(groups/[^/]+/)?operations/', setting)
   used$match[local] <- 'exception'
   used$reason[local] <- 'Local operation description'
   other <- used$match == 'affected' &
@@ -174,12 +184,12 @@ parameter_proposal <- function(rows, basis, evidence) {
     rows$normalized %in%
       c('query', 'q', 'id', 'key', 'value', 'type', 'input', 'data', 'name')
   )
-  types <- c('boolean', 'string', 'number', 'integer')
   supported <- rule$type %in%
-    types ||
-    (rule$type == 'array' && rule$items$type %in% types)
+    parameter_scalar_types ||
+    (rule$type == 'array' && rule$items$type %in% parameter_scalar_types)
   flags <- c(
     if (generic) 'generic name',
+    if (any(!is.na(used$incompatible_rule))) 'incompatible rule',
     if (any(used$match == 'exception')) 'local exception',
     if (is.null(rule$scope$group)) 'multiple groups',
     if (length(unique(paste(rows$type, rows$item_type))) > 1L) {
@@ -314,21 +324,41 @@ proposal_destination <- function(root, file) {
   target
 }
 
-# Custom input directories can live outside schema/. Check glob patterns
-# before creating even the parent of a draft, including nested API groups.
-write_parameter_proposal <- function(root, config, file, target, text) {
+# Mirror just the proposed relative path in an empty temporary directory.
+# Use the loader's own glob semantics, including character classes and
+# repeated separators, without creating an input in the actual client.
+check_proposal_patterns <- function(root, config, file) {
   project <- read_config_yaml(project_path(root, config))
-  for (path in project$services) {
-    policy <- read_config_yaml(project_path(root, path))
-    for (service in c(list(policy), policy$groups)) {
-      for (pattern in service$schemas$patterns) {
-        glob <- gsub('\\[[^]]+\\]', '?', pattern)
-        if (grepl(utils::glob2rx(glob), file, ignore.case = TRUE)) {
-          stop('Proposal file matches schema pattern: ', pattern)
-        }
-      }
+  patterns <- unlist(
+    lapply(project$services, function(path) {
+      policy <- read_config_yaml(project_path(root, path))
+      lapply(c(list(policy), policy$groups), function(x) x$schemas$patterns)
+    }),
+    use.names = FALSE
+  )
+  if (!length(patterns)) {
+    return(invisible(NULL))
+  }
+  scratch <- tempfile('specmill-proposal-')
+  if (!dir.create(scratch)) {
+    stop('Unable to check proposal path')
+  }
+  on.exit(unlink(scratch, recursive = TRUE))
+  probe <- project_path(scratch, file)
+  dir.create(dirname(probe), recursive = TRUE, showWarnings = FALSE)
+  if (!file.create(probe)) {
+    stop('Unable to check proposal path')
+  }
+  for (pattern in unique(patterns)) {
+    if (length(Sys.glob(project_path(scratch, pattern)))) {
+      stop('Proposal file matches schema pattern: ', pattern)
     }
   }
+  invisible(NULL)
+}
+
+write_parameter_proposal <- function(root, config, file, target, text) {
+  check_proposal_patterns(root, config, file)
   dir.create(dirname(target), recursive = TRUE, showWarnings = FALSE)
   connection <- file(target, open = 'wx', encoding = 'UTF-8')
   on.exit(close(connection))

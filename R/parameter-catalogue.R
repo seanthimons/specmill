@@ -1,3 +1,5 @@
+parameter_scalar_types <- c('boolean', 'integer', 'number', 'string')
+
 # A catalogue becomes active only when the project explicitly names its file.
 # Stable IDs and original wire names survive wrapper and argument renames.
 read_parameter_rules <- function(root, file) {
@@ -47,15 +49,16 @@ read_parameter_rules <- function(root, file) {
       if (!length(fields) || anyDuplicated(fields)) {
         stop(at, '/names needs one or more distinct original field names')
       }
-      types <- c('boolean', 'integer', 'number', 'string')
       type <- config_string(rule$type, paste0(at, '/type'))
-      if (!type %in% c(types, 'array')) {
+      if (!type %in% c(parameter_scalar_types, 'array')) {
         stop(at, '/type must be a scalar type or array')
       }
       if (type == 'array') {
         config_fields(rule$items, 'type', paste0(at, '/items'))
         item <- config_string(rule$items$type, paste0(at, '/items/type'))
-        if (!item %in% types) stop(at, '/items/type must be a scalar type')
+        if (!item %in% parameter_scalar_types) {
+          stop(at, '/items/type must be a scalar type')
+        }
       } else if ('items' %in% names(rule)) {
         stop(at, '/items requires type array')
       }

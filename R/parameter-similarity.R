@@ -147,11 +147,12 @@ ambiguous_descriptions <- function(texts) {
     return(FALSE)
   }
   terms <- lapply(texts, description_concepts)
-  any(vapply(
-    terms[-1L],
-    function(x) is.null(description_overlap(terms[[1L]], x)),
-    logical(1)
-  ))
+  for (i in seq_len(length(terms) - 1L)) {
+    for (j in seq.int(i + 1L, length(terms))) {
+      if (is.null(description_overlap(terms[[i]], terms[[j]]))) return(TRUE)
+    }
+  }
+  FALSE
 }
 
 # Compare distinct definitions sharing a concept. Evidence is pairwise: a link

@@ -745,3 +745,127 @@ test_that('authors can select an alias rule instead of two overlapping name draf
   expect_true(all(applied$status == 'inherited'))
   expect_true(all(is.na(specmill::propose_parameters(root)$suggestions$yaml)))
 })
+
+test_that('schema pattern checks use the same path even with repeated separators', {
+  root <- withr::local_tempdir()
+  parameter_client(root)
+  dir.create(file.path(root, 'captures'))
+  file.copy(
+    file.path(root, 'schema/openapi.json'),
+    file.path(root, 'captures/dsource.json')
+  )
+  path <- parameter_policy_file(root)
+  cfg <- read_parameter_policy(path)
+  cfg$schemas <- list(patterns = list('captures/d*'))
+  yaml::write_yaml(cfg, path)
+  before <- parameter_hashes(root)
+  expect_error(
+    specmill::propose_parameters(root, file = 'captures//draft.yml'),
+    'schema pattern'
+  )
+  expect_identical(parameter_hashes(root), before)
+})
+
+test_that('existing incompatible rules cannot claim coverage of another shape', {
+  root <- withr::local_tempdir()
+  proposal_client(root)
+  wrong <- specmill::propose_parameters(root)$rules[[1L]]
+  wrong$type <- 'integer'
+  write_parameter_rules(root, list(integer_id = wrong))
+  p <- specmill::propose_parameters(root)
+  expect_identical(p$suggestions$n_affected, 3L)
+  expect_true(p$suggestions$draft)
+  expect_true(all(p$uses$match == 'affected'))
+  expect_true(all(is.na(p$uses$existing_rule)))
+  expect_true(all(p$uses$incompatible_rule == 'integer_id'))
+  expect_match(p$suggestions$review, 'incompatible rule')
+  write_parameter_rules(root, c(list(integer_id = wrong), p$rules))
+  plan <- specmill::inspect_parameters(root)$parameter_rules
+  expect_equal(sum(plan$status == 'inherited'), 3L)
+  expect_equal(sum(plan$status == 'incompatible'), 3L)
+})
+
+test_that('a generic description cannot bridge two conflicting meanings', {
+  root <- withr::local_tempdir()
+  proposal_client(
+    root,
+    list(
+      common = proposal_route('RECORD_ID', 'Record identifier'),
+      order = proposal_route('recordId', 'Record identifier for order'),
+      customer = proposal_route('record_id', 'Record identifier for customer')
+    )
+  )
+  p <- specmill::propose_parameters(root)
+  expect_match(p$suggestions$review, 'ambiguous meaning')
+  expect_false(p$suggestions$draft)
+  expect_true(is.na(p$suggestions$yaml))
+  expect_length(p$rules, 0L)
+})
+
+test_that('case and optional word separators yield the same name candidate', {
+  root <- withr::local_tempdir()
+  original <- proposal_names()
+  proposal_client(
+    root,
+    c(
+      original,
+      list(other = proposal_route('chemicalid', 'Identifier of the chemical.'))
+    )
+  )
+  p <- specmill::propose_parameters(root)
+  expect_identical(p$suggestions$basis, 'name')
+  expect_setequal(
+    p$suggestions$names[[1L]],
+    c('chemicalId', 'chemicalid', 'chemical_id', 'CHEMICAL_ID')
+  )
+  expect_identical(p$suggestions$n_affected, 4L)
+})
+
+test_that('operation exceptions use the YAML setting rather than a directory name', {
+  root <- withr::local_tempdir()
+  limit <- proposal_route('limit', 'A number of matches.')
+  proposal_client(root, list(one = limit, two = limit, three = limit))
+  path <- parameter_policy_file(root, 'chemicals')
+  cfg <- read_parameter_policy(path)
+  cfg$defaults$parameters[['query limit']] <- list(
+    description = 'A group default.'
+  )
+  project <- file.path(root, 'specmill.yml')
+  dir.create(file.path(root, 'apis/operations'))
+  yaml::write_yaml(cfg, file.path(root, 'apis/operations/chemicals.yml'))
+  writeLines(
+    sub(
+      'apis/chemicals.yml',
+      'apis/operations/chemicals.yml',
+      readLines(project),
+      fixed = TRUE
+    ),
+    project
+  )
+  p <- specmill::propose_parameters(root)
+  limits <- subset(p$uses, name == 'limit')
+  expect_equal(nrow(limits), 3L)
+  expect_true(all(limits$match == 'unavailable'))
+  expect_true(all(grepl('scope review', limits$reason)))
+})
+
+test_that('draft guards honor the schema loader character class globs', {
+  skip_on_os('windows')
+  root <- withr::local_tempdir()
+  parameter_client(root)
+  dir.create(file.path(root, 'captures'))
+  file.copy(
+    file.path(root, 'schema/openapi.json'),
+    file.path(root, 'captures/source.json')
+  )
+  path <- parameter_policy_file(root)
+  cfg <- read_parameter_policy(path)
+  cfg$schemas <- list(patterns = list('captures/[]ts]*'))
+  yaml::write_yaml(cfg, path)
+  before <- parameter_hashes(root)
+  expect_error(
+    specmill::propose_parameters(root, file = 'captures/test.yml'),
+    'schema pattern'
+  )
+  expect_identical(parameter_hashes(root), before)
+})
