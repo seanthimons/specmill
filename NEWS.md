@@ -1,4 +1,24 @@
+## specmill 0.5.11 (2026-12-24)
+
+Full set of changes:
+[`v0.5.10...v0.5.11`](https://github.com/seanthimons/specmill/compare/v0.5.10...v0.5.11)
+
 ## specmill 0.5.10 (2026-12-24)
+
+#### New features
+
+- review schema probes and approve individual targets offline
+  ([1af113d](https://github.com/seanthimons/specmill/tree/1af113d8dd7b5e1b3abebb88cd0b160e2da9c0e4))
+
+#### Bug fixes
+
+- preserve individual approvals and reject uncertain inputs
+  ([4200bbc](https://github.com/seanthimons/specmill/tree/4200bbc913a541f89662f4f872007402d13b74a8))
+
+#### Docs
+
+- classify declared summaries and uncertain probe inputs
+  ([1f1729f](https://github.com/seanthimons/specmill/tree/1f1729f0b2063e28c7c31461a0790d9c65b550a1))
 
 Full set of changes:
 [`v0.5.9...v0.5.10`](https://github.com/seanthimons/specmill/compare/v0.5.9...v0.5.10)
