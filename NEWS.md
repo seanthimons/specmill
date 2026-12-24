@@ -1,4 +1,19 @@
+## specmill 0.5.14 (2026-12-24)
+
+Full set of changes:
+[`v0.5.13...v0.5.14`](https://github.com/seanthimons/specmill/compare/v0.5.13...v0.5.14)
+
 ## specmill 0.5.13 (2026-12-24)
+
+#### New features
+
+- apply reviewed defaults to compatible optional queries
+  ([17fd1f0](https://github.com/seanthimons/specmill/tree/17fd1f00c314829c25afc6889f22cb3ae2d78019))
+
+#### Bug fixes
+
+- preserve applied values and validate the final query contract
+  ([b62c291](https://github.com/seanthimons/specmill/tree/b62c291710c2ae98ee475c064b25b21c07394003))
 
 Full set of changes:
 [`v0.5.12...v0.5.13`](https://github.com/seanthimons/specmill/compare/v0.5.12...v0.5.13)
