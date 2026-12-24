@@ -443,6 +443,8 @@ apply_files <- function(
   desired[['.specmill/manifest.json']] <- as.character(jsonlite::toJSON(
     manifest,
     auto_unbox = TRUE,
+    # Reviewed parameter values must survive read-back without rounding.
+    digits = I(17L),
     pretty = TRUE,
     null = 'null'
   ))

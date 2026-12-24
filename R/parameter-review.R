@@ -129,7 +129,7 @@ parameter_bounds <- c(
 
 # Validate one supplied value. Supplying the body explicitly and dropping all
 # parameters uses the existing media checks without synthesizing other inputs.
-parameter_candidate_problem <- function(value, p, raw, op) {
+parameter_candidate_problem <- function(value, p, raw, op, encode = NULL) {
   check <- function(x) {
     schema <- x$validation_schema %or% x$schema
     parameter_values(
@@ -139,6 +139,7 @@ parameter_candidate_problem <- function(value, p, raw, op) {
       list(value = x$location)
     )
     check_empty_query(x, value)
+    if (!is.null(encode) && x$location != 'client') encode(value, x)
   }
   tryCatch(
     {
@@ -150,6 +151,9 @@ parameter_candidate_problem <- function(value, p, raw, op) {
       }
       if (identical(raw$location, 'body')) {
         op$parameters <- list()
+        # Explicit inputs replace the native body on the configured wrapper.
+        # Direct bindings still have to satisfy the original schema.
+        op$body <- raw$schema
         if (identical(op$text_encoding, 'lines')) {
           value <- testing_vectors(value)
         }
@@ -180,7 +184,9 @@ parameter_example_evidence <- function(row, p, raw, op, unknown) {
     stale = NULL
   ) {
     at <- source
-    if (source == 'reviewed') {
+    if (source == 'reviewed' && !is.null(row$shared_example_source)) {
+      at <- row$reviewed_examples_source
+    } else if (source == 'reviewed') {
       at <- schema_location(
         schema_location(row$reviewed_examples_source, index),
         stale %or% row$public_name
@@ -199,9 +205,9 @@ parameter_example_evidence <- function(row, p, raw, op, unknown) {
     } else if (is.null(value) && row$location != 'body') {
       problem <- if (isTRUE(row$required)) 'invalid' else 'omitted'
       reason <- 'NULL omits the parameter'
-    } else if (fixture_source_label(source, value) == 'schema_placeholder') {
+    } else if (source != 'reviewed' && example_placeholder(value)) {
       problem <- 'placeholder'
-      reason <- 'Swagger UI placeholder'
+      reason <- 'Placeholder in inline example'
     } else {
       reason <- parameter_candidate_problem(value, p, raw, op)
       if (!is.null(reason)) {
@@ -238,21 +244,19 @@ parameter_example_evidence <- function(row, p, raw, op, unknown) {
       add(unknown[[i]][[row$name]], 'reviewed', i - 1L, stale = row$name)
     }
   }
+  source <- if (row$location == 'body') 'media_example' else 'parameter_example'
   if ('example' %in% names(row$parameter_example)) {
-    add(
-      row$parameter_example[['example']],
-      if (row$location == 'body') 'media_example' else 'parameter_example'
-    )
+    add(row$parameter_example[['example']], source)
   }
   for (i in seq_along(row$parameter_examples)) {
     item <- row$parameter_examples[[i]]
     key <- names(row$parameter_examples)[[i]] %or% (i - 1L)
     if (is.list(item) && 'value' %in% names(item)) {
-      add(item[['value']], 'parameter_example', key)
+      add(item[['value']], source, key)
     } else {
       add(
         NULL,
-        'parameter_example',
+        source,
         key,
         'No inline value. External references are not read.'
       )

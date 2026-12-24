@@ -123,6 +123,8 @@ scenario_resolution <- function(op, spec, scenario) {
   blocked <- function(reason) {
     list(inputs = NULL, source = 'blocked', sources = NULL, blocked = reason)
   }
+  problem <- shared_scenario_problem(spec, scenario)
+  if (!is.null(problem)) return(blocked(problem))
   example <- if (!is.null(scenario$example)) {
     spec$docs$examples[[scenario$example]] %or% list()
   } else {

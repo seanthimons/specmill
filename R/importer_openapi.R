@@ -1351,6 +1351,7 @@ openapi_read_records <- function(files, view) {
               )
             }
             body_example <- list()
+            body_media_examples <- NULL
             preferred_media <- review$setting('preferred_media')
             body_correction <- review$setting('body_correction')
             if (!is.null(body_correction)) {
@@ -1551,6 +1552,7 @@ openapi_read_records <- function(files, view) {
                 'example',
                 names(media_object)
               )]
+              body_media_examples <- media_object[['examples']]
               body_location <- schema_location(media_location, 'schema')
               body <- media_object$schema
             }
@@ -1823,7 +1825,7 @@ openapi_read_records <- function(files, view) {
             }
             name <- review$name(candidate)
             server <- effective_server(document, item, op, view$origin %or% '')
-            list(
+            record <- list(
               key = key,
               id = paste(view$service, key),
               service = view$service,
@@ -1861,6 +1863,10 @@ openapi_read_records <- function(files, view) {
               declared_summary = summary_text(op$summary, NULL, NULL),
               summary = summary_text(op$summary, op$description, name)
             )
+            if (!is.null(body_media_examples)) {
+              record$body_media_examples <- body_media_examples
+            }
+            record
           },
           error = function(e) {
             for (problem in path_problems %or% list(e)) {

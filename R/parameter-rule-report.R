@@ -46,17 +46,28 @@ inspect_parameter_configuration <- function(op, service, history) {
   }
   service$parameter_rules <- list()
   result <- configure_operation(op, service)
+  inputs <- list()
   for (row in history$saved) {
-    if (
-      identical(row$operation_id, op$id) &&
-        row$field == 'description' &&
-        !is.null(row$public_name) &&
-        !is.null(row$effective)
-    ) {
-      key <- paste(row$location, row$name)
+    if (!identical(row$operation_id, op$id) || is.null(row$public_name)) {
+      next
+    }
+    key <- paste(row$location, row$name)
+    if (row$field == 'description' && !is.null(row$effective)) {
       result$spec$docs$parameters[[row$public_name]] <- row$effective
       result$parameter_sources[[key]]$description <- row$effective_source
+    } else if (row$field == 'example' && row$status == 'inherited') {
+      inputs[[row$public_name]] <- row$effective
+      result$parameter_sources[[key]]$example <- row$effective_source
+      for (name in names(row$inline_examples)) {
+        extra <- row$inline_examples[[name]]
+        inputs[extra$argument] <- list(extra$value)
+        result$parameter_sources[[name]]$example <- extra$source
+      }
     }
+  }
+  if (length(inputs)) {
+    body <- testing_kept_body(result$operation)
+    result$spec$docs$examples <- list(testing_arguments(inputs, body))
   }
   result
 }
@@ -105,7 +116,10 @@ parameter_rule_report <- function(rules, records, baseline) {
     } else if (old$status == 'incompatible' && now$status != 'incompatible') {
       change <- 'new'
     } else {
-      change <- if (identical(old, now)) 'unchanged' else 'changed'
+      # JSON reads whole-valued doubles as integers. Require exact values
+      # while allowing that storage-mode change.
+      same <- identical(old, now) || isTRUE(all.equal(old, now, tolerance = 0))
+      change <- if (same) 'unchanged' else 'changed'
     }
     now$change <- change
     now$previous <- old$effective
@@ -132,7 +146,8 @@ parameter_rule_report <- function(rules, records, baseline) {
         change = 'unmatched',
         reason = 'No compatible uses',
         source = schema_location(rule$at, field),
-        value = rule$fields[[field]]
+        # An unmatched selector has no binding to establish credential safety.
+        value = if (field != 'example') rule$fields[[field]]
       )
     }
   }

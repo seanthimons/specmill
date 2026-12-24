@@ -300,6 +300,15 @@ the same values document the wrapper. In Swagger 2 schemas, a parameter's
 Reading it changes the recorded schema provenance of scenarios whose
 parameters use `x-example` once, without a schema edit.
 
+You can also select a complete
+[shared call](maintenance.html#share-example-values) with `example: 1`.
+An operation's own `docs.examples` keeps every index. A scenario without
+an example index still follows the schema path. Explicit `inputs` stay
+independent of changes to the catalogue. Mapped and retained operations
+still need explicit test inputs. Review the plan and any recordings again
+when a shared value changes. An incomplete shared call blocks a scenario
+that selects it and prevents a new proposal for the operation.
+
 A scenario's default expectation is the reviewed type and shape of the result.
 Add `result` for an exact value, or `checks` (`class`, `rows`, `names`,
 `values` at a `path`) for the parts a reviewer verified. In `inputs`, a YAML

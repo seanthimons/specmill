@@ -154,6 +154,10 @@ propose_service <- function(root, x, definitions) {
       ]] <- 'mapped or retained operations need reviewed inputs'
       next
     }
+    if (!is.null(spec$shared_example_problem)) {
+      blocked[[entry$key]] <- spec$shared_example_problem
+      next
+    }
     behavior <- testing_behavior(entry, service)
     groups[[behavior]] <- c(groups[[behavior]], entry$record$name)
   }

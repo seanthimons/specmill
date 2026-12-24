@@ -1774,6 +1774,8 @@ trim_line_ends <- function(code) {
 #' @section Shared parameter policy:
 #'   `parameter_rules` reports the applicable catalogue fields, effective
 #'   sources, exceptions, incompatible inputs and changes since wrapper apply.
+#'   An incomplete shared example includes a reason and produces no help call.
+#'   An operation's own documentation examples keep their order and inputs.
 #'   See [inspect_parameters()] and the [catalogue guide](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions).
 #' @return A list of class `specmill_generation` with files (file/path/action records), schema_changes (changed source hashes, added endpoints, unselected additions, removed endpoints and their previous configured functions), configured operations, excluded operations with reasons, drift, diagnostics, server_diagnostics, mapping_diagnostics, retained_diagnostics, unused_hooks, inventory, retained_sources, and manifest (toolkit version, input hashes, policy versions). Printing separates selected and excluded operations and reports removals and protections. Operations outside a service's include list remain in inventory but are omitted from the excluded summary to avoid repeating other services' endpoints. File actions include write, unchanged, protected, remove, and retained. Check errors on actions other than unchanged or retained.
 #'   A wrapper plan with `sitrep` enabled also includes a `probe_candidates`
