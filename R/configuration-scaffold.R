@@ -211,7 +211,10 @@ configuration_proposal <- function(
   # Diagnostic parsing must not fail early on the very name collisions we report.
   parsed <- read_operations(
     schema,
-    list(names = as.list(setNames(paste0('operation_', seq_along(keys)), keys)))
+    list(
+      origin = origin,
+      names = as.list(setNames(paste0('operation_', seq_along(keys)), keys))
+    )
   )
   for (diagnostic in parsed$diagnostics) {
     report(diagnostic$key, 'unsupported', diagnostic$reason)
@@ -413,13 +416,19 @@ configuration_proposal <- function(
       sep = '\n'
     )
   }
+  inputs <- configuration_probe_inputs(records, parsed, package, api)
   records <- lapply(records, function(record) {
     record[c('key', 'tag', 'group', 'name')]
   })
   if (is.function(source$decorate)) {
     files <- source$decorate(files, parsed)
   }
-  list(files = files, operations = records, diagnostics = diagnostics)
+  list(
+    files = files,
+    operations = records,
+    diagnostics = diagnostics,
+    probe_inputs = inputs
+  )
 }
 
 reviewed_configuration_names <- function(root, proposal) {
@@ -492,17 +501,29 @@ existing_schema_origin <- function(root, files) {
 #' @param name_case Case convention applied to proposed names: preserve them as-is, or use snake_case, camelCase, PascalCase, SCREAMING_SNAKE_CASE, or dot.case. Exact names already reviewed in service YAML are preserved.
 #' @param naming_options Only with `naming = 'path'`; a named list, all fields optional. `prefix`: a string, or a named list matched by exact API id, then by the API's family token (the part before the first underscore, which it replaces), then `default`, else the API id. A list rather than one string because a catalogue mixes families (for example `ctx_*`, `chemi_*`, `epi_*`) that need different heads. `drop_segments`: route segments left out of names (default 'api'). `strip_stem`: drop a leading segment equal to the service id or its remainder after the family (default TRUE); the id is used, not the schema file name, which is arbitrary. `collision_suffix`: upper-case HTTP method to name fragment, e.g. `list(POST = 'bulk')`. `by_param`: qualify same-method collisions with path parameters, e.g. reports_by_id (default TRUE). Names still equal afterwards stay a name_collision diagnostic; each rename is reported as name_collision_resolved.
 #' @param origin Optional reviewed absolute HTTP(S) URL the schema was downloaded from; written to each service YAML as `schemas.origin` so relative servers resolve against it. When omitted, an origin already recorded in the existing service files is kept. Not for multiple APIs.
+#' @param base_url Optional absolute HTTP(S) override to preview the same targets as [initialize_client()]. For multiple APIs use the catalogue's base_url column. An existing client uses its actual transport settings.
+#' @param approve_probes Character vector of eligible `approval` values selected from a prior `probe_candidates` preview. The default adds no probes. A stale, excluded or duplicate selection stops before writing.
 #' @param mode Preview by default. Apply creates absent files only; differing existing files or colliding tag filenames stop the entire write.
 #' @return A list with named YAML/schema text in files, operation assignments in operations, diagnostics, and changes. Each change contains file, action (create, unchanged, conflict), before, and after. Schemas with security declarations get an authentication map from scheme names to proposed environment-variable names. It contains no tokens; names can be edited before generation. API keys and HTTP bearer tokens are supported; OAuth authorization-code sign-in needs a reviewed `oauth` credential (see the configuration guide).
 #' @details The proposal includes a schema copy, specmill.yml, and apis/*.yml. Each service selects exact METHOD /path pairs through selection.include. Multiple tags use the first tag with a diagnostic. Names and tag filenames are checked for collisions; reserved runtime names are diagnosed. Name-collision diagnostics identify every contributing METHOD /path and use API-qualified names for multi-API proposals. Name collisions may be written for manual correction but block subsequent wrapper generation. Edit matching names entries in existing service YAML and rerun this function; reviewed names are reused across reruns and schema ordering. Noninteractive runs return diagnostics and never prompt or silently rename public functions. Unsupported operations stay in the configuration with their diagnostics. This does not supply transport implementations or resolve unsupported schema features.
 #'
-#' Existing files are never overwritten, even if originally generated. Only matching reviewed names, including deliberate operation-level name overrides, are carried into the proposal; other existing settings remain untouched. Review changes and manually incorporate the desired YAML edits. Apply with no new files is a no-op. This is initial scaffolding, not automatic schema-refresh reconciliation. No helper, package metadata, wrappers, or tests are created by this function; use initialize_client for a new package.
+#' Existing files are never overwritten, even if originally generated. Matching reviewed names, including deliberate operation-level name overrides, and existing probe choices are carried into the proposal. Other existing settings remain untouched. Review changes and manually incorporate the desired YAML edits. Apply with no new files is a no-op. This is initial scaffolding, not automatic schema-refresh reconciliation. No helper, package metadata, wrappers, or tests are created by this function; use initialize_client for a new package.
+#'
+#' The `probe_candidates` data frame ranks local evidence for optional diagnostic
+#' requests. Inspect the API, service, method, target, purpose, reason, exclusion
+#' and status before selecting a row. Excluded rows have no approval value.
+#' Version routes and the separate unauthenticated base URL HEAD establish
+#' reachability only. No request is sent. Pass selected approval values with
+#' the same settings to [initialize_client()] or to a second preview.
+#' For an existing client, compare the proposed `sitrep.probes` entries with
+#' your YAML and incorporate only the reviewed changes.
 #' @note Schema copies retain the source format and extension; YAML inputs do not create converted JSON sidecars. For a reviewed multi-API data frame, the proposal contains one `apis/<api>.yml` per included API. Each file holds shared schema, selection, helper, authentication and default settings plus nested tag groups. Groups inherit API settings and cannot re-enable project- or API-excluded methods or paths. Existing flat service files remain supported.
 #' @seealso `configure_hooks` for optional client-owned pre/post execution. `initialize_client`, `generate_client`, `load_project`
 #' @examples
 #' schema <- system.file('catalogue/schema.json', package = 'specmill')
 #' proposal <- configure_client(tempfile(), schema, package = 'catalogueclient')
 #' proposal$files[['apis/default.yml']]
+#' proposal$probe_candidates
 #' @export
 configure_client <- function(
   root,
@@ -520,9 +541,14 @@ configure_client <- function(
     'dot_case'
   ),
   naming_options = NULL,
-  origin = NULL
+  origin = NULL,
+  base_url = NULL,
+  approve_probes = character()
 ) {
   mode <- match.arg(mode)
+  if (!is.null(base_url) && (is.data.frame(schema) || !valid_server_url(base_url))) {
+    stop('Supply a valid base_url for one schema. Use the catalogue for multiple APIs.')
+  }
   if (!is.null(origin) && !valid_server_url(origin)) {
     stop(
       'Supply an absolute HTTP(S) origin without credentials, query, or fragment'
@@ -610,6 +636,7 @@ configure_client <- function(
       )
     }
   }
+  proposal <- configure_probe_review(proposal, package, root, base_url, approve_probes)
   proposal$changes <- lapply(names(proposal$files), function(file) {
     path <- if (dir.exists(root)) {
       project_path(root, file)

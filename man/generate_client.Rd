@@ -53,6 +53,9 @@ generate_client(
 }
 \value{
 A list of class \code{specmill_generation} with files (file/path/action records), schema_changes (changed source hashes, added endpoints, unselected additions, removed endpoints and their previous configured functions), configured operations, excluded operations with reasons, drift, diagnostics, server_diagnostics, mapping_diagnostics, retained_diagnostics, unused_hooks, inventory, retained_sources, and manifest (toolkit version, input hashes, policy versions). Printing separates selected and excluded operations and reports removals and protections. Operations outside a service's include list remain in inventory but are omitted from the excluded summary to avoid repeating other services' endpoints. File actions include write, unchanged, protected, remove, and retained. Check errors on actions other than unchanged or retained.
+A wrapper plan with \code{sitrep} enabled also includes a \code{probe_candidates}
+data frame. It flags changed or removed approvals for review. Generation
+never approves new probes or sends diagnostic requests.
 }
 \description{
 Generate wrappers, documentation, and supplied fixed contract tests from YAML

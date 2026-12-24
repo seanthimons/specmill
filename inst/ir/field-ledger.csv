@@ -9,6 +9,7 @@ operation,path,neutral,operations[].binding.path,REST binding
 operation,server,neutral,operations[].server,Effective server of the operation
 operation,server_relative,neutral,operations[].server.relative,Used only by a configured server resolver
 operation,parameters,neutral,operations[].parameters,See the parameter stage
+operation,uncertain_inputs,derived,operations[].parameters,Malformed requiredness or reserved required headers prevent assuming a request is input-free
 operation,body,neutral,operations[].body.type,JSON Schema today; neutral type tree in the IR
 operation,body_omitted,derived,operations[].body,Source declares a request body omitted by wrapper policy
 operation,body_location,neutral,operations[].body.source_location,Source pointer for the request body schema
@@ -33,6 +34,7 @@ operation,transport_diagnostics,neutral,operations[].transport_diagnostics,Non-e
 operation,source_operation,openapi_only,operations[].native,Raw OpenAPI operation object; generators must stop reading it in #229
 operation,response,neutral,operations[].responses,Raw responses map today; status-keyed list in the IR
 operation,summary,neutral,operations[].summary,Defaults to name today
+operation,declared_summary,neutral,operations[].summary,Summary supplied by the schema before applying a documentation fallback
 operation,routes,policy,,policy$routes_overrides
 operation,excluded_inputs,policy,,Source evidence for parameters removed by policy before import
 operation,excluded_parameters,policy,,policy exclusions

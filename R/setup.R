@@ -60,11 +60,64 @@ initialization_scripts <- function(schema, settings) {
   )
 }
 
+prompt_probe_approval <- function(choices) {
+  if (!nrow(choices)) {
+    return(character())
+  }
+  cat('Optional service probes. No requests will be sent during setup.\n')
+  for (i in seq_len(nrow(choices))) {
+    row <- choices[i, ]
+    cat(
+      i,
+      '. ',
+      row$api,
+      ' [',
+      row$service,
+      '] ',
+      row$method,
+      ' ',
+      row$target,
+      ' (',
+      row$purpose,
+      ')\n   ',
+      row$reason,
+      sep = ''
+    )
+    if (!is.na(row$exclusion)) {
+      cat(' | excluded: ', row$exclusion, sep = '')
+    }
+    cat('\n')
+  }
+  if (all(is.na(choices$approval))) {
+    return(character())
+  }
+  answer <- trimws(base::readline(
+    'Approve eligible row numbers separated by commas, or Enter for none: '
+  ))
+  if (!nzchar(answer)) {
+    return(character())
+  }
+  parts <- trimws(strsplit(answer, ',', fixed = TRUE)[[1L]])
+  positions <- match(parts, as.character(seq_len(nrow(choices))))
+  if (
+    endsWith(answer, ',') ||
+      anyNA(positions) ||
+      anyDuplicated(positions) ||
+      anyNA(choices$approval[positions])
+  ) {
+    cli::cli_abort('Choose distinct eligible row numbers. Setup cancelled.')
+  }
+  choices$approval[positions]
+}
+
 #' Set up a client interactively
 #'
 #' Prompt for a local schema, a new client directory and package metadata, preview
 #' configuration, then initialize only after confirmation, and offer the
-#' [configure_lifecycle()] stubs. No HTTP calls are made.
+#' [configure_lifecycle()] stubs. Review optional service checks and enter
+#' comma-separated eligible row numbers, or press Enter to approve none.
+#' Cancelling at the final confirmation discards the selections. No HTTP
+#' calls are made. See [configure_client()] for scripted review.
 #' @return Applied initialization records, invisibly, or NULL when cancelled.
 #' @export
 setup_client <- function() {
@@ -101,9 +154,20 @@ setup_client <- function() {
   if (nzchar(base_url)) {
     settings$base_url <- base_url
   }
-  proposal <- configure_client(root, schema, package = settings$package)
-  print(proposal$changes)
+  proposal <- configure_client(
+    root,
+    schema,
+    package = settings$package,
+    base_url = settings$base_url
+  )
+  for (change in proposal$changes) {
+    cat(change$action, change$file, '\n')
+  }
+  for (op in proposal$operations) {
+    cat(op$key, '->', op$name, '\n')
+  }
   print(proposal$diagnostics)
+  settings$approve_probes <- prompt_probe_approval(proposal$probe_candidates)
   if (
     tolower(trimws(base::readline(
       'Create the client and development scripts? [y/N]: '

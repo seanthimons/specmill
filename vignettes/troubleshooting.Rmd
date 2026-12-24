@@ -63,8 +63,63 @@ defaults:
 ### Approve service probes
 
 A report stays offline unless the caller supplies `online = TRUE`.
-An author chooses each check separately in the project's `specmill.yml`.
-An empty `sitrep: {}` approves nothing. For a client with a reviewed
+An author chooses each check separately. An empty `sitrep: {}` approves
+nothing. The preview reads local schemas and never sends requests.
+Health, readiness and liveness path segments rank first. Ping and service
+availability evidence follow. Version routes and the separate unauthenticated
+base URL HEAD are **reachability only**. An exclusion explains why a row
+cannot be approved, for example a required input, authentication, a body
+or an ambiguous server. Review the cost and meaning of the route yourself.
+
+In `setup_client()`, enter eligible row numbers separated by commas or
+press Enter for none. In scripts, inspect the preview before copying
+approval values. Here the author chooses just a public `GET /health` on
+the expected server. Replace the local paths and URL for your package.
+
+```{r preview-probes, eval=FALSE}
+root <- 'catalogueclient'
+schema <- 'schema.json'
+endpoint <- 'https://api.example.org/v1'
+choices <- specmill::configure_client(
+  root, schema, package = 'catalogueclient', base_url = endpoint
+)$probe_candidates
+choices[, c('api', 'service', 'method', 'target', 'purpose', 'reason',
+            'exclusion', 'status')]
+
+health <- subset(choices, operation == 'GET /health' & is.na(exclusion) &
+                   target == paste0(endpoint, '/health'))
+stopifnot(nrow(health) == 1L)
+specmill::initialize_client(
+  root, schema, package = 'catalogueclient', base_url = endpoint,
+  title = 'Catalogue Client', license = 'MIT + file LICENSE',
+  author = list(given = 'Example', family = 'Maintainer', email = 'you@example.org'),
+  approve_probes = health$approval
+)
+```
+
+For multiple APIs, preview and initialize with the same reviewed catalogue.
+Each row identifies its API and tag group. Each API has a separate base
+URL option. The selected values go into `dev/init.R` and the corresponding
+`sitrep.probes` entries carry a `review` value. Treat that value as opaque.
+It belongs to one named check. A changed server, operation, input contract
+or check ID can invalidate the selection before replay.
+
+For an existing client, inspect
+`specmill::generate_client(root, config = 'specmill.yml', mode = 'plan')$probe_candidates`.
+A plan shows new suggestions alongside previous choices. It flags changed
+and removed entries, which the regenerated report skips until reviewed.
+Check the current server, effective security and service selection. To
+renew an eligible approval, copy its new `approval` value into the matching
+`review` field. To add a check, pass selected values to `configure_client()`
+and copy only the approved entries from `files[['specmill.yml']]` into the
+existing file. Planning and generation leave your policy untouched.
+
+Authors can also write manual entries without a `review` value. These
+are labelled `manual` in the plan. They follow the effective target, so
+review their destinations yourself on each schema refresh. For example, a
+server resolver can supply a target at runtime. The preview cannot run
+the resolver and excludes that target from scripted approval. The same
+public, body-free route and input checks apply. For a client with a reviewed
 public `GET /health` and `HEAD /version`, the following policy also
 approves a separate unauthenticated HEAD of the base URL.
 
@@ -91,7 +146,8 @@ and literal route from the service selection. Review a route's cost and
 meaning before approving it. Use `kind: reachability` when a response
 only establishes that an endpoint can be reached. Reserve the default
 `health` kind for a route whose successful HTTP status means healthy.
-A base URL probe always means **reachability only**.
+A base URL probe and routes with a `version` or `versions` path segment
+always mean **reachability only**.
 
 Plan and regenerate the package, review the diff, then reinstall it.
 Neither setup nor regeneration sends a probe. Remove an approval and
