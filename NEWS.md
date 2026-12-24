@@ -1,12 +1,21 @@
+## specmill 0.5.8 (2026-12-24)
+
+Full set of changes:
+[`v0.5.7...v0.5.8`](https://github.com/seanthimons/specmill/compare/v0.5.7...v0.5.8)
+
 ## specmill 0.5.7 (2026-12-24)
 
 #### New features
 
+- preserve author-defined offline sitrep checks
+  ([b3f6813](https://github.com/seanthimons/specmill/tree/b3f6813b7be01edecc15dc3a74dbd8642132b698))
 - run approved credential-free sitrep probes with bounded transport
   ([3024f0a](https://github.com/seanthimons/specmill/tree/3024f0a18e54ef5ad22f6f95b191f8dac720fadc))
 
 #### Bug fixes
 
+- protect late author edits and reject database connection strings
+  ([e2df27b](https://github.com/seanthimons/specmill/tree/e2df27b510151a4c4da0926ac16f1eaab169d184))
 - preserve offline target sources and suppress resolver stderr
   ([487bba3](https://github.com/seanthimons/specmill/tree/487bba307e8d4765d4e97f0dcd73f3be2ad6f61c))
 - verify probe targets and retain partial HTTP evidence
