@@ -10,7 +10,17 @@ hook_quote <- function(x) encodeString(x, quote = "'")
 
 # Tests run in an environment whose parent is the client namespace, so internal
 # hooks and the hook callback are called unqualified.
-render_hook_case <- function(service, id, case, callback) {
+render_hook_case <- function(service, id, case, callback, aliases = NULL) {
+  # A chain belongs to a specific wrapper. Only its public parameter
+  # keys follow the wrapper. Leave standalone hook cases independent.
+  if (length(aliases)) {
+    if (!is.null(case$state$params)) {
+      case$state$params <- renamed_inputs(case$state$params, aliases, id)
+    }
+    if (!is.null(case$expect$state$params)) {
+      case$expect$state$params <- renamed_inputs(case$expect$state$params, aliases, id)
+    }
+  }
   call <- if (!is.null(case$hook)) {
     paste0(case$hook, '(state)')
   } else {
@@ -92,7 +102,7 @@ render_hook_case <- function(service, id, case, callback) {
 render_hook_integration <- function(op, spec, service, id, case, declared) {
   package <- spec$package
   inputs <- testing_arguments(
-    case$inputs %or% list(),
+    renamed_inputs(case$inputs %or% list(), spec$argument_renames, id),
     testing_kept_body(op)
   )
   calls <- lapply(case$calls, function(call) {

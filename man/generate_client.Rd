@@ -87,7 +87,10 @@ defaults have no winner.
 Resolve blocked rows before applying or checking the client.
 Review \code{public_renames} for changes to named calls, including the
 old and proposed formals, original wire fields and affected files.
-Catalogue \code{public_name} is preview only. Apply and check reject it.
+A reviewed \href{https://seanthimons.github.io/specmill/articles/maintenance.html#apply-a-public-argument-rename}{public argument rename}
+changes the R interface and generated callers. Original API names,
+locations and serialization stay intact. Apply and check reject blocked
+references and collisions. Migrate client-owned callers separately.
 See \code{\link[=inspect_parameters]{inspect_parameters()}} and the \href{https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions}{catalogue guide}.
 }
 

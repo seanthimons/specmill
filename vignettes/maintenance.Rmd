@@ -765,10 +765,72 @@ for named callers and recognizable dynamic references. Inspect manual
 code and computed names yourself. External callers and arbitrary run-time
 lookups cannot be enumerated from project files.
 
-In this release `public_name` is preview only. The plan leaves generated
-signatures and client files intact. Apply and check stop explicitly while
-the catalogue contains this field. Remove it to continue generating with
-the existing names.
+### Apply a public argument rename
+
+Treat a change to a released argument as a **breaking change**. Update
+client-owned code before regenerating. For example, change a named call
+from `lookupDetail(DTXSID = id)` to `lookupDetail(dtxsid = id)`. In a hook
+that reads that wrapper's parameters, change `state$params$DTXSID` to
+`state$params$dtxsid`. Check the keys a pre-request hook returns, too.
+For example, `list(params = list(dtxsid = id))` updates the renamed input.
+Review other wrappers that use the same hook. Check validators, cache
+keys, result formatters and code that builds pagination expressions.
+An outdated cache key can return the result for a different input.
+Tell downstream users which calls they need to migrate. The old name is
+not retained as an alias.
+
+The catalogue entry is the approval. Planning leaves client files intact.
+Run the preview again after editing a caller or hook. Apply and check
+stop on blocked rows, including unsafe references and ambiguous names.
+
+```{r public-argument-apply, eval=FALSE}
+regenerate <- function(mode) {
+  specmill::generate_client(root, config = 'specmill.yml', mode = mode)
+}
+review <- regenerate('plan')
+stopifnot(!any(review$public_renames$blocked))
+applied <- regenerate('apply')
+checked <- regenerate('check')
+checked$public_renames[c('wrapper', 'previous_name', 'proposed_name', 'impact')]
+```
+
+The generator updates formals, input validation, help, examples and
+generated test calls together. It follows direct R input references in
+request mappings and hook bindings. For instance, a mapping that reads
+`from: [params, DTXSID]` still sends the original query key `DTXSID`.
+Keep `parameters` selectors, `batch.fan_out` and `pagination.parameter`
+keyed to the original API fields. A header also called `DTXSID` keeps
+its own public argument, such as `DTXSID.1`.
+
+The manifest associates the spellings used by a generated wrapper with
+the original API, route, location and field. If you later replace or
+withdraw the approval, the generator can still read an example,
+request binding or fixed test input written using the earlier name.
+Only the current name appears in the R signature. Keep the manifest with
+the generated files and resolve duplicate inputs in the source policy.
+
+The original policy files, hook functions, manual wrappers, fixed request
+expectations and recorded responses stay in place. Check their independent
+tests before releasing the client. After installing the regenerated
+`chem` package, verify the three spellings offline.
+
+```{r public-argument-wire, eval=FALSE}
+id <- 'DTXSID0000001'
+urls <- withr::with_options(list(chem.dry_run = TRUE), {
+  c(chem::lookupAlias(dtxsid = id)$url,
+    chem::lookupDetail(dtxsid = id)$url,
+    chem::lookupProperties(dtxsid = id)$url)
+})
+stopifnot(all(endsWith(urls, paste0('?', c('dtxsid', 'DTXSID', 'dtxs_id'), '=', id))))
+```
+
+An approved name also applies to future compatible routes in scope.
+The same rule can supply a description, an example and an optional query
+default in one regeneration. Only the `default` field sets what the
+wrapper sends when the caller omits the argument. Review those changes
+in `parameter_rules`. A rename alone leaves the request unchanged.
+Removing or replacing a name can break calls again. Review the proposed
+fallback and migration before applying.
 
 ## 2. Generate and verify
 

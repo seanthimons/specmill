@@ -1,11 +1,17 @@
 # Collect dependency names, never example values, request literals or bodies.
-public_name_dependencies <- function(configured, service, target) {
+public_name_dependencies <- function(
+  configured,
+  service,
+  target,
+  aliases = NULL
+) {
   op <- configured$operation
   spec <- configured$spec
   p <- if (!is.na(target$index)) op$parameters[[target$index]]
-  input <- target$argument
+  input <- renamed_arguments(target$argument, aliases)
   hooks <- spec$hooks[[op$name]]
   request <- spec[['request']]
+  resolved <- resolve_request_bindings(spec, aliases)
   tests <- service$testing
   touches <- function(cases, field) {
     any(vapply(
@@ -18,7 +24,7 @@ public_name_dependencies <- function(configured, service, target) {
   }
   mapping <- parameter_mapping(
     op,
-    spec,
+    resolved$spec,
     p,
     input %or% NA_character_,
     if (identical(spec$implementation, 'existing')) 'retained' else 'generated'
@@ -30,7 +36,14 @@ public_name_dependencies <- function(configured, service, target) {
     if (!is.null(request)) 'request mapping',
     if (length(hooks)) 'hooks',
     if (!is.null(configure_batch_limits(op, spec, service)$iterate)) 'batching',
-    if (!is.null(query_default_pages(configured, service))) 'pagination',
+    if (
+      !is.null(request$pagination) ||
+        !is.null(query_default_pages(configured, service))
+    ) {
+      'pagination'
+    },
+    if (length(spec$cache)) 'cache',
+    if (!is.null(spec$result_formatter)) 'result formatter',
     if (touches(tests$scenarios, 'operation')) 'scenarios',
     if (
       touches(tests$hook_cases, 'chain') ||
@@ -46,7 +59,9 @@ public_name_dependencies <- function(configured, service, target) {
     if (length(hooks)) {
       c(unlist(hooks, use.names = FALSE), spec$hook_callback %or% 'run_hook')
     },
-    spec$validate_inputs
+    spec$validate_inputs,
+    spec$result_formatter,
+    cache_callbacks(spec$cache)
   )
   unsupported <- if (identical(spec$implementation, 'existing')) {
     'Retained implementation requires a manual review'
@@ -60,6 +75,8 @@ public_name_dependencies <- function(configured, service, target) {
   list(
     dependencies = dependencies %or% character(),
     callbacks = unique(callbacks),
+    binding_callbacks = resolved$callbacks,
+    validator = spec$validate_inputs,
     bindings = mapping$bindings,
     wire_location = mapping$location,
     wire_name = mapping$name,
@@ -159,35 +176,62 @@ manual_call_problem <- function(source, wrapper, argument, formals, proposed) {
   if (argument %in% keys) {
     return('named call')
   }
-  # R also matches unambiguous prefixes. An exact match to another formal
-  # takes precedence over any partial match.
-  partial <- setdiff(keys, c('', formals))
-  if (length(partial)) {
-    old <- pmatch(partial, formals, duplicates.ok = TRUE)
-    new <- pmatch(partial, proposed, duplicates.ok = TRUE)
-    if (any(!is.na(old) & (is.na(new) | old != new))) {
-      return('partial named call')
-    }
+  if (partial_match_changed(keys, formals, proposed)) {
+    return('partial named call')
   }
 }
 
-callback_reference <- function(definition, argument) {
-  if (is.null(definition)) {
+# Both named calls and $ can match unambiguous prefixes. An exact
+# match to another formal takes precedence over a partial match.
+partial_match_changed <- function(keys, formals, proposed) {
+  partial <- setdiff(keys, c('', formals))
+  old <- pmatch(partial, formals, duplicates.ok = TRUE)
+  new <- pmatch(partial, proposed, duplicates.ok = TRUE)
+  any(!is.na(old) & (is.na(new) | old != new))
+}
+
+callback_reference <- function(
+  expr,
+  argument,
+  validator,
+  formals,
+  proposed
+) {
+  if (is.null(expr)) {
     return('unresolved callback')
   }
-  expr <- definition$expr[[3L]]
-  members <- tg_find_calls(expr, c('$', '[[', '['))
+  calls <- public_name_calls(expr)
+  # A validator receives the input list directly. A hook receives state
+  # and can save state$params in a local variable before indexing it.
+  inputs <- c('params', if (validator) head(names(expr[[2L]]), 1L))
+  reads_inputs <- function(x) {
+    any(inputs %in% tg_all_call_names(x)) ||
+      (is.call(x) && length(x) >= 3L && identical(x[[3L]], 'params'))
+  }
+  # Pre-request hooks can replace inputs without ever reading them.
+  for (call in calls[['list']]) {
+    returned <- as.list(call)[['params']]
+    if (is.call(returned) && argument %in% names(returned)) {
+      return('returned input reference')
+    }
+  }
+  for (assignment in c(calls[['<-']], calls[['=']], calls[['<<-']])) {
+    left <- assignment[[2L]]
+    right <- assignment[[3L]]
+    if (reads_inputs(left) && is.call(right) && argument %in% names(right)) {
+      return('assigned input reference')
+    }
+    if (is.symbol(left) && reads_inputs(right)) {
+      inputs <- c(inputs, as.character(left))
+    }
+  }
+  members <- c(calls[['$']], calls[['[[']], calls[['[']])
   for (x in members) {
     if (length(x) < 3L) {
       next
     }
     receiver <- x[[2L]]
-    if (
-      !'params' %in% tg_all_call_names(receiver) &&
-        !(is.call(receiver) &&
-          length(receiver) >= 3L &&
-          identical(receiver[[3L]], 'params'))
-    ) {
+    if (!reads_inputs(receiver)) {
       next
     }
     if (identical(x[[3L]], quote(expr = ))) {
@@ -196,6 +240,9 @@ callback_reference <- function(definition, argument) {
     key <- x[[3L]]
     if (identical(tg_call_name(x), '$')) {
       key <- as.character(key)
+      if (partial_match_changed(key, formals, proposed)) {
+        return('partial input reference')
+      }
     }
     if (!is.character(key)) {
       return('dynamic input reference')
@@ -208,9 +255,26 @@ callback_reference <- function(definition, argument) {
 public_name_review <- function(row, context, found, old) {
   dependencies <- row$dependencies
   reasons <- character()
+  check <- function(name, expr, validator = FALSE) {
+    problem <- callback_reference(
+      expr,
+      old,
+      validator,
+      found$formals,
+      row$proposed_formals
+    )
+    if (!is.null(problem)) paste(name, problem, old)
+  }
   for (name in row$callbacks) {
-    problem <- callback_reference(context$client_functions[[name]], old)
-    if (!is.null(problem)) reasons <- c(reasons, paste(name, problem, old))
+    expr <- context$client_functions[[name]]$expr
+    reasons <- c(reasons, check(name, expr, identical(name, row$validator)))
+  }
+  for (name in row$binding_callbacks) {
+    # Development callbacks can return quoted references to wrapper
+    # inputs. Inspect their syntax without running any client code.
+    fn <- get0(name, context$callbacks, mode = 'function', inherits = FALSE)
+    expr <- if (is.function(fn)) list(formals(fn), body(fn))
+    reasons <- c(reasons, check(name, expr))
   }
   for (file in names(context$manual)) {
     problem <- manual_call_problem(

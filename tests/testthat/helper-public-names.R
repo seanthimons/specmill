@@ -142,8 +142,7 @@ chemical_references <- function(root) {
   parameter_generate(root, 'apply')
 }
 
-chemical_apis <- function(root) {
-  doc <- chemical_routes()
+chemical_apis <- function(root, doc = chemical_routes()) {
   for (id in c('east', 'west')) {
     doc$info$title <- paste(id, 'API')
     doc$servers[[1L]]$url <- paste0('https://', id, '.example.invalid')

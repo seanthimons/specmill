@@ -88,8 +88,11 @@ Filter `plan$parameter_rules` by `impact == "request"` to find changed
 requests, `masked` for upstream changes hidden by overrides, and `blocked`
 for decisions that need correction before applying.
 Use [the public argument preview](https://seanthimons.github.io/specmill/articles/maintenance.html#preview-public-argument-names)
-to see which named R calls a proposed `public_name` would break. Check
+to see which named R calls a reviewed `public_name` would break. Check
 `plan$public_renames` for collisions, dependent files and migration examples.
+[Apply the rename](https://seanthimons.github.io/specmill/articles/maintenance.html#apply-a-public-argument-rename)
+to update generated R calls and help while preserving the API's original
+field names, locations and serialization.
 
 ## Adapt incomplete API schemas
 

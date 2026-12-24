@@ -7,7 +7,8 @@ parameter_rule_history <- function(project) {
   list(
     saved = saved,
     manifest = baseline,
-    defaults = query_default_history(saved),
+    bindings = parameter_rule_index(baseline$argument_bindings),
+    applied = operation_rule_history(saved),
     held = character(),
     deferrals = if (length(saved) || length(project$parameter_rules)) {
       baseline$deferrals
@@ -44,10 +45,14 @@ inspect_rule_deferrals <- function(history, inventory, root) {
 # Do not resolve competing or newly edited rules against a withheld wrapper.
 inspect_parameter_configuration <- function(op, service, history) {
   if (!op$id %in% history$held) {
-    return(configure_operation(op, service))
+    return(configure_operation(op, service, history$bindings))
   }
   service$parameter_rules <- list()
-  result <- configure_operation(op, service)
+  result <- configure_operation(op, service, history$bindings)
+  applied <- history$applied$public$operations[[op$id]]
+  if (length(applied)) {
+    result <- restore_public_names(result, applied, service)
+  }
   inputs <- list()
   for (row in history$saved) {
     if (!identical(row$operation_id, op$id) || is.null(row$public_name)) {
@@ -98,6 +103,99 @@ parameter_rule_keys <- function(records) {
   )
 }
 
+operation_rule_history <- function(saved) {
+  list(
+    defaults = query_default_history(saved),
+    public = parameter_rule_index(Filter(
+      function(x) x$field == 'public_name',
+      saved
+    ))
+  )
+}
+
+parameter_rule_index <- function(rows) {
+  if (!length(rows)) {
+    return(list())
+  }
+  list(
+    operations = split(rows, vapply(rows, `[[`, character(1), 'operation_id')),
+    routes = split(rows, vapply(rows, parameter_route_key, character(1)))
+  )
+}
+
+parameter_route_key <- function(op, api = op$api) {
+  paste(api, op$method, op$path)
+}
+
+# A group move and wrapper rename can happen together. Prefer a stable
+# operation ID, then a unique operation within the same API and route.
+prior_rule_rows <- function(history, op, api) {
+  rows <- history$operations[[op$operation_id %or% op$id]]
+  if (length(rows) && identical(rows[[1L]]$api, api)) {
+    return(rows)
+  }
+  routes <- history$routes[[parameter_route_key(op, api)]]
+  if (
+    length(unique(vapply(routes, `[[`, character(1), 'operation_id'))) <= 1L
+  ) {
+    return(routes)
+  }
+  Filter(
+    function(row) identical(row$wrapper, op$wrapper %or% op$name),
+    routes
+  )
+}
+
+operation_rule_records <- function(configured, service, history, problems) {
+  rows <- configured$parameter_rules
+  api <- service$policy$api %or% service$package %or% 'default'
+  if (length(history$public)) {
+    prior <- prior_rule_rows(history$public, configured$operation, api)
+    rows <- c(rows, removed_public_names(configured, service, prior))
+  }
+  defaults <- Filter(function(x) x$field == 'default', rows)
+  previous <- prior_rule_rows(history$defaults, configured$operation, api)
+  if (!length(defaults) && !length(previous)) {
+    return(rows)
+  }
+  if (missing(problems)) {
+    # inspect_client() has no rendering step. Resolve the same defaults and
+    # validation here. Other callers supply their final diagnostics.
+    op <- configured$operation
+    op$paginate <- query_default_pages(configured, service)
+    problems <- if (
+      is.null(service$prepare) &&
+        !identical(configured$spec$implementation, 'existing')
+    ) {
+      parameter_default_diagnostics(
+        apply_pagination_defaults(op),
+        native_transport = is.null(configured$spec[['request']]),
+        rules = defaults
+      )
+    }
+  }
+  rows <- c(
+    rows,
+    removed_query_defaults(configured, service, previous, defaults)
+  )
+  for (i in seq_along(rows)) {
+    row <- rows[[i]]
+    if (row$field != 'default') {
+      next
+    }
+    problem <- parameter_input_record(problems, row, 'parameter')
+    if (!is.null(problem) && problem$code != 'parameter_default_conflict') {
+      if (row$status == 'removed') {
+        rows[[i]]$blocked <- TRUE
+      } else {
+        rows[[i]]$status <- 'invalid'
+      }
+      rows[[i]]$reason <- problem$reason
+    }
+  }
+  rows
+}
+
 parameter_rule_snapshot <- function(
   rules,
   records,
@@ -120,7 +218,6 @@ parameter_rule_snapshot <- function(
     inventory,
     manifest$query_baselines
   )
-  records <- Filter(function(x) x$status != 'removed', records)
   deferred <- report$operation_id %in% held
   report$status[deferred] <- 'deferred'
   report$reason[deferred] <- 'Kept the last applied wrapper'
@@ -130,6 +227,7 @@ parameter_rule_snapshot <- function(
     records,
     context
   )
+  records <- Filter(function(x) x$status != 'removed', records)
   report <- report[!renames, , drop = FALSE]
   rownames(report) <- NULL
   list(records = records %or% list(), report = report, public_renames = preview)
@@ -188,6 +286,17 @@ parameter_rule_report <- function(
       # JSON reads whole-valued doubles as integers. Require exact values
       # while allowing that storage-mode change.
       compared <- now
+      # The compatibility table owns changes to R argument spelling.
+      # A rename alone does not edit a description, example or default.
+      compared['public_name'] <- old['public_name']
+      for (input in intersect(
+        names(now$inline_examples),
+        names(old$inline_examples)
+      )) {
+        compared$inline_examples[[input]]$argument <- old$inline_examples[[
+          input
+        ]]$argument
+      }
       if (is.null(old$contract)) {
         compared$contract <- NULL
       }
@@ -198,7 +307,7 @@ parameter_rule_report <- function(
     prior <- old
     if (now$field == 'default') {
       old <- parameter_input_record(
-        prior_query_rows(applied, now, now$api),
+        prior_rule_rows(applied, now, now$api),
         now
       )
     }

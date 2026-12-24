@@ -454,7 +454,7 @@ parameter_use <- function(
     public_name_source = if (isTRUE(p$pagination_control)) {
       'generated'
     } else {
-      field_origin(
+      configured$parameter_sources[[identity]]$name %or% field_origin(
         'name',
         if (client) origin(setting) else 'generated'
       )
@@ -646,6 +646,7 @@ parameter_operation_uses <- function(
 #'     catalogue changes. Compare `previous_formals` and `proposed_formals`
 #'     with `wire_location` and `wire_name`. Review `impact`, `dependencies`,
 #'     `blocked`, `reason` and `migration` before changing named calls.
+#'     A removed approval can also break callers. Check the fallback name.
 #'   * `conflicts` lists different declarations within each `parameter_id`.
 #'     Rows with the same `field`, `layer` and `variant` within a parameter
 #'     agree. Compare the typed `value` and its `state` in the schema and
@@ -702,6 +703,10 @@ parameter_operation_uses <- function(
 #' compares with definitions on disk. Existing wrappers may have released
 #' callers even when no release history is available. The dependency review
 #' reads local R syntax and configuration without executing client code.
+#' The `uses` table shows the effective public argument and its source.
+#' [Apply a reviewed name](https://seanthimons.github.io/specmill/articles/maintenance.html#apply-a-public-argument-rename)
+#' after migrating client-owned references. Generated calls use the public
+#' name while the transport keeps the original API spelling and location.
 #' Paging controls are client inputs. Invalid defaults keep their declared
 #' value and public name for review, with the validation reason in
 #' `default_problem`. A default rejected by generation also marks the operation
@@ -838,7 +843,7 @@ inspect_parameters <- function(
         rule_records <- c(
           rule_records,
           operation_rule_records(
-            configured, service, history$defaults,
+            configured, service, history$applied,
             configured$default_problems
           )
         )
@@ -883,7 +888,7 @@ inspect_parameters <- function(
   rownames(routes) <- NULL
   rule_snapshot <- parameter_rule_snapshot(
     project$parameter_rules, rule_records, history$manifest, history$held,
-    public_name_context(project$root, history$manifest), inventory
+    public_name_context(project$root, history$manifest, callbacks), inventory
   )
   c(
     list(

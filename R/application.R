@@ -428,6 +428,10 @@ apply_files <- function(
   if (!is.null(rules)) {
     manifest$parameter_rules <- if (length(rules)) rules
   }
+  bindings <- attr(desired, 'argument_bindings', exact = TRUE)
+  if (!is.null(bindings)) {
+    manifest$argument_bindings <- if (length(bindings)) bindings
+  }
   defaults <- attr(desired, 'query_baselines', exact = TRUE)
   if (!is.null(defaults)) {
     manifest$query_baselines <- if (length(defaults)) defaults

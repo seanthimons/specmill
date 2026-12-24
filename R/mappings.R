@@ -917,7 +917,7 @@ validate_settings <- function(
   invisible(settings)
 }
 
-configure_operation <- function(operation, service) {
+configure_operation <- function(operation, service, bindings = NULL) {
   settings <- merge_settings(
     service$defaults %or% list(),
     service$operations[[operation$key]] %or% list()
@@ -1117,23 +1117,6 @@ configure_operation <- function(operation, service) {
   ) {
     stop('Invalid or colliding public parameter name for ', operation$id)
   }
-  if (length(settings$parameter_order)) {
-    order <- unlist(settings$parameter_order, use.names = FALSE)
-    ordered_operation <- operation
-    ordered_operation$parameters <- parameters
-    ordered_operation$body_name <- settings[['body']]$name
-    inputs <- c(
-      public_names,
-      if (!is.null(operation$body)) body_argument_name(ordered_operation)
-    )
-    if (!all(order %in% inputs) || anyDuplicated(order)) {
-      stop('Invalid public parameter_order for ', operation$id)
-    }
-    parameters <- parameters[match(
-      c(intersect(order, public_names), setdiff(public_names, order)),
-      public_names
-    )]
-  }
   operation$response_policy <- settings$response_policy
   if (!is.null(settings$server)) {
     operation$server_resolver <- c(
@@ -1197,7 +1180,33 @@ configure_operation <- function(operation, service) {
   declared <- c(operation$parameters, operation$excluded_inputs)
   operation$parameters <- parameters
   spec <- merge_settings(service, settings)
+  # Resolve the existing order first. It determines which of two
+  # same-spelled fields previously received a suffix such as ".1".
+  # An order that already uses the new name resolves after the rename.
+  ordered <- if (length(spec$parameter_order)) {
+    order_wrapper_parameters(operation, spec, allow_rename = TRUE)
+  } else {
+    operation
+  }
+  operation <- ordered %or% operation
   configured <- list(operation = operation, spec = spec)
+  # Resolve public names before checking examples and request references.
+  # Selectors always use the original declarations.
+  if (length(service$parameter_rules) || length(bindings)) {
+    previous <- prior_rule_rows(
+      bindings, operation, service$policy$api %or% service$package %or% 'default'
+    )
+    targets <- parameter_rule_targets(operation, declared, service, 'public_name')
+    if (length(targets) || length(previous)) {
+      configured <- apply_public_names(configured, targets, service, previous)
+    }
+  }
+  if (is.null(ordered)) {
+    configured$operation <- order_wrapper_parameters(
+      configured$operation,
+      configured$spec
+    )
+  }
   if (length(service$parameter_rules)) {
     configured <- apply_parameter_rules(configured, declared, service)
   }

@@ -43,21 +43,17 @@ verify_adoption <- function(
 ) {
   root <- normalizePath(root, winslash = '/', mustWork = TRUE)
   project <- load_project(root, config, callbacks)
+  history <- parameter_rule_history(project)
   configured <- list()
   for (service in project$services) {
     for (op in read_service_operations(service)$operations) {
-      mapped <- configure_operation(op, service)
+      mapped <- configure_operation(op, service, history$bindings)
       if (!identical(mapped$spec$implementation, 'existing')) {
         configured[[mapped$operation$name]] <- mapped$spec$helper
       }
     }
   }
-  manifest_path <- file.path(root, '.specmill/manifest.json')
-  owned <- if (file.exists(manifest_path)) {
-    file.path(root, names(jsonlite::read_json(manifest_path)$files))
-  } else {
-    character()
-  }
+  owned <- file.path(root, names(history$manifest$files))
   definitions <- client_definitions(root)
   definitions <- Filter(
     function(x) !x$file_path %in% owned,

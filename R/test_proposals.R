@@ -6,11 +6,12 @@
 # passes to testing_declarations().
 testing_project <- function(root, config, callbacks) {
   project <- load_project(root, config, callbacks)
+  history <- parameter_rule_history(project)
   services <- lapply(project$services, function(service) {
     parsed <- read_service_operations(service)
     entries <- list()
     for (operation in parsed$operations) {
-      configured <- configure_operation(operation, service)
+      configured <- configure_operation(operation, service, history$bindings)
       entries[[operation$name]] <- list(
         id = operation$id,
         key = operation$key,

@@ -23,7 +23,9 @@ A list with operations, inventory, diagnostics, manual_exports, coverage, helper
 For query defaults, inspect \code{impact}, \code{causes}, \code{masked} and \code{blocked}
 alongside the last applied values and sources.
 \code{public_renames} lists the impact of proposed argument names separately,
-including collisions and dependencies that require review.
+including collisions, dependencies and migrations for named callers.
+Scenario inputs reflect the effective public names. Independent request
+and response expectations keep their original fields.
 }
 \description{
 Compare selected YAML operations with client source definitions, exports, and

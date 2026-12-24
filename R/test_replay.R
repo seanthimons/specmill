@@ -559,11 +559,15 @@ replay_outputs <- function(
       if (file %in% names(files)) {
         stop('Portable test filenames collide: ', file)
       }
+      case <- service$testing$hook_cases[[id]]
       files[[file]] <- render_hook_case(
         service$id,
         id,
-        service$testing$hook_cases[[id]],
-        callback
+        case,
+        callback,
+        if (!is.null(case$chain)) {
+          service_entries[[case$chain]]$configured$spec$argument_renames
+        }
       )
       owners[[file]] <- declared_test_owner('hook case', service$id, id)
     }

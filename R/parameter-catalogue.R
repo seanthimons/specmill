@@ -186,9 +186,10 @@ parameter_local_policy <- function(service, key, identity, public, field) {
   for (i in seq_along(layers)) {
     layer <- layers[[i]]
     settings <- layer$parameters[[identity]]
-    if (field == 'description' && !is.null(layer$docs$parameters[[public]])) {
-      path <- c('docs', 'parameters', public)
-      value <- layer$docs$parameters[[public]]
+    described <- intersect(public, names(layer$docs$parameters))
+    if (field == 'description' && length(described)) {
+      path <- c('docs', 'parameters', described[[1L]])
+      value <- layer$docs$parameters[[described[[1L]]]]
     } else if (field %in% names(settings)) {
       path <- c('parameters', identity, field)
       value <- config_data(settings[[field]])
@@ -386,7 +387,12 @@ parameter_rule_records <- function(op, target, winner) {
 
 apply_parameter_rules <- function(configured, declared, service) {
   op <- configured$operation
-  explicit <- service$operations[[op$key]]$docs$parameters
+  aliases <- configured$spec$argument_renames
+  explicit <- renamed_inputs(
+    service$operations[[op$key]]$docs$parameters,
+    aliases,
+    op$id
+  )
   unknown <- unknown_documented_parameters(op, explicit)
   if (length(unknown) && is.null(service$prepare)) {
     stop(
@@ -401,7 +407,8 @@ apply_parameter_rules <- function(configured, declared, service) {
     argument <- target$argument
     winner <- NULL
     if (length(target$eligible) && is.null(target$unavailable)) {
-      local <- parameter_local_policy(service, op$key, key, argument, field)
+      spellings <- c(argument, names(aliases)[aliases == argument])
+      local <- parameter_local_policy(service, op$key, key, spellings, field)
       winner <- parameter_rule_choice(
         target$eligible,
         field,
@@ -445,9 +452,16 @@ apply_parameter_rules <- function(configured, declared, service) {
   if (length(targets)) {
     configured <- apply_parameter_defaults(configured, targets, service)
   }
-  targets <- parameter_rule_targets(op, declared, service, 'public_name')
-  if (length(targets)) {
-    configured <- preview_public_names(configured, targets, service)
+  if (length(configured$spec$docs$examples)) {
+    for (i in seq_along(configured$parameter_rules)) {
+      row <- configured$parameter_rules[[i]]
+      if (row$field == 'public_name') {
+        configured$parameter_rules[[i]]$dependencies <- union(
+          row$dependencies,
+          'examples'
+        )
+      }
+    }
   }
   configured
 }
