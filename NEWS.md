@@ -1,4 +1,19 @@
+## specmill 0.5.9 (2026-12-24)
+
+Full set of changes:
+[`v0.5.8...v0.5.9`](https://github.com/seanthimons/specmill/compare/v0.5.8...v0.5.9)
+
 ## specmill 0.5.8 (2026-12-24)
+
+#### New features
+
+- distinguish parameter conflicts, missing evidence and local overrides
+  ([7a1fb59](https://github.com/seanthimons/specmill/tree/7a1fb5940a513cedb1dbac51155f61ce748a70e4))
+
+#### Bug fixes
+
+- validate reviewed examples and separate client constraints
+  ([8d558b7](https://github.com/seanthimons/specmill/tree/8d558b732ac5938c8675571ff898737cc08d6b97))
 
 Full set of changes:
 [`v0.5.7...v0.5.8`](https://github.com/seanthimons/specmill/compare/v0.5.7...v0.5.8)
