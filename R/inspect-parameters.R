@@ -197,7 +197,8 @@ parameter_body <- function(op) {
     source_location = op$body_location %or%
       op$ir_operation$body$source_location$pointer %or%
       op$ir_operation$source_location$pointer,
-    example = op$body_example
+    example = op$body_example,
+    parameter_examples = op$body_media_examples
   )
 }
 

@@ -470,6 +470,10 @@ testing_cassette <- function(service, scenario) {
   file.path('tests/testthat/_vcr', service, paste0(scenario, '.yml'))
 }
 
+shared_scenario_problem <- function(spec, scenario) {
+  if (isTRUE(scenario$example == 1L)) spec$shared_example_problem
+}
+
 # Cross-reference one service's declarations against inspected operations.
 # `operations` holds, per wrapper name, the operation key, its inspect_client()
 # record and its configured operation; `inventory` is the service's inventory.
@@ -611,7 +615,7 @@ testing_declarations <- function(
     }
     if (!is.null(scenario$example)) {
       examples <- spec$docs$examples %or% list()
-      pending <- scenario$example == 1L && !is.null(spec$shared_example_problem)
+      pending <- !is.null(shared_scenario_problem(spec, scenario))
       if (!pending && scenario$example > length(examples)) {
         stop(where, ': docs example ', scenario$example, ' does not exist')
       }

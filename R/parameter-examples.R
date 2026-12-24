@@ -29,37 +29,37 @@ credential_example_value <- function(value, op) {
       any(vapply(value, credential_example_value, logical(1), op = op)))
 }
 
-credential_example_input <- function(op, p, public) {
-  !is.null(p$public_env) || credential_example_name(c(p$name, public), op)
-}
-
-# A mapped client input can have a narrower native constraint. Only an
-# unambiguous direct binding establishes which original schema applies.
-example_target <- function(target, configured) {
+# Follow every known destination when checking credentials, including the
+# arguments filled from schema evidence. A single direct binding also tells
+# us which original schema to check.
+example_binding <- function(configured, p, public) {
   op <- configured$operation
-  p <- target$parameter
-  binding <- list()
-  if (!is.na(target$index)) {
-    p <- op$parameters[[target$index]]
-    if (!is.null(configured$spec[['request']])) {
-      op$parameters <- op$schema_parameters %or% op$parameters
-      op$body <- op$schema_body %or% op$body
-      binding <- parameter_mapping(
-        op,
-        configured$spec,
-        p,
-        target$argument,
-        'mapped'
-      )
-    }
+  mapping <- list()
+  if (!is.null(public) && !is.null(configured$spec[['request']])) {
+    op$parameters <- op$schema_parameters %or% op$parameters
+    op$body <- op$schema_body %or% op$body
+    mapping <- parameter_mapping(op, configured$spec, p, public, 'mapped')
   }
-  target$binding <- binding$raw %or% target$parameter
   paths <- unlist(
-    strsplit(binding$bindings %or% character(), '.', fixed = TRUE),
+    strsplit(mapping$bindings %or% character(), '.', fixed = TRUE),
     use.names = FALSE
   )
-  target$credential <- credential_example_input(op, p, target$argument) ||
-    credential_example_name(c(paths, target$binding$name), op) ||
+  list(
+    binding = mapping$raw %or% p,
+    credential = !is.null(p$public_env) ||
+      credential_example_name(c(paths, mapping$raw$name, p$name, public), op)
+  )
+}
+
+example_target <- function(target, configured) {
+  op <- configured$operation
+  p <- if (is.na(target$index)) {
+    target$parameter
+  } else {
+    op$parameters[[target$index]]
+  }
+  target <- c(target, example_binding(configured, p, target$argument))
+  target$credential <- target$credential ||
     any(vapply(
       target$rules,
       function(rule) {
@@ -114,6 +114,17 @@ inline_parameter_example <- function(p, op) {
   )
 }
 
+example_placeholder <- function(value) {
+  if (is.list(value)) {
+    return(any(vapply(value, example_placeholder, logical(1))))
+  }
+  is.character(value) &&
+    any(
+      tolower(trimws(value)) %in%
+        c('string', 'todo', 'tbd', '...', 'placeholder')
+    )
+}
+
 example_value_problem <- function(value, p, raw, op, encode) {
   if (is.null(value)) {
     return(list(problem = 'missing'))
@@ -121,13 +132,7 @@ example_value_problem <- function(value, p, raw, op, encode) {
   if (credential_example_value(value, op)) {
     return(list(problem = 'credential'))
   }
-  if (
-    is.character(value) &&
-      any(
-        tolower(trimws(value)) %in%
-          c('string', 'todo', 'tbd', '...', 'placeholder')
-      )
-  ) {
+  if (example_placeholder(value)) {
     return(list(problem = 'placeholder'))
   }
   problem <- parameter_candidate_problem(value, p, raw, op, encode)
@@ -139,7 +144,7 @@ example_value_problem <- function(value, p, raw, op, encode) {
 
 example_input <- function(op, p, name, choice, target, encode) {
   if (is.null(choice)) {
-    if (isTRUE(target$credential) || credential_example_input(op, p, name)) {
+    if (target$credential) {
       return(list(problem = 'credential'))
     }
     choice <- inline_parameter_example(p, op)
@@ -190,7 +195,7 @@ parameter_example_call <- function(configured, choices, targets) {
       p,
       name,
       choices[[key]],
-      targets[[key]],
+      targets[[key]] %or% example_binding(configured, p, name),
       encode
     )
     if (!is.null(selected$problem)) {
@@ -244,6 +249,22 @@ select_parameter_examples <- function(configured, targets, service) {
   }
   call <- if (length(choices)) {
     parameter_example_call(configured, choices, targets)
+  } else {
+    # A scenario can already refer to this call when a refresh changes the
+    # only matching input's type. Keep the prior test and explain the gap.
+    problems <- list()
+    for (target in targets) {
+      if (is.null(target$unavailable) && length(target$problems)) {
+        problems[[target$key]] <- list(
+          reason = paste(
+            'Incompatible example for',
+            target$argument,
+            target$problems[[1L]]
+          )
+        )
+      }
+    }
+    list(problems = problems)
   }
   list(targets = targets, choices = choices, call = call)
 }

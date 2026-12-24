@@ -116,7 +116,10 @@ parameter_rule_report <- function(rules, records, baseline) {
     } else if (old$status == 'incompatible' && now$status != 'incompatible') {
       change <- 'new'
     } else {
-      change <- if (identical(old, now)) 'unchanged' else 'changed'
+      # JSON reads whole-valued doubles as integers. Require exact values
+      # while allowing that storage-mode change.
+      same <- identical(old, now) || isTRUE(all.equal(old, now, tolerance = 0))
+      change <- if (same) 'unchanged' else 'changed'
     }
     now$change <- change
     now$previous <- old$effective

@@ -19,6 +19,7 @@ operation,body_media,neutral,operations[].body.media,
 operation,body_encoding,neutral,operations[].body.form_encoding,Form serialization (style/explode per property)
 operation,text_encoding,policy,,policy$text_encoding and text_encoding_overrides; not a property of the description
 operation,body_example,neutral,operations[].body.example,
+operation,body_media_examples,openapi_only,operations[].native,Named examples on the selected request media type
 operation,body_media_correction,policy,,Reviewed correction layered over the importer output
 operation,request_body_correction,policy,,Reviewed correction layered over the importer output
 operation,path_parameters_correction,policy,,Reviewed correction layered over the importer output

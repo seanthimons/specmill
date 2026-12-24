@@ -469,7 +469,10 @@ recognize an arbitrary secret pasted into an ordinary value.
 
 With no explicit calls, the generator assembles one call from the
 winning values. For any remaining required argument it looks for a
-single inline parameter or media example, then a schema example. It
+single inline parameter or media example, then a schema example. Two
+named examples at the chosen level need a decision. Check the original
+candidate names in `uses$example_evidence`, including placeholders in
+nested body fields. The generator
 never invents inputs, chooses an enum member, uses a default to fill a
 gap or fetches an external example. Optional inputs without a rule stay
 out of the call. For arrays, supply a YAML sequence of scalar items.

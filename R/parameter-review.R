@@ -151,6 +151,9 @@ parameter_candidate_problem <- function(value, p, raw, op, encode = NULL) {
       }
       if (identical(raw$location, 'body')) {
         op$parameters <- list()
+        # Explicit inputs replace the native body on the configured wrapper.
+        # Direct bindings still have to satisfy the original schema.
+        op$body <- raw$schema
         if (identical(op$text_encoding, 'lines')) {
           value <- testing_vectors(value)
         }
@@ -202,9 +205,9 @@ parameter_example_evidence <- function(row, p, raw, op, unknown) {
     } else if (is.null(value) && row$location != 'body') {
       problem <- if (isTRUE(row$required)) 'invalid' else 'omitted'
       reason <- 'NULL omits the parameter'
-    } else if (fixture_source_label(source, value) == 'schema_placeholder') {
+    } else if (source != 'reviewed' && example_placeholder(value)) {
       problem <- 'placeholder'
-      reason <- 'Swagger UI placeholder'
+      reason <- 'Placeholder in inline example'
     } else {
       reason <- parameter_candidate_problem(value, p, raw, op)
       if (!is.null(reason)) {
@@ -241,21 +244,19 @@ parameter_example_evidence <- function(row, p, raw, op, unknown) {
       add(unknown[[i]][[row$name]], 'reviewed', i - 1L, stale = row$name)
     }
   }
+  source <- if (row$location == 'body') 'media_example' else 'parameter_example'
   if ('example' %in% names(row$parameter_example)) {
-    add(
-      row$parameter_example[['example']],
-      if (row$location == 'body') 'media_example' else 'parameter_example'
-    )
+    add(row$parameter_example[['example']], source)
   }
   for (i in seq_along(row$parameter_examples)) {
     item <- row$parameter_examples[[i]]
     key <- names(row$parameter_examples)[[i]] %or% (i - 1L)
     if (is.list(item) && 'value' %in% names(item)) {
-      add(item[['value']], 'parameter_example', key)
+      add(item[['value']], source, key)
     } else {
       add(
         NULL,
-        'parameter_example',
+        source,
         key,
         'No inline value. External references are not read.'
       )

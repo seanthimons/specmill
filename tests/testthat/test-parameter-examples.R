@@ -843,3 +843,270 @@ test_that('shared calls respect the native encoder as well as schema constraints
   report <- specmill::inspect_parameters(root)
   expect_true(all(report$parameter_rules$status == 'inherited'))
 })
+
+test_that('example history preserves fractional values without reporting spurious drift', {
+  root <- withr::local_tempdir()
+  descriptor_client(root)
+  parameter_schema_edit(root, function(doc) {
+    op <- doc$paths[['/api/descriptors']]$get
+    op$parameters[[5L]]$schema <- list(type = 'number')
+    doc$paths[['/api/descriptors']]$get <- op
+    doc
+  })
+  rules <- descriptor_rules()
+  rules$deadline <- list(
+    scope = 'project',
+    location = 'query',
+    names = list('timeout'),
+    type = 'number',
+    example = 0.1234567
+  )
+  write_parameter_rules(root, rules)
+  parameter_generate(root, 'apply')
+  current <- function(mode) {
+    subset(
+      parameter_generate(root, mode)$parameter_rules,
+      rule_id == 'deadline'
+    )
+  }
+  baseline <- current('check')
+  expect_identical(baseline$change, 'unchanged')
+  expect_identical(baseline$previous, baseline$effective)
+  rules$deadline$example <- 0.1234568
+  write_parameter_rules(root, rules)
+  changed <- current('plan')
+  expect_identical(changed$change, 'changed')
+  expect_identical(changed$previous, list(0.1234567))
+  expect_identical(changed$effective, list(0.1234568))
+  rules$deadline$example <- 5.0
+  write_parameter_rules(root, rules)
+  parameter_generate(root, 'apply')
+  expect_identical(current('check')$change, 'unchanged')
+})
+
+test_that('inline fillers follow credential bindings even when only another argument has a rule', {
+  root <- withr::local_tempdir()
+  descriptor_client(root)
+  parameter_schema_edit(root, function(doc) {
+    doc$paths[['/api/descriptors']]$get$parameters[[
+      1L
+    ]]$example <- 'mapped-test-canary'
+    doc
+  })
+  ops <- descriptor_mappings()['GET /api/descriptors']
+  ops[[1L]]$inputs <- NULL
+  ops[[1L]]$request$arguments$query$object$smiles <- NULL
+  ops[[1L]]$request$arguments$headers <- list(
+    object = list(Authorization = list(from = list('params', 'smiles')))
+  )
+  descriptor_policy(root, ops)
+  write_parameter_rules(root, descriptor_rules()['engine'])
+  report <- specmill::inspect_parameters(root)
+  expect_identical(report$parameter_rules$status, 'incomplete')
+  expect_match(report$parameter_rules$reason, 'credential example for smiles')
+  expect_false(any(grepl(
+    'mapped-test-canary',
+    deparse(report$uses$reviewed_examples)
+  )))
+  parameter_generate(root, 'apply')
+  expect_false(any(grepl(
+    'mapped-test-canary',
+    descriptor_help(root, 'descriptorsGet')
+  )))
+  expect_false(any(grepl(
+    'mapped-test-canary',
+    readLines(file.path(root, '.specmill/manifest.json'))
+  )))
+})
+
+test_that('direct request body bindings check their original schema before accepting examples', {
+  root <- withr::local_tempdir()
+  descriptor_client(root)
+  parameter_schema_edit(root, function(doc) {
+    doc$paths[['/api/descriptors']]$post$requestBody$content[[
+      'application/json'
+    ]]$schema <-
+      list(type = 'string', maxLength = 2L)
+    doc
+  })
+  ops <- descriptor_mappings()
+  ops[[2L]]$inputs <- list(query = list(type = 'character', required = TRUE))
+  ops[[2L]]$request$arguments$body <- list(from = list('params', 'query'))
+  descriptor_policy(root, ops)
+  rules <- descriptor_rules('client')
+  write_parameter_rules(root, rules)
+  inventory <- specmill::inspect_parameters(root)
+  post <- subset(inventory$parameter_rules, method == 'POST')
+  expect_identical(post$status, 'invalid')
+  expect_match(post$reason, 'query')
+  expect_false(subset(inventory$uses, method == 'POST')$has_example)
+  expect_true(all(
+    subset(inventory$parameter_rules, method == 'GET')$status == 'inherited'
+  ))
+  rules$structure$example <- 'CC'
+  write_parameter_rules(root, rules)
+  done <- specmill::inspect_parameters(root)
+  expect_true(all(done$parameter_rules$status == 'inherited'))
+  expect_true(subset(done$uses, method == 'POST')$has_example)
+})
+
+test_that('named media examples stay distinct and nested placeholders do not complete a call', {
+  root <- withr::local_tempdir()
+  descriptor_client(root)
+  write_parameter_rules(
+    root,
+    list(
+      output = list(
+        scope = 'project',
+        names = list('format'),
+        location = 'query',
+        type = 'string',
+        example = 'CSV'
+      )
+    )
+  )
+  change <- function(evidence) {
+    parameter_schema_edit(root, function(doc) {
+      doc$paths[['/api/descriptors']]$post$parameters <-
+        list(list(
+          name = 'format',
+          `in` = 'query',
+          schema = list(type = 'string')
+        ))
+      media <- doc$paths[['/api/descriptors']]$post$requestBody$content[[
+        'application/json'
+      ]]
+      doc$paths[['/api/descriptors']]$post$requestBody$content[[
+        'application/json'
+      ]] <-
+        c(media['schema'], evidence)
+      doc
+    })
+    specmill::inspect_parameters(root)
+  }
+  no <- change(list(example = list(chemicals = list('string'))))
+  expect_identical(
+    subset(no$parameter_rules, method == 'POST')$status,
+    'incomplete'
+  )
+  expect_match(
+    subset(no$parameter_rules, method == 'POST')$reason,
+    'placeholder'
+  )
+  named <- list(
+    a = list(value = list(chemicals = list('C'))),
+    other = list(value = list(chemicals = list('CCO')))
+  )
+  two <- change(list(examples = named))
+  expect_match(
+    subset(two$parameter_rules, method == 'POST')$reason,
+    'ambiguous'
+  )
+  evidence <- subset(two$uses, location == 'body')$example_evidence[[1L]]
+  expect_identical(
+    unname(vapply(evidence, `[[`, character(1), 'evidence_source')),
+    c('media_example/a', 'media_example/other')
+  )
+  external <- change(list(
+    examples = list(
+      other = list(externalValue = 'https://chem.example.invalid/sample')
+    )
+  ))
+  expect_match(
+    subset(external$parameter_rules, method == 'POST')$reason,
+    'missing'
+  )
+  one <- change(list(examples = named['other']))
+  expect_identical(
+    subset(one$parameter_rules, method == 'POST')$status,
+    'inherited'
+  )
+  expect_identical(
+    subset(one$uses, location == 'body')$reviewed_examples_source,
+    'media_example/other'
+  )
+  parameter_generate(root, 'apply')
+  expect_true(any(grepl(
+    'chemicals = list("CCO")',
+    descriptor_help(root, 'descriptorsPost'),
+    fixed = TRUE
+  )))
+})
+
+test_that('incompatible shared examples keep a selected scenario blocked for review', {
+  root <- withr::local_tempdir()
+  descriptor_client(root)
+  parameter_schema_edit(root, function(doc) {
+    doc$paths[['/api/descriptors']]$get$parameters[[2L]]$example <- 'rdkit'
+    doc
+  })
+  write_parameter_rules(root, descriptor_rules()['structure'])
+  descriptor_policy(
+    root,
+    scenarios = list(
+      shared = list(operation = 'GET /api/descriptors', example = 1L)
+    )
+  )
+  parameter_generate(root, 'apply')
+  test <- file.path(root, 'tests/testthat/test-scenario-descriptors-shared.R')
+  before <- tools::md5sum(test)
+  parameter_schema_edit(root, function(doc) {
+    doc$paths[['/api/descriptors']]$get$parameters[[1L]]$schema <- list(
+      type = 'integer'
+    )
+    doc
+  })
+  x <- specmill::inspect_client(root)
+  scenario <- x$testing$descriptors$scenarios$shared
+  expect_identical(scenario$inputs, 'blocked')
+  expect_match(scenario$blocked, 'smiles')
+  expect_match(scenario$blocked, 'integer')
+  expect_message(plan <- parameter_generate(root, 'plan'), 'shared is blocked')
+  expect_identical(
+    subset(plan$parameter_rules, method == 'GET')$status,
+    'incompatible'
+  )
+  expect_message(parameter_generate(root, 'apply'), 'shared is blocked')
+  expect_identical(tools::md5sum(test), before)
+  descriptor_policy(
+    root,
+    scenarios = list(
+      other = list(operation = 'GET /api/descriptors', example = 2L)
+    )
+  )
+  expect_error(specmill::inspect_client(root), 'docs example 2 does not exist')
+})
+
+test_that('an inline filler bound to another query must satisfy that destination', {
+  root <- withr::local_tempdir()
+  descriptor_client(root)
+  parameter_schema_edit(root, function(doc) {
+    doc$paths[['/api/descriptors']]$get$parameters[[1L]]$example <- 'CCO'
+    doc
+  })
+  ops <- descriptor_mappings()['GET /api/descriptors']
+  ops[[1L]]$inputs <- NULL
+  names(ops[[1L]]$request$arguments$query$object)[1L] <- 'format'
+  descriptor_policy(root, ops)
+  write_parameter_rules(root, descriptor_rules()['engine'])
+  report <- specmill::inspect_parameters(root)$parameter_rules
+  expect_identical(report$status, 'incomplete')
+  expect_match(report$reason, 'invalid example for smiles')
+})
+
+test_that('inspection also identifies the nested source of a rejected placeholder', {
+  root <- withr::local_tempdir()
+  descriptor_client(root)
+  parameter_schema_edit(root, function(doc) {
+    doc$paths[['/api/descriptors']]$post$requestBody$content[[
+      'application/json'
+    ]]$examples <-
+      list(draft = list(value = list(chemicals = list('CCO'), type = 'TODO')))
+    doc
+  })
+  report <- specmill::inspect_parameters(root)
+  expect_false(subset(report$uses, location == 'body')$has_example)
+  missing <- subset(report$missing, location == 'body' & field == 'example')
+  expect_identical(missing$problem, 'placeholder')
+  expect_identical(missing$evidence_source, 'media_example/draft')
+})
