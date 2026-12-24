@@ -1810,7 +1810,10 @@ trim_line_ends <- function(code) {
 #'   Resolve blocked rows before applying or checking the client.
 #'   Review `public_renames` for changes to named calls, including the
 #'   old and proposed formals, original wire fields and affected files.
-#'   Catalogue `public_name` is preview only. Apply and check reject it.
+#'   A reviewed [public argument rename](https://seanthimons.github.io/specmill/articles/maintenance.html#apply-a-public-argument-rename)
+#'   changes the R interface and generated callers. Original API names,
+#'   locations and serialization stay intact. Apply and check reject blocked
+#'   references and collisions. Migrate client-owned callers separately.
 #'   See [inspect_parameters()] and the [catalogue guide](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions).
 #' @return A list of class `specmill_generation` with files (file/path/action records), schema_changes (changed source hashes, added endpoints, unselected additions, removed endpoints and their previous configured functions), configured operations, excluded operations with reasons, drift, diagnostics, server_diagnostics, mapping_diagnostics, retained_diagnostics, unused_hooks, inventory, retained_sources, and manifest (toolkit version, input hashes, policy versions). Printing separates selected and excluded operations and reports removals and protections. Operations outside a service's include list remain in inventory but are omitted from the excluded summary to avoid repeating other services' endpoints. File actions include write, unchanged, protected, remove, and retained. Check errors on actions other than unchanged or retained.
 #'   A wrapper plan with `sitrep` enabled also includes a `probe_candidates`
@@ -1920,13 +1923,6 @@ generate_client <- function(
   }
   if (!is.null(config)) {
     project <- load_project(root, config, callbacks, absent_overrides)
-    if (mode != 'plan' && any(vapply(
-      project$parameter_rules,
-      function(x) 'public_name' %in% names(x$fields),
-      logical(1)
-    ))) {
-      stop("Catalogue public_name is preview only. Use mode = 'plan' to review named calls.")
-    }
     authentication <- project$authentication
     sitrep <- project$sitrep
     services <- project$services
@@ -2336,7 +2332,7 @@ generate_client <- function(
   owners <- list()
   configured_operations <- list()
   rule_records <- list()
-  prior_defaults <- query_default_history(baseline$parameter_rules)
+  prior_rules <- operation_rule_history(baseline$parameter_rules)
   query_baselines <- Filter(
     function(x) x$operation_id %in% withheld, baseline$query_baselines %or% list()
   )
@@ -2804,7 +2800,7 @@ generate_client <- function(
       } else list()
       rule_records <- c(
         rule_records,
-        operation_rule_records(configured, service, prior_defaults, default_diagnostics)
+        operation_rule_records(configured, service, prior_rules, default_diagnostics)
       )
       if (length(default_diagnostics)) {
         diagnostics <- c(diagnostics, default_diagnostics)
@@ -3562,6 +3558,7 @@ generate_client <- function(
     withheld,
     public_name_context(root, baseline, runtime_definitions), inventory
   )
+  if (mode != 'plan') check_public_renames(rule_snapshot$public_renames)
   blocked_rules <- rule_snapshot$report[rule_snapshot$report$blocked, , drop = FALSE]
   if (mode != 'plan' && nrow(blocked_rules)) {
     stop(

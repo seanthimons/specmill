@@ -69,12 +69,19 @@ test_that('public name preview distinguishes existing named calls and new wrappe
   expect_match(printed, 'lookupDetail.*DTXSID.*dtxsid')
   expect_match(printed, 'breaking')
   expect_identical(parameter_hashes(root), before)
-  expect_error(parameter_generate(root, 'apply'), 'public_name.*preview')
-  expect_error(parameter_generate(root, 'check'), 'public_name.*preview')
+  expect_warning(
+    expect_error(parameter_generate(root, 'check'), 'stale'),
+    'Schema changed'
+  )
   expect_identical(parameter_hashes(root), before)
   client <- parameter_client_env(root)
   expect_identical(names(formals(client$lookupDetail)), 'DTXSID')
   expect_false(exists('lookupCurrent', envir = client, inherits = FALSE))
+  expect_identical(parameter_generate(root, 'apply')$public_renames, names)
+  client <- parameter_client_env(root)
+  expect_identical(names(formals(client$lookupDetail)), 'dtxsid')
+  expect_identical(formals(client$lookupCurrent), formals(client$lookupDetail))
+  parameter_generate(root, 'check')
 })
 
 test_that('unsafe public names do not disappear behind generated suffixes', {
@@ -164,6 +171,9 @@ test_that('unsafe public names do not disappear behind generated suffixes', {
   expect_identical(same$proposed_formals, list(c('dtxsid', 'DTXSID.1')))
   expect_false(same$blocked)
   expect_match(paste(capture.output(print(plan)), collapse = '\n'), 'collision')
+  for (mode in c('apply', 'check')) {
+    expect_error(parameter_generate(root, mode), 'public_name.*collision')
+  }
   expect_identical(parameter_hashes(root), before)
 })
 
@@ -262,6 +272,12 @@ test_that('preview lists dependent calls and flags client-owned and dynamic refe
   expect_match(text, 'request mapping')
   expect_match(text, 'fixed contract')
   expect_match(text, 'check_id')
+  for (mode in c('apply', 'check')) {
+    expect_error(
+      parameter_generate(root, mode),
+      'check_id.*DTXSID.*lookupDetail.*dtxsid'
+    )
+  }
   expect_identical(parameter_hashes(root), before)
 })
 

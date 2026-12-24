@@ -24,6 +24,11 @@ render_contract <- function(operation, spec, contract) {
   ) {
     stop('Supply fixed contract inputs, request, result and response_fixture')
   }
+  contract['inputs'] <- list(renamed_inputs(
+    contract$inputs,
+    spec$argument_renames,
+    operation$id
+  ))
   stopifnot(identical(make.names(spec$package), spec$package))
   if (
     !is.null(operation$paginate) && !identical(contract$inputs$all_pages, FALSE)
@@ -180,6 +185,8 @@ validate_fixed_contract <- function(contract) {
 
 render_fixed_contract <- function(operation, spec, contract) {
   validate_fixed_contract(contract)
+  aliases <- spec$argument_renames
+  inputs <- renamed_inputs(contract$inputs, aliases, operation$id)
   stopifnot(identical(make.names(spec$package), spec$package))
   if (is.null(spec$contracts_file)) {
     stop('Fixed call sequences require contracts_file')
@@ -234,6 +241,16 @@ render_fixed_contract <- function(operation, spec, contract) {
       },
       if (length(contract$environment)) {
         '  withr::local_envvar(unlist(contract$environment, use.names = TRUE))'
+      },
+      # Bind the call at runtime. The original fixture still supplies
+      # every value, expected helper argument and response unchanged.
+      if (!identical(names(inputs), names(contract$inputs))) {
+        c(
+          paste0('  aliases <- ', r_literal(aliases)),
+          '  old <- names(contract$inputs)',
+          '  move <- old %in% names(aliases)',
+          '  names(contract$inputs)[move] <- unname(aliases[old[move]])'
+        )
       },
       if (!is.null(operation$body_name)) {
         paste0(

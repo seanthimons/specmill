@@ -1,7 +1,10 @@
-native_transport_listener <- function(env = parent.frame()) {
+native_transport_listener <- function(
+  env = parent.frame(),
+  header = 'HTTP_X_TEST'
+) {
   port_file <- withr::local_tempfile(.local_envir = env)
   server <- callr::r_bg(
-    function(port_file) {
+    function(port_file, header) {
       port <- httpuv::randomPort()
       request_number <- 0L
       server <- httpuv::startServer(
@@ -18,7 +21,7 @@ native_transport_listener <- function(env = parent.frame()) {
                 request_number = request_number,
                 path = req$PATH_INFO,
                 query = req$QUERY_STRING,
-                parameter_header = req$HTTP_X_TEST,
+                parameter_header = req[[header]],
                 cookie = req$HTTP_COOKIE,
                 key = req$HTTP_API_KEY,
                 authorization = req$HTTP_AUTHORIZATION,
@@ -39,7 +42,7 @@ native_transport_listener <- function(env = parent.frame()) {
         httpuv::service(100)
       }
     },
-    list(port_file = port_file),
+    list(port_file = port_file, header = header),
     supervise = TRUE
   )
   withr::defer(server$kill(), envir = env)

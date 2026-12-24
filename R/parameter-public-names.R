@@ -40,6 +40,14 @@ check_public_name <- function(choice, target, configured, before, after) {
     )
     return(choice)
   }
+  if (
+    name == '.api_validation' ||
+      (name == '.specmill_order' && !is.null(configured$spec$result_order))
+  ) {
+    choice$problem <- 'collision'
+    choice$reason <- paste('Argument collision with generated helper', name)
+    return(choice)
+  }
   conflicts <- before[after == name & before != target$argument]
   if (length(conflicts)) {
     args <- parameter_names(op$parameters)
@@ -69,20 +77,33 @@ check_public_name <- function(choice, target, configured, before, after) {
   choice
 }
 
-preview_public_names <- function(configured, targets, service) {
+apply_public_names <- function(configured, targets, service) {
   op <- configured$operation
-  before <- wrapper_formals(
-    op,
-    configured$spec,
-    query_default_pages(configured, service)
-  )$arguments
+  before <- parameter_names(op$parameters)
   after <- before
   choices <- lapply(targets, public_name_choice, op, service)
+  blocked <- FALSE
   for (key in names(targets)) {
     i <- match(targets[[key]]$argument, before)
     choice <- choices[[key]]
     if (length(i) && !is.na(i) && !is.null(choice$id)) after[i] <- choice$value
   }
+  changed <- before != after
+  aliases <- setNames(after[changed], before[changed])
+  # An author may already have updated parameter_order. Compare the two
+  # signatures in the same order, accepting either spelling for that input.
+  order <- unlist(configured$spec$parameter_order, use.names = FALSE)
+  proposed <- match(order, after)
+  use <- !is.na(proposed) & !order %in% before
+  if (any(use)) {
+    order[use] <- before[proposed[use]]
+  }
+  before <- wrapper_formals(
+    op,
+    list(parameter_order = order),
+    query_default_pages(configured, service)
+  )$arguments
+  after <- renamed_arguments(before, aliases)
   for (key in names(targets)) {
     target <- targets[[key]]
     winner <- check_public_name(
@@ -93,7 +114,10 @@ preview_public_names <- function(configured, targets, service) {
       after
     )
     rows <- parameter_rule_records(op, target, winner)
-    references <- public_name_dependencies(configured, service, target)
+    references <- public_name_dependencies(configured, service, target, aliases)
+    if (!is.null(winner$id) && is.null(winner$problem)) {
+      configured$parameter_sources[[key]]$name <- winner$source
+    }
     for (i in seq_along(rows)) {
       row <- c(rows[[i]], references)
       row$before_formals <- before
@@ -120,10 +144,82 @@ preview_public_names <- function(configured, targets, service) {
         row$reason <- row$unsupported
         row$blocked <- TRUE
       }
+      blocked <- blocked || row$blocked
       configured$parameter_rules <- c(configured$parameter_rules, list(row))
     }
   }
-  configured
+  # Keep an invalid proposal inspectable without rendering a duplicate
+  # formal or letting make.unique() silently resolve a collision.
+  if (blocked || identical(before, after)) {
+    return(configured)
+  }
+  rename_wrapper_arguments(configured, aliases, service)
+}
+
+# Withdrawing a public name can break exactly the same callers as adding
+# one. Compare with the remaining approval, local alias or generated name.
+# The snapshot drops these temporary rows after reporting them.
+removed_public_names <- function(configured, service, prior) {
+  current <- Filter(
+    function(x) x$field == 'public_name',
+    configured$parameter_rules
+  )
+  lost <- prior[!parameter_rule_keys(prior) %in% parameter_rule_keys(current)]
+  if (!length(lost)) {
+    return(list())
+  }
+  op <- configured$operation
+  ids <- vapply(
+    op$parameters,
+    function(p) paste(p$location, p$name),
+    character(1)
+  )
+  public <- parameter_names(op$parameters)
+  formals <- wrapper_formals(
+    op,
+    configured$spec,
+    query_default_pages(configured, service)
+  )$arguments
+  lapply(lost, function(row) {
+    key <- paste(row$location, row$name)
+    i <- match(key, ids)
+    argument <- if (!is.na(i)) public[[i]]
+    active <- parameter_input_record(current, row)
+    target <- list(key = key, index = i, argument = argument)
+    details <- public_name_dependencies(configured, service, target)
+    row[names(details)] <- details
+    row$status <- 'removed'
+    row$wrapper <- op$name
+    row$reason <- row$unsupported %or% 'Rule no longer applies to this argument'
+    row$blocked <- !is.null(row$unsupported)
+    row$before_formals <- row$proposed_formals <- formals
+    row$public_name <- argument
+    row$effective <- argument
+    row$effective_source <- active$effective_source %or%
+      parameter_local_policy(service, op$key, key, argument, 'name')$source %or%
+      'generated'
+    row
+  })
+}
+
+check_public_renames <- function(rows) {
+  blocked <- rows[rows$blocked, , drop = FALSE]
+  if (!nrow(blocked)) {
+    return(invisible())
+  }
+  stop(
+    'Review public_name before applying. ',
+    paste(
+      unique(paste(
+        blocked$operation_id,
+        blocked$source,
+        blocked$reason,
+        ifelse(is.na(blocked$migration), '', blocked$migration)
+      )),
+      collapse = '\n'
+    ),
+    call. = FALSE
+  )
 }
 
 # This context is a lazy argument. Ordinary inventory and generation need
@@ -133,11 +229,16 @@ public_name_context <- function(
   manifest,
   definitions = client_definitions(root)
 ) {
+  applied <- Filter(
+    function(row) row$field == 'public_name' && !is.null(row$effective),
+    manifest$parameter_rules %or% list()
+  )
   list(
     root = root,
     files = manifest$files,
     client_functions = definitions,
     inventory = manifest$schema_inventory,
+    applied = split(applied, vapply(applied, `[[`, character(1), 'use_id')),
     manual = manual_call_sources(root, manifest$files)
   )
 }
@@ -208,7 +309,15 @@ previous_public_wrapper <- function(row, context) {
 public_name_comparison <- function(row, context) {
   found <- previous_public_wrapper(row, context)
   previous <- found$formals
-  old <- if (isTRUE(row$public_name %in% previous)) {
+  # A wrapper can change several arguments in one apply. Recover their
+  # individual identities from the approved fields, never by position.
+  prior <- Find(
+    function(x) identical(x$api, row$api) && x$effective %in% previous,
+    context$applied[[row$use_id]]
+  )
+  old <- if (!is.null(prior)) {
+    prior$effective
+  } else if (isTRUE(row$public_name %in% previous)) {
     row$public_name
   } else if (!length(row$other_locations) && row$name %in% previous) {
     row$name
@@ -227,7 +336,7 @@ public_name_comparison <- function(row, context) {
     'blocked'
   } else if (
     is.null(row$public_name) ||
-      row$status == 'incompatible' ||
+      (row$status == 'incompatible' && is.null(prior)) ||
       isTRUE(found$missing)
   ) {
     'unavailable'
@@ -292,9 +401,12 @@ public_name_comparison <- function(row, context) {
 public_name_report <- function(report, records, context) {
   keys <- parameter_rule_keys(records)
   indices <- match(paste(report$rule_id, report$field, report$use_id), keys)
-  details <- lapply(indices, function(i) {
+  details <- lapply(seq_along(indices), function(j) {
+    i <- indices[[j]]
     if (is.na(i)) {
-      return(list(impact = 'unmatched'))
+      return(list(
+        impact = if (is.na(report$use_id[j])) 'unmatched' else 'removed'
+      ))
     }
     public_name_comparison(records[[i]], context)
   })

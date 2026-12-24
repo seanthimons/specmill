@@ -1,11 +1,24 @@
 # Collect dependency names, never example values, request literals or bodies.
-public_name_dependencies <- function(configured, service, target) {
+public_name_dependencies <- function(
+  configured,
+  service,
+  target,
+  aliases = NULL
+) {
   op <- configured$operation
   spec <- configured$spec
   p <- if (!is.na(target$index)) op$parameters[[target$index]]
   input <- target$argument
   hooks <- spec$hooks[[op$name]]
   request <- spec[['request']]
+  if (!is.null(request) && length(aliases)) {
+    input <- renamed_arguments(input, aliases)
+    spec$request$arguments <- lapply(
+      request$arguments,
+      rename_parameter_binding,
+      aliases
+    )
+  }
   tests <- service$testing
   touches <- function(cases, field) {
     any(vapply(
@@ -60,6 +73,7 @@ public_name_dependencies <- function(configured, service, target) {
   list(
     dependencies = dependencies %or% character(),
     callbacks = unique(callbacks),
+    validator = spec$validate_inputs,
     bindings = mapping$bindings,
     wire_location = mapping$location,
     wire_name = mapping$name,
@@ -171,23 +185,30 @@ manual_call_problem <- function(source, wrapper, argument, formals, proposed) {
   }
 }
 
-callback_reference <- function(definition, argument) {
+callback_reference <- function(definition, argument, validator) {
   if (is.null(definition)) {
     return('unresolved callback')
   }
   expr <- definition$expr[[3L]]
+  # A validator receives the input list directly. A hook receives state
+  # and can save state$params in a local variable before indexing it.
+  inputs <- c('params', if (validator) head(names(definition$expr[[2L]]), 1L))
+  reads_inputs <- function(x) {
+    any(inputs %in% tg_all_call_names(x)) ||
+      (is.call(x) && length(x) >= 3L && identical(x[[3L]], 'params'))
+  }
+  for (assignment in tg_find_calls(expr, c('<-', '='))) {
+    if (is.symbol(assignment[[2L]]) && reads_inputs(assignment[[3L]])) {
+      inputs <- c(inputs, as.character(assignment[[2L]]))
+    }
+  }
   members <- tg_find_calls(expr, c('$', '[[', '['))
   for (x in members) {
     if (length(x) < 3L) {
       next
     }
     receiver <- x[[2L]]
-    if (
-      !'params' %in% tg_all_call_names(receiver) &&
-        !(is.call(receiver) &&
-          length(receiver) >= 3L &&
-          identical(receiver[[3L]], 'params'))
-    ) {
+    if (!reads_inputs(receiver)) {
       next
     }
     if (identical(x[[3L]], quote(expr = ))) {
@@ -209,7 +230,11 @@ public_name_review <- function(row, context, found, old) {
   dependencies <- row$dependencies
   reasons <- character()
   for (name in row$callbacks) {
-    problem <- callback_reference(context$client_functions[[name]], old)
+    problem <- callback_reference(
+      context$client_functions[[name]],
+      old,
+      identical(name, row$validator)
+    )
     if (!is.null(problem)) reasons <- c(reasons, paste(name, problem, old))
   }
   for (file in names(context$manual)) {

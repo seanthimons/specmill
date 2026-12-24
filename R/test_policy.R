@@ -552,6 +552,9 @@ testing_declarations <- function(
   check_inputs <- function(entry, case, where) {
     op <- entry$configured$operation
     spec <- entry$configured$spec
+    if ('inputs' %in% names(case)) {
+      case$inputs <- renamed_inputs(case$inputs, spec$argument_renames, where)
+    }
     mapped <- !is.null(spec[['request']]) ||
       identical(spec$implementation, 'existing')
     if (mapped && !'inputs' %in% names(case)) {
@@ -581,6 +584,7 @@ testing_declarations <- function(
         paste(unknown, collapse = ', ')
       )
     }
+    case
   }
 
   scenarios <- list()
@@ -604,7 +608,7 @@ testing_declarations <- function(
     }
     op <- entry$configured$operation
     spec <- entry$configured$spec
-    check_inputs(entry, scenario, where)
+    scenario <- check_inputs(entry, scenario, where)
     # vcr cannot store multipart parts, so such a recording would fail.
     if (startsWith(op$body_media %or% '', 'multipart/')) {
       stop(

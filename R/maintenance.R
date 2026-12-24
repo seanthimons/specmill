@@ -254,7 +254,9 @@ check_client_hooks <- function(root, config, hooks, callback = 'run_hook') {
 #'   For query defaults, inspect `impact`, `causes`, `masked` and `blocked`
 #'   alongside the last applied values and sources.
 #'   `public_renames` lists the impact of proposed argument names separately,
-#'   including collisions and dependencies that require review.
+#'   including collisions, dependencies and migrations for named callers.
+#'   Scenario inputs reflect the effective public names. Independent request
+#'   and response expectations keep their original fields.
 #' @details This is a read-only structural inspection. Unsupported selections
 #'   remain in coverage totals. Manual exports are listed separately. A present
 #'   test file is not evidence that tests ran or passed.
@@ -295,7 +297,7 @@ inspect_client <- function(
       if (!operation$id %in% history$held) {
         rule_records <- c(
           rule_records,
-          operation_rule_records(configured, service, history$defaults)
+          operation_rule_records(configured, service, history$applied)
         )
       }
       name <- operation$name

@@ -226,33 +226,7 @@ query_default_history <- function(records, observations = NULL) {
   }
   inherited <- vapply(rows, function(x) x$status == 'inherited', logical(1))
   rows <- rows[order(!inherited)]
-  list(
-    operations = split(rows, vapply(rows, `[[`, character(1), 'operation_id')),
-    routes = split(rows, vapply(rows, query_route_key, character(1)))
-  )
-}
-
-query_route_key <- function(op, api = op$api) {
-  paste(api, op$method, op$path)
-}
-
-# A group move and wrapper rename can happen together. Prefer a stable
-# operation ID, then a unique operation within the same API and route.
-prior_query_rows <- function(history, op, api) {
-  rows <- history$operations[[op$operation_id %or% op$id]]
-  if (length(rows) && identical(rows[[1L]]$api, api)) {
-    return(rows)
-  }
-  routes <- history$routes[[query_route_key(op, api)]]
-  if (
-    length(unique(vapply(routes, `[[`, character(1), 'operation_id'))) <= 1L
-  ) {
-    return(routes)
-  }
-  Filter(
-    function(row) identical(row$wrapper, op$wrapper %or% op$name),
-    routes
-  )
+  parameter_rule_index(rows)
 }
 
 # A removed approval can expose another rule, a local setting or a schema
@@ -346,56 +320,4 @@ removed_query_defaults <- function(configured, service, previous, current) {
     result[[length(result) + 1L]] <- row
   }
   result
-}
-
-operation_rule_records <- function(configured, service, history, problems) {
-  rows <- configured$parameter_rules
-  defaults <- Filter(function(x) x$field == 'default', rows)
-  if (!length(defaults) && !length(history)) {
-    return(rows)
-  }
-  previous <- prior_query_rows(
-    history,
-    configured$operation,
-    service$policy$api %or% service$package %or% 'default'
-  )
-  if (!length(defaults) && !length(previous)) {
-    return(rows)
-  }
-  if (missing(problems)) {
-    # inspect_client() has no rendering step. Resolve the same defaults and
-    # validation here. Other callers supply their final diagnostics.
-    op <- configured$operation
-    op$paginate <- query_default_pages(configured, service)
-    problems <- if (
-      is.null(service$prepare) &&
-        !identical(configured$spec$implementation, 'existing')
-    ) {
-      parameter_default_diagnostics(
-        apply_pagination_defaults(op),
-        native_transport = is.null(configured$spec[['request']]),
-        rules = defaults
-      )
-    }
-  }
-  rows <- c(
-    rows,
-    removed_query_defaults(configured, service, previous, defaults)
-  )
-  for (i in seq_along(rows)) {
-    row <- rows[[i]]
-    if (row$field != 'default') {
-      next
-    }
-    problem <- parameter_input_record(problems, row, 'parameter')
-    if (!is.null(problem) && problem$code != 'parameter_default_conflict') {
-      if (row$status == 'removed') {
-        rows[[i]]$blocked <- TRUE
-      } else {
-        rows[[i]]$status <- 'invalid'
-      }
-      rows[[i]]$reason <- problem$reason
-    }
-  }
-  rows
 }

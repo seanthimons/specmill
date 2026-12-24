@@ -52,6 +52,7 @@ no current use. See the \href{https://seanthimons.github.io/specmill/articles/ma
 catalogue changes. Compare \code{previous_formals} and \code{proposed_formals}
 with \code{wire_location} and \code{wire_name}. Review \code{impact}, \code{dependencies},
 \code{blocked}, \code{reason} and \code{migration} before changing named calls.
+A removed approval can also break callers. Check the fallback name.
 \item \code{conflicts} lists different declarations within each \code{parameter_id}.
 Rows with the same \code{field}, \code{layer} and \code{variant} within a parameter
 agree. Compare the typed \code{value} and its \code{state} in the schema and
@@ -114,6 +115,10 @@ A \href{https://seanthimons.github.io/specmill/articles/maintenance.html#preview
 compares with definitions on disk. Existing wrappers may have released
 callers even when no release history is available. The dependency review
 reads local R syntax and configuration without executing client code.
+The \code{uses} table shows the effective public argument and its source.
+\href{https://seanthimons.github.io/specmill/articles/maintenance.html#apply-a-public-argument-rename}{Apply a reviewed name}
+after migrating client-owned references. Generated calls use the public
+name while the transport keeps the original API spelling and location.
 Paging controls are client inputs. Invalid defaults keep their declared
 value and public name for review, with the validation reason in
 \code{default_problem}. A default rejected by generation also marks the operation
