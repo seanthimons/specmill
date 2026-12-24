@@ -71,6 +71,47 @@ sitrep_transport <- function(definition) {
   list(dry_env = variable, override = override)
 }
 
+# A client may have edited the transport after initialization. Compare the
+# function itself, ignoring formatting, without sourcing client code. Companion
+# functions live outside the transport and need not match.
+sitrep_verified_transport <- function(definition) {
+  transport <- sitrep_transport(definition)
+  if (is.null(transport)) {
+    return(NULL)
+  }
+  server <- definition$expr[[2L]]$server
+  if (!is.call(server) || !'url' %in% names(server)) {
+    return(NULL)
+  }
+  url <- server[['url']]
+  if (!is.null(url) && !is.character(url)) {
+    return(NULL)
+  }
+  expected <- request_helper_substitute(
+    request_helper_template(),
+    list(
+      helper = definition$function_name,
+      base_url = url,
+      base_url_override = transport$override,
+      dry_run = transport$dry_env
+    )
+  )
+  expr <- parse(text = expected, keep.source = FALSE)[[1L]][[3L]]
+  if (identical(expr, definition$expr)) transport
+}
+
+# curl normalizes abbreviated IPv4 and expanded IPv6. An IPv4-mapped
+# address can still have either dotted or hexadecimal spelling.
+sitrep_local_target <- function(url) {
+  host <- base::tolower(base::sub('[.]$', '', curl::curl_parse_url(url)$host))
+  base::grepl('(^|[.])localhost$|[.]local$|^(0|127)[.]|^169[.]254[.]', host) ||
+    base::grepl('^\\[(::1?\\]|fe[89ab][0-9a-f]:)', host) ||
+    base::grepl(
+      '^\\[::(ffff:)?((0|127|169[.]254)[.]|([0-9a-f]{1,2}|7f[0-9a-f]{2}|a9fe):|[0-9a-f]{1,4}\\])',
+      host
+    )
+}
+
 sitrep_service <- function(service, operations, definitions) {
   settings <- lapply(operations, function(op) {
     merge_settings(service$defaults, service$operations[[op$key]] %or% list())
@@ -104,6 +145,7 @@ sitrep_service <- function(service, operations, definitions) {
     if (is.null(op$server_resolver)) transport$override %or% op$server$url
   }))
   if (length(urls) == 1L && valid_server_url(urls[[1L]])) {
+    result$local_only <- sitrep_local_target(urls[[1L]])
     result$source <- if (is.null(transport$override)) 'default' else 'override'
   }
   result
@@ -133,7 +175,10 @@ render_sitrep <- function(project, operations, definitions) {
         function(op) identical(op$service, service$id),
         operations
       )
-      sitrep_service(service, selected, definitions)
+      c(
+        list(api = service$policy$api %or% project$package),
+        sitrep_service(service, selected, definitions)
+      )
     }
   )
   # Only reviewed identifiers can be shown, never free-form labels or URLs.
@@ -142,15 +187,57 @@ render_sitrep <- function(project, operations, definitions) {
       'sitrep requires simple service IDs using letters, digits, dot, dash or underscore'
     )
   }
+  transports <- list()
+  if (length(project$sitrep$probes)) {
+    helpers <- unique(vapply(
+      operations,
+      function(op) {
+        service <- project$services[[op$service]]
+        service$operations[[op$key]]$helper %or%
+          service$defaults$helper %or%
+          service$helper
+      },
+      character(1)
+    ))
+    transports <- lapply(definitions[helpers], sitrep_verified_transport)
+  }
   settings <- list(
     credentials = sort(unique(unname(variables)), method = 'radix'),
-    services = services
+    services = services,
+    probes = lapply(
+      project$sitrep$probes,
+      sitrep_probe_spec,
+      project = project,
+      operations = operations,
+      transports = transports
+    )
   )
   template <- file_text(system.file(
     'templates/sitrep.R',
     package = 'specmill',
     mustWork = TRUE
   ))
+  template <- sub(
+    'LOCAL_TARGET',
+    paste(deparse(sitrep_local_target), collapse = '\n  '),
+    template,
+    fixed = TRUE
+  )
+  if (length(settings$probes)) {
+    probes <- file_text(system.file(
+      'templates/sitrep-probes.R',
+      package = 'specmill',
+      mustWork = TRUE
+    ))
+    template <- sub('# APPROVED_PROBES', probes, template, fixed = TRUE)
+  } else {
+    template <- sub('  # APPROVED_PROBES\n', '', template, fixed = TRUE)
+  }
   template <- gsub('CLIENT_PREFIX', project$package, template, fixed = TRUE)
-  sub('SITREP_SETTINGS', r_literal(settings), template, fixed = TRUE)
+  trim_line_ends(sub(
+    'SITREP_SETTINGS',
+    r_literal(settings),
+    template,
+    fixed = TRUE
+  ))
 }

@@ -91,7 +91,9 @@ for the combined recipe, compatibility checks, and query-secret limits.
 Run `catalogueclient::catalogueclient_sitrep()` for an offline report of the
 installed version, request settings, target sources and credential presence.
 The function returns the report invisibly. It writes a log only when you
-supply `log_file`. For existing projects and error hints see
+supply `log_file`. An explicit `online = TRUE` runs only
+[author-approved probes](https://seanthimons.github.io/specmill/articles/troubleshooting.html#approve-service-probes).
+A base URL HEAD establishes reachability only. For existing projects and error hints see
 [client diagnostics](https://seanthimons.github.io/specmill/articles/troubleshooting.html#client-diagnostics).
 
 ## Generated client request controls
