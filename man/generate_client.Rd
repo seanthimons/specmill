@@ -69,6 +69,13 @@ establish complete schema support or passing tests. Adoption accepts only
 individually reviewed current hashes and does not override lifecycle or
 mixed-file protection.
 }
+\section{Shared parameter policy}{
+
+\code{parameter_rules} reports the applicable catalogue fields, effective
+sources, exceptions, incompatible inputs and changes since wrapper apply.
+See \code{\link[=inspect_parameters]{inspect_parameters()}} and the \href{https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions}{catalogue guide}.
+}
+
 \section{Portable generated output}{
 
 Generated R, Rd and contract-test filenames are limited to 100 bytes including

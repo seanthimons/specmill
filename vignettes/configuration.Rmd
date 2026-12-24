@@ -142,6 +142,13 @@ opaque in that view; unrelated validation failures still block generation.
 
 ## Project file: specmill.yml
 
+### Reviewed parameter catalogue
+
+Set `parameters_file: apis/parameters.yml` to share reviewed wording across
+compatible wrappers in a project, API or group. The file is optional.
+See [share parameter descriptions](maintenance.html#share-parameter-descriptions)
+for the MeSH example, matching criteria and precedence.
+
 ### Schema validation
 
 Generation requires validation by default. Each schema is checked locally

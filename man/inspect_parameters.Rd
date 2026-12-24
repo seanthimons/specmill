@@ -32,6 +32,11 @@ inapplicable. Check \code{status} before treating a use as a public argument.
 \item \code{operations} includes the selection status and reason for each
 service and route, including excluded routes and parsing failures
 with no reliable input records.
+\item \code{parameter_rules} compares the optional catalogue with the last
+wrapper apply. Each row identifies the rule, field, status and change.
+Compare \code{value} and \code{source} with \code{effective}, \code{effective_source},
+\code{previous} and \code{previous_source}. A removed or unmatched rule may have
+no current use. See the \href{https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions}{catalogue guide}.
 \item \code{conflicts} lists different declarations within each \code{parameter_id}.
 Rows with the same \code{field}, \code{layer} and \code{variant} within a parameter
 agree. Compare the typed \code{value} and its \code{state} in the schema and

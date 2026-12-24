@@ -29,6 +29,13 @@ Resolve local schemas and service policies from an explicit client root without 
 \details{
 Paths inside project and service YAML resolve against root. Services require unique IDs, local schema selectors, and a client helper name. Unknown fields, invalid types, unsafe paths, executable YAML tags, unresolved callbacks, and invalid selectors fail. callback_files are fingerprinted inputs, not sourced scripts.
 }
+\section{Shared parameter policy}{
+
+A project can name a reviewed YAML catalogue with \code{parameters_file}.
+Its path is relative to \code{root} and is tracked among the generation inputs.
+See \href{https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions}{share parameter descriptions}.
+}
+
 \seealso{
 \href{https://seanthimons.github.io/specmill/articles/configuration.html}{Step-by-step guide}.
 }

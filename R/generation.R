@@ -1771,6 +1771,10 @@ trim_line_ends <- function(code) {
 #' @param prune Optional, opt-in removal of owned output; the default preserves it. Operation identities (\verb{<service id> <METHOD> <path>}) remove that operation's R file, tests and help page (within the selected `artifacts`), regenerate `NAMESPACE` when documentation is generated, and drop its ownership records; the identity may name a service since removed from the configuration, and an enrolled deferral identity also matches the retired owner of the same route. An operation that is still generated, owns no output, or shares a file with other operations is refused. `"all"` removes every manifest-owned, unmodified output after an \verb{Are you sure? [y/N]} prompt. Edited and unowned files are never deleted. Plan and check never write. See the maintenance vignette.
 #' @param confirm Only for `prune = "all"`: `TRUE` skips the prompt (needed in non-interactive sessions), `FALSE` cancels, `NULL` (default) asks interactively and aborts when not interactive.
 #' @param absent_overrides `"error"` (default) stops when `names`, `operations`, `selection.include` or `routes` keys name an operation missing from the schema. `"warn"` lists those keys in a warning and skips them, for running a configuration against an older or staging schema without editing its YAML. See the maintenance vignette.
+#' @section Shared parameter policy:
+#'   `parameter_rules` reports the applicable catalogue fields, effective
+#'   sources, exceptions, incompatible inputs and changes since wrapper apply.
+#'   See [inspect_parameters()] and the [catalogue guide](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions).
 #' @return A list of class `specmill_generation` with files (file/path/action records), schema_changes (changed source hashes, added endpoints, unselected additions, removed endpoints and their previous configured functions), configured operations, excluded operations with reasons, drift, diagnostics, server_diagnostics, mapping_diagnostics, retained_diagnostics, unused_hooks, inventory, retained_sources, and manifest (toolkit version, input hashes, policy versions). Printing separates selected and excluded operations and reports removals and protections. Operations outside a service's include list remain in inventory but are omitted from the excluded summary to avoid repeating other services' endpoints. File actions include write, unchanged, protected, remove, and retained. Check errors on actions other than unchanged or retained.
 #' @details Supply exactly one of spec and config. Check is the default and errors
 #'   when reconciled output is stale or protected; plan returns file actions
@@ -2283,6 +2287,7 @@ generate_client <- function(
   desired <- list()
   owners <- list()
   configured_operations <- list()
+  rule_records <- list()
   default_blocked_ids <- character()
   retained_sources <- character()
   source_names <- list()
@@ -2298,6 +2303,7 @@ generate_client <- function(
     renderer <- service$renderer %or% render_operation
     for (op in parsed[[i]]$operations) {
       configured <- configure_operation(op, service)
+      rule_records <- c(rule_records, configured$parameter_rules)
       op <- configured$operation
       if (
         !is.null(op$response_cache) &&
@@ -3128,6 +3134,7 @@ generate_client <- function(
     'id'
   )
   grouped_rename_ids <- character()
+  protected_groups <- list()
   for (file in names(source_names)) {
     path <- project_path(root, file)
     if (!file.exists(path)) {
@@ -3165,7 +3172,20 @@ generate_client <- function(
       length(extra_names) ||
         length(expressions) != length(definitions)
     ) {
-      stop('Mixed file contains undeclared definitions or other code: ', file)
+      # Show lost rule matches in a read-only plan. Retiring a wrapper
+      # from a shared file still requires separate review before any write.
+      if (mode == 'plan' && length(extra_names) &&
+          length(expressions) == length(definitions) &&
+          length(baseline$parameter_rules) &&
+          identical(output_hash(path), previous[[file]]$hash) &&
+          removed_rule_wrappers(extra_names, previous[[file]], baseline, schema_changes)) {
+        protected_groups[[file]] <- paste(
+          'Review retired wrappers before rewriting this grouped file:',
+          paste(extra_names, collapse = ', ')
+        )
+      } else {
+        stop('Mixed file contains undeclared definitions or other code: ', file)
+      }
     }
   }
   if (!is.null(authentication)) {
@@ -3471,6 +3491,15 @@ generate_client <- function(
     as.character(names(final_deferrals)),
     method = 'radix'
   )]
+  rule_snapshot <- parameter_rule_snapshot(
+    if (!is.null(config)) project$parameter_rules,
+    rule_records,
+    baseline$parameter_rules,
+    withheld
+  )
+  if ('wrappers' %in% artifacts && !is.null(config)) {
+    attr(desired, 'parameter_rules') <- rule_snapshot$records
+  }
   attr(desired, 'schema_inventory') <- schema_inventory
   source_importers <- importer_source_provenance(schema_files, schema_labels, services)
   attr(desired, 'importers') <- source_importers
@@ -3605,6 +3634,16 @@ generate_client <- function(
     },
     validate = validate_inputs
   )
+  if (length(protected_groups)) {
+    result <- lapply(result, function(entry) {
+      reason <- protected_groups[[entry$file]]
+      if (!is.null(reason)) {
+        entry$action <- 'protected'
+        entry$reason <- reason
+      }
+      entry
+    })
+  }
   if (
     mode == 'check' &&
       any(vapply(
@@ -3629,6 +3668,7 @@ generate_client <- function(
     list(
       files = result,
       schema_changes = schema_changes,
+      parameter_rules = rule_snapshot$report,
       deferrals = deferral_report,
       excluded = Filter(
         function(x) {
@@ -3683,6 +3723,9 @@ generate_client <- function(
 print.specmill_generation <- function(x, ...) {
   for (change in x$schema_changes) {
     cat(format_schema_change(change), '\n\n')
+  }
+  if (isTRUE(nrow(x$parameter_rules) > 0L)) {
+    print_parameter_rules(x$parameter_rules)
   }
   if (length(x$validation)) {
     cat('Schema validation\n')

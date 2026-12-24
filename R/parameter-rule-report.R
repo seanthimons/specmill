@@ -1,0 +1,236 @@
+# Inspection has no enrollment or clearance request. Use the same contract
+# fingerprint and retry decision as generation for a stored deferral.
+parameter_rule_history <- function(project) {
+  file <- project_path(project$root, '.specmill/manifest.json')
+  baseline <- if (file.exists(file)) jsonlite::read_json(file) else list()
+  saved <- baseline$parameter_rules %or% list()
+  list(
+    saved = saved,
+    held = character(),
+    deferrals = if (length(saved) || length(project$parameter_rules)) {
+      baseline$deferrals
+    }
+  )
+}
+
+inspect_rule_deferrals <- function(history, inventory, root) {
+  if (!length(history$deferrals)) {
+    return(history)
+  }
+  # Deferrals can predate the catalogue. A removed route is no longer in
+  # this inventory, even when the source file and its enrollment remain.
+  for (entry in inventory) {
+    record <- history$deferrals[[entry$id]]
+    if (!is.list(record)) {
+      next
+    }
+    if (!identical(record$source, substring(entry$source, nchar(root) + 2L))) {
+      next
+    }
+    fingerprint <- tryCatch(
+      operation_fingerprint(entry$source, record$key),
+      error = function(e) NULL
+    )
+    if (deferral_state(record, fingerprint, FALSE)$state != 'retry') {
+      history$held <- c(history$held, entry$id)
+    }
+  }
+  history
+}
+
+# A deferred wrapper retains the help it had at the last successful apply.
+# Do not resolve competing or newly edited rules against a withheld wrapper.
+inspect_parameter_configuration <- function(op, service, history) {
+  if (!op$id %in% history$held) {
+    return(configure_operation(op, service))
+  }
+  service$parameter_rules <- list()
+  result <- configure_operation(op, service)
+  for (row in history$saved) {
+    if (
+      identical(row$operation_id, op$id) &&
+        row$field == 'description' &&
+        !is.null(row$public_name) &&
+        !is.null(row$effective)
+    ) {
+      key <- paste(row$location, row$name)
+      result$spec$docs$parameters[[row$public_name]] <- row$effective
+      result$parameter_sources[[key]]$description <- row$effective_source
+    }
+  }
+  result
+}
+
+parameter_rule_keys <- function(records) {
+  vapply(
+    records,
+    function(x) paste(x$rule_id, x$field, x$use_id),
+    character(1)
+  )
+}
+
+parameter_rule_snapshot <- function(rules, records, saved, held) {
+  saved <- saved %or% list()
+  retained <- Filter(function(x) x$operation_id %in% held, saved)
+  records <- c(records, retained)
+  if (length(records)) {
+    key <- parameter_rule_keys(records)
+    records <- unname(records[order(key, method = 'radix')])
+  }
+  report <- parameter_rule_report(rules, records, saved)
+  deferred <- report$operation_id %in% held
+  report$status[deferred] <- 'deferred'
+  report$reason[deferred] <- 'Kept the last applied wrapper'
+  list(records = records %or% list(), report = report)
+}
+
+# Keep only the applied declarations in the manifest. Transient comparisons
+# are computed from that snapshot, never written back as new observations.
+parameter_rule_report <- function(rules, records, baseline) {
+  current <- setNames(records, parameter_rule_keys(records))
+  previous <- setNames(baseline, parameter_rule_keys(baseline))
+  rows <- lapply(union(names(current), names(previous)), function(key) {
+    now <- current[[key]]
+    old <- previous[[key]]
+    if (is.null(now)) {
+      now <- old
+      now$status <- 'removed'
+      now$reason <- 'Rule or matching input no longer present'
+      now$effective <- now$effective_source <- NULL
+      change <- 'lost'
+    } else if (is.null(old)) {
+      change <- if (now$status == 'incompatible') 'incompatible' else 'new'
+    } else if (old$status != 'incompatible' && now$status == 'incompatible') {
+      change <- 'lost'
+    } else if (old$status == 'incompatible' && now$status != 'incompatible') {
+      change <- 'new'
+    } else {
+      change <- if (identical(old, now)) 'unchanged' else 'changed'
+    }
+    now$change <- change
+    now$previous <- old$effective
+    now$previous_source <- old$effective_source
+    now
+  })
+  matched <- vapply(
+    Filter(function(x) x$status != 'incompatible', records),
+    `[[`,
+    character(1),
+    'rule_id'
+  )
+  for (rule in rules[setdiff(names(rules), matched)]) {
+    for (field in names(rule$fields)) {
+      rows[[length(rows) + 1L]] <- list(
+        rule_id = rule$id,
+        field = field,
+        api = rule$api,
+        service = rule$group,
+        location = rule$location,
+        type = rule$type,
+        required = rule$required,
+        status = 'unmatched',
+        change = 'unmatched',
+        reason = 'No compatible uses',
+        source = schema_location(rule$at, field),
+        value = rule$fields[[field]]
+      )
+    }
+  }
+  columns <- c(
+    'rule_id',
+    'field',
+    'status',
+    'change',
+    'reason',
+    'api',
+    'service',
+    'operation_id',
+    'use_id',
+    'method',
+    'path',
+    'wrapper',
+    'location',
+    'name',
+    'public_name',
+    'type',
+    'source',
+    'effective_source',
+    'previous_source'
+  )
+  result <- as.data.frame(
+    setNames(
+      lapply(columns, function(field) {
+        vapply(
+          rows,
+          function(row) row[[field]] %or% NA_character_,
+          character(1),
+          USE.NAMES = FALSE
+        )
+      }),
+      columns
+    ),
+    stringsAsFactors = FALSE
+  )
+  result$required <- vapply(rows, function(x) x$required %or% NA, logical(1))
+  for (field in c('value', 'effective', 'previous')) {
+    result[[field]] <- lapply(rows, `[[`, field)
+  }
+  result <- result[
+    order(result$rule_id, result$field, result$use_id, method = 'radix'),
+    ,
+    drop = FALSE
+  ]
+  rownames(result) <- NULL
+  result
+}
+
+print_parameter_rules <- function(rows) {
+  cat('Parameter rules\n')
+  for (i in seq_len(nrow(rows))) {
+    x <- rows[i, ]
+    target <- if (!is.na(x$wrapper)) {
+      paste0(x$wrapper, ' (', x$location, ' ', x$name, ')')
+    } else {
+      'no matching wrapper'
+    }
+    cat(
+      '  ',
+      x$rule_id,
+      ' / ',
+      x$field,
+      ' / ',
+      x$change,
+      ' / ',
+      x$status,
+      '  ',
+      target,
+      if (nzchar(x$reason)) paste0('  ', x$reason),
+      '\n    ',
+      x$source,
+      sep = ''
+    )
+    if (!is.na(x$effective_source) && x$source != x$effective_source) {
+      cat('  effective source ', x$effective_source, sep = '')
+    }
+    if (!is.null(x$effective[[1L]])) {
+      cat('  ', r_literal(x$effective[[1L]]), sep = '')
+    }
+    cat('\n')
+  }
+}
+
+# Account for every unexpected definition using both the last applied rule
+# identity and the independent schema-removal report for its wrapper.
+removed_rule_wrappers <- function(extra, owner, baseline, changes) {
+  ids <- unlist(owner$operations, use.names = FALSE)
+  previous <- Filter(
+    function(x) x$operation_id %in% ids,
+    baseline$parameter_rules
+  )
+  recorded <- vapply(previous, `[[`, character(1), 'wrapper')
+  removed <- unlist(
+    lapply(changes, `[[`, 'affected_functions'),
+    use.names = FALSE
+  )
+  all(extra %in% intersect(removed, recorded))
+}
