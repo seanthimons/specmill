@@ -1,6 +1,6 @@
 # Inherited pagination applies only where its parameter exists; an operation-level
 # setting must fit. Paging is explicit: nothing is inferred from parameter names.
-pagination_settings <- function(operation, pagination, explicit) {
+pagination_settings <- function(operation, pagination, explicit, check_start = TRUE) {
   if (!length(pagination)) {
     return(NULL)
   }
@@ -96,9 +96,11 @@ pagination_settings <- function(operation, pagination, explicit) {
     )
   }
   if (
-    !cursor &&
+    check_start &&
+      !cursor &&
       !required &&
       is.null(pagination[['start']]) &&
+      is.null(p$default_rule) &&
       is.null(parameter_default(p))
   ) {
     stop(
@@ -164,10 +166,11 @@ pagination_settings <- function(operation, pagination, explicit) {
 }
 
 pagination_default_field <- function(p, pg) {
-  if (is.null(pg$start)) {
-    return(NULL)
-  }
-  if (identical(p$name, pg$parameter) && identical(p$location, pg$location)) {
+  if (
+    !is.null(pg$start) &&
+      identical(p$name, pg$parameter) &&
+      identical(p$location, pg$location)
+  ) {
     return('start')
   }
   if (
@@ -181,7 +184,7 @@ pagination_default_field <- function(p, pg) {
 }
 
 apply_pagination_defaults <- function(op) {
-  if (!is.null(op$paginate$start)) {
+  if (!is.null(op$paginate)) {
     for (index in seq_along(op$parameters)) {
       field <- pagination_default_field(op$parameters[[index]], op$paginate)
       if (!is.null(field)) {
@@ -1776,6 +1779,9 @@ trim_line_ends <- function(code) {
 #'   sources, exceptions, incompatible inputs and changes since wrapper apply.
 #'   An incomplete shared example includes a reason and produces no help call.
 #'   An operation's own documentation examples keep their order and inputs.
+#'   A reviewed `default` changes what an optional query argument sends when
+#'   omitted. Plan shows the previous and proposed values and their sources.
+#'   Resolve blocked rows before applying or checking the client.
 #'   See [inspect_parameters()] and the [catalogue guide](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions).
 #' @return A list of class `specmill_generation` with files (file/path/action records), schema_changes (changed source hashes, added endpoints, unselected additions, removed endpoints and their previous configured functions), configured operations, excluded operations with reasons, drift, diagnostics, server_diagnostics, mapping_diagnostics, retained_diagnostics, unused_hooks, inventory, retained_sources, and manifest (toolkit version, input hashes, policy versions). Printing separates selected and excluded operations and reports removals and protections. Operations outside a service's include list remain in inventory but are omitted from the excluded summary to avoid repeating other services' endpoints. File actions include write, unchanged, protected, remove, and retained. Check errors on actions other than unchanged or retained.
 #'   A wrapper plan with `sitrep` enabled also includes a `probe_candidates`
@@ -2294,7 +2300,8 @@ generate_client <- function(
   owners <- list()
   configured_operations <- list()
   rule_records <- list()
-  default_blocked_ids <- character()
+  prior_defaults <- query_default_history(baseline$parameter_rules)
+  default_blocked <- list()
   retained_sources <- character()
   source_names <- list()
   portable_rename_ids <- character()
@@ -2309,7 +2316,6 @@ generate_client <- function(
     renderer <- service$renderer %or% render_operation
     for (op in parsed[[i]]$operations) {
       configured <- configure_operation(op, service)
-      rule_records <- c(rule_records, configured$parameter_rules)
       op <- configured$operation
       if (
         !is.null(op$response_cache) &&
@@ -2788,9 +2794,16 @@ generate_client <- function(
         parameter_default_diagnostics(op,
           native_transport = is.null(operation_spec[['request']]))
       } else list()
+      rule_records <- c(
+        rule_records,
+        operation_rule_records(configured, service, prior_defaults[[op$id]], default_diagnostics)
+      )
       if (length(default_diagnostics)) {
         diagnostics <- c(diagnostics, default_diagnostics)
-        default_blocked_ids <- union(default_blocked_ids, op$id)
+        prior <- if (length(baseline$schema_inventory) && length(op$source) == 1L) {
+          baseline$schema_inventory[[schema_label(op$source)]]$functions[[op$key]]
+        }
+        default_blocked[[op$id]] <- unique(c(op$name, unlist(prior)))
         for (j in seq_along(inventory)) {
           if (identical(inventory[[j]]$id, op$id)) {
             inventory[[j]]$status <- 'unsupported'
@@ -3014,6 +3027,17 @@ generate_client <- function(
       }
     }
   }
+  if (mode != 'plan' && length(default_blocked)) {
+    errors <- Filter(function(x) x$id %in% names(default_blocked), diagnostics)
+    stop(
+      'Invalid selected operation defaults. ',
+      paste(
+        vapply(errors, function(x) paste(x$id, x$reason), character(1)),
+        collapse = '\n'
+      ),
+      call. = FALSE
+    )
+  }
   if (length(uncached)) {
     # An inherited response_cache never blocks generation, so say what it skipped.
     warning(
@@ -3031,6 +3055,12 @@ generate_client <- function(
   }
   absorb_retries()
   if (!is.null(config) && 'tests' %in% artifacts) {
+    # A blocked operation has no renderable entry. Keep its scenarios in
+    # the read-only plan, without enrolling it as a deferred operation.
+    held_names <- unlist(
+      lapply(deferral_records[intersect(withheld, names(deferral_records))], `[[`, 'functions'),
+      use.names = FALSE
+    )
     replay <- replay_outputs(
       root,
       services,
@@ -3038,11 +3068,8 @@ generate_client <- function(
       testing_entries,
       runtime_definitions,
       authentication,
-      unlist(
-        lapply(deferral_records[intersect(withheld, names(deferral_records))], `[[`, 'functions'),
-        use.names = FALSE
-      ),
-      withheld,
+      c(held_names, unlist(default_blocked, use.names = FALSE)),
+      union(withheld, names(default_blocked)),
       previous
     )
     for (file in names(replay$files)) {
@@ -3132,7 +3159,7 @@ generate_client <- function(
   portable_rename_ids <- union(portable_rename_ids, unlist(lapply(
     previous[portable_moves], `[[`, 'operations'), use.names = FALSE))
   named_ids <- union(named_ids, portable_rename_ids)
-  named_ids <- setdiff(named_ids, default_blocked_ids)
+  named_ids <- setdiff(named_ids, names(default_blocked))
   excluded <- vapply(
     Filter(function(x) x$status == 'excluded', inventory),
     `[[`,
@@ -3178,15 +3205,26 @@ generate_client <- function(
       length(extra_names) ||
         length(expressions) != length(definitions)
     ) {
-      # Show lost rule matches in a read-only plan. Retiring a wrapper
-      # from a shared file still requires separate review before any write.
-      if (mode == 'plan' && length(extra_names) &&
+      # Account for blocked operations alongside retired ones. A read-only
+      # plan may explain an owned group, but must never adopt unknown code.
+      blocked <- intersect(
+        extra_names,
+        unlist(default_blocked[unlist(previous[[file]]$operations)], use.names = FALSE)
+      )
+      retired <- setdiff(extra_names, blocked)
+      if (
+        mode == 'plan' && length(extra_names) &&
           length(expressions) == length(definitions) &&
-          length(baseline$parameter_rules) &&
           identical(output_hash(path), previous[[file]]$hash) &&
-          removed_rule_wrappers(extra_names, previous[[file]], baseline, schema_changes)) {
+          (!length(retired) || (length(baseline$parameter_rules) &&
+            removed_rule_wrappers(retired, previous[[file]], baseline, schema_changes)))
+      ) {
         protected_groups[[file]] <- paste(
-          'Review retired wrappers before rewriting this grouped file:',
+          if (length(blocked)) {
+            'Resolve invalid defaults before rewriting this grouped file:'
+          } else {
+            'Review retired wrappers before rewriting this grouped file:'
+          },
           paste(extra_names, collapse = ', ')
         )
       } else {
@@ -3509,6 +3547,17 @@ generate_client <- function(
     baseline$parameter_rules,
     withheld
   )
+  blocked_rules <- rule_snapshot$report[rule_snapshot$report$blocked, , drop = FALSE]
+  if (mode != 'plan' && nrow(blocked_rules)) {
+    stop(
+      'Review changed query defaults before applying. ',
+      paste(
+        blocked_rules$operation_id, blocked_rules$source, blocked_rules$reason,
+        collapse = '\n'
+      ),
+      call. = FALSE
+    )
+  }
   if ('wrappers' %in% artifacts && !is.null(config)) {
     attr(desired, 'parameter_rules') <- rule_snapshot$records
   }

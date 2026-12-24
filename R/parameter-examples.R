@@ -148,15 +148,9 @@ example_input <- function(op, p, name, choice, target, encode) {
       return(list(problem = 'credential'))
     }
     choice <- inline_parameter_example(p, op)
-  } else if (
-    !is.null(choice$value) &&
-      (is.list(choice$value) != identical(p$schema$type, 'array') ||
-        !is.null(names(choice$value)))
-  ) {
-    return(list(
-      problem = 'invalid',
-      reason = 'Expected a matching scalar or sequence'
-    ))
+  } else {
+    shape <- parameter_rule_shape_problem(choice$value, p)
+    if (!is.null(shape)) return(list(problem = 'invalid', reason = shape))
   }
   if (!is.null(choice$problem)) {
     return(choice)

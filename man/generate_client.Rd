@@ -78,6 +78,9 @@ mixed-file protection.
 sources, exceptions, incompatible inputs and changes since wrapper apply.
 An incomplete shared example includes a reason and produces no help call.
 An operation's own documentation examples keep their order and inputs.
+A reviewed \code{default} changes what an optional query argument sends when
+omitted. Plan shows the previous and proposed values and their sources.
+Resolve blocked rows before applying or checking the client.
 See \code{\link[=inspect_parameters]{inspect_parameters()}} and the \href{https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions}{catalogue guide}.
 }
 

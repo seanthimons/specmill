@@ -28,7 +28,8 @@ read_parameter_rules <- function(root, file) {
           'items',
           'required',
           'description',
-          'example'
+          'example',
+          'default'
         ),
         at
       )
@@ -72,14 +73,21 @@ read_parameter_rules <- function(root, file) {
         stop(at, '/required must be true or false')
       }
       values <- config_data(rule[intersect(
-        c('description', 'example'),
+        c('description', 'example', 'default'),
         names(rule)
       )])
       if (!length(values)) {
-        stop(at, ': supply a description or example')
+        stop(at, ': supply a description, example or default')
       }
       if (location == 'client' && !identical(names(values), 'example')) {
         stop(at, '/location client supports example only')
+      }
+      if (
+        'default' %in%
+          names(values) &&
+          (location != 'query' || isTRUE(rule$required))
+      ) {
+        stop(at, '/default is only available for optional query parameters')
       }
       if ('description' %in% names(values)) {
         text <- config_string(values$description, paste0(at, '/description'))
@@ -113,7 +121,25 @@ parameter_rules_for_service <- function(rules, api, group) {
   )
 }
 
-parameter_rule_mismatch <- function(rule, p) {
+# YAML distinguishes a scalar from a sequence even when the latter would
+# become a length-one vector in R. Check the shape before vector conversion.
+parameter_rule_shape_problem <- function(value, p) {
+  if (
+    !is.null(value) &&
+      (is.list(value) != identical(p$schema$type, 'array') ||
+        !is.null(names(value)))
+  ) {
+    return('Expected a matching scalar or sequence')
+  }
+  # R vectors have no NULL element. Flattening one here would silently
+  # shorten the request even if the schema permits nullable array items.
+  if (is.list(value) && any(vapply(value, is.null, logical(1)))) {
+    return('A parameter vector cannot represent a null element')
+  }
+  NULL
+}
+
+parameter_rule_mismatch <- function(rule, p, field = NULL) {
   schema <- p$validation_schema %or% p$schema
   if (!identical(schema$type, rule$type)) {
     return(paste(
@@ -138,29 +164,33 @@ parameter_rule_mismatch <- function(rule, p) {
   ) {
     return('Requiredness differs from the approved rule')
   }
+  if (identical(field, 'default') && isTRUE(p$required)) {
+    return('Only optional query parameters can inherit a default')
+  }
   NULL
 }
 
 # Walk the actual layers before merge_settings() erases their boundaries.
 # Local YAML wins ties at the same scope. More specific policy wins by field.
-parameter_local_description <- function(service, key, identity, public) {
+parameter_local_policy <- function(service, key, identity, public, field) {
   layers <- parameter_layers(service, key)
   for (i in seq_along(layers)) {
     layer <- layers[[i]]
-    text <- layer$docs$parameters[[public]]
-    if (!is.null(text)) {
+    settings <- layer$parameters[[identity]]
+    if (field == 'description' && !is.null(layer$docs$parameters[[public]])) {
       path <- c('docs', 'parameters', public)
+      value <- layer$docs$parameters[[public]]
+    } else if (field %in% names(settings)) {
+      path <- c('parameters', identity, field)
+      value <- config_data(settings[[field]])
     } else {
-      text <- layer$parameters[[identity]]$description
-      path <- c('parameters', identity, 'description')
+      next
     }
-    if (!is.null(text)) {
-      return(list(
-        rank = c(4L, service$setting_sources$ranks)[[i]],
-        source = Reduce(schema_location, path, init = names(layers)[[i]]),
-        value = text
-      ))
-    }
+    return(list(
+      rank = c(4L, service$setting_sources$ranks)[[i]],
+      source = Reduce(schema_location, path, init = names(layers)[[i]]),
+      value = value
+    ))
   }
   NULL
 }
@@ -276,7 +306,7 @@ parameter_rule_targets <- function(op, declared, service, field) {
     key <- identity(p)
     i <- match(key, inputs)
     argument <- if (!is.na(i)) public[[i]]
-    problems <- lapply(rules, parameter_rule_mismatch, p = p)
+    problems <- lapply(rules, parameter_rule_mismatch, p = p, field = field)
     unavailable <- if (isTRUE(op$explicit_inputs) && p$location != 'client') {
       'Explicit public interface'
     } else if (is.na(i)) {
@@ -357,7 +387,7 @@ apply_parameter_rules <- function(configured, declared, service) {
     argument <- target$argument
     winner <- NULL
     if (length(target$eligible) && is.null(target$unavailable)) {
-      local <- parameter_local_description(service, op$key, key, argument)
+      local <- parameter_local_policy(service, op$key, key, argument, field)
       winner <- parameter_rule_choice(
         target$eligible,
         field,
@@ -396,6 +426,10 @@ apply_parameter_rules <- function(configured, declared, service) {
   targets <- parameter_rule_targets(op, declared, service, 'example')
   if (length(targets)) {
     configured <- apply_parameter_examples(configured, targets, service)
+  }
+  targets <- parameter_rule_targets(op, declared, service, 'default')
+  if (length(targets)) {
+    configured <- apply_parameter_defaults(configured, targets, service)
   }
   configured
 }
