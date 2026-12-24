@@ -40,6 +40,7 @@ reference:
   contents:
   - inspect_client
   - inspect_parameters
+  - propose_parameters
   - regeneration_report
   - verify_adoption
   - propose_mappings
