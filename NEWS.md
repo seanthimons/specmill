@@ -1,3 +1,25 @@
+## specmill 0.5.7 (2026-12-24)
+
+#### New features
+
+- run approved credential-free sitrep probes with bounded transport
+  ([3024f0a](https://github.com/seanthimons/specmill/tree/3024f0a18e54ef5ad22f6f95b191f8dac720fadc))
+
+#### Bug fixes
+
+- preserve offline target sources and suppress resolver stderr
+  ([487bba3](https://github.com/seanthimons/specmill/tree/487bba307e8d4765d4e97f0dcd73f3be2ad6f61c))
+- verify probe targets and retain partial HTTP evidence
+  ([bfc4708](https://github.com/seanthimons/specmill/tree/bfc4708136bf3e9afd88039d047c1e1478390942))
+
+#### Tests
+
+- publish complete localhost ports before sending requests
+  ([0379098](https://github.com/seanthimons/specmill/tree/03790982e212096d05063dbeada238610daddcac))
+
+Full set of changes:
+[`v0.5.6...v0.5.7`](https://github.com/seanthimons/specmill/compare/v0.5.6...v0.5.7)
+
 ## specmill 0.5.6 (2026-12-23)
 
 Full set of changes:
