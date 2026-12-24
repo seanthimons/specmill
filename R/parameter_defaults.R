@@ -63,6 +63,17 @@ parameter_encoder <- function() {
   }
 }
 
+# Catalogue rows and diagnostics refer to the original field, even when
+# the wrapper gives it a different public name.
+parameter_input_record <- function(records, p, name = 'name') {
+  Find(
+    function(x) {
+      identical(x$location, p$location) && identical(x[[name]], p$name)
+    },
+    records
+  )
+}
+
 parameter_default_diagnostics <- function(
   operation,
   native_transport = TRUE,
@@ -83,10 +94,7 @@ parameter_default_diagnostics <- function(
       next
     }
     origin <- if ('public_default' %in% names(p)) 'configuration' else 'schema'
-    conflict <- Find(
-      function(x) x$location == p$location && x$name == p$name,
-      conflicts
-    )
+    conflict <- parameter_input_record(conflicts, p)
     rule <- conflict$effective_source %or% p$default_rule
     if (!is.null(rule)) {
       origin <- 'catalogue'

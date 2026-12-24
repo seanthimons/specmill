@@ -43,7 +43,8 @@ and \code{effective_state} distinguish explicit null, omission and values.
 \code{masked} identifies a changed upstream default hidden by policy.
 Compare \code{previous_schema_default} with \code{schema_default} and their
 \verb{_state} columns, \code{previous_constraints} with \code{constraints},
-and the prior and current scope, type and requiredness.
+\code{previous_serialization} with \code{serialization}, and the prior and
+current scope, type and requiredness.
 \code{blocked} flags changes that prevent apply and check.
 A removed or unmatched rule may have
 no current use. See the \href{https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions}{catalogue guide}.
@@ -95,9 +96,10 @@ For a \href{https://seanthimons.github.io/specmill/articles/maintenance.html#sha
 Incomplete calls appear in \code{parameter_rules} with reasons. Credential and
 unmatched example rules withhold their values.
 A \href{https://seanthimons.github.io/specmill/articles/maintenance.html#share-query-defaults}{shared query default}
-applies only to optional query parameters. On the first match,
-\code{parameter_rules} compares it with the local or schema default.
-Later plans compare with the last wrapper apply. A rule can set an explicit
+applies only to optional query parameters. \code{parameter_rules} compares
+it with the last applied wrapper, even on a first match. For a new use
+or a client without that history, the comparison starts from the local
+or schema default. A rule can set an explicit
 null to omit the field or supply a value such as zero or false.
 \href{https://seanthimons.github.io/specmill/articles/maintenance.html#review-defaults-after-a-schema-update}{Review defaults after an update}.
 Earlier manifests may lack upstream bounds or defaults behind local

@@ -101,19 +101,25 @@ parameter_rule_keys <- function(records) {
 parameter_rule_snapshot <- function(
   rules,
   records,
-  saved,
+  manifest,
   held,
   context,
   inventory
 ) {
-  saved <- saved %or% list()
+  saved <- manifest$parameter_rules %or% list()
   retained <- Filter(function(x) x$operation_id %in% held, saved)
   records <- c(records, retained)
   if (length(records)) {
     key <- parameter_rule_keys(records)
     records <- unname(records[order(key, method = 'radix')])
   }
-  report <- parameter_rule_report(rules, records, saved, inventory)
+  report <- parameter_rule_report(
+    rules,
+    records,
+    saved,
+    inventory,
+    manifest$query_baselines
+  )
   records <- Filter(function(x) x$status != 'removed', records)
   deferred <- report$operation_id %in% held
   report$status[deferred] <- 'deferred'
@@ -131,10 +137,16 @@ parameter_rule_snapshot <- function(
 
 # Keep only the applied declarations in the manifest. Transient comparisons
 # are computed from that snapshot, never written back as new observations.
-parameter_rule_report <- function(rules, records, baseline, inventory) {
+parameter_rule_report <- function(
+  rules,
+  records,
+  baseline,
+  inventory,
+  observations
+) {
   current <- setNames(records, parameter_rule_keys(records))
   previous <- setNames(baseline, parameter_rule_keys(baseline))
-  applied <- query_default_history(baseline)
+  applied <- query_default_history(baseline, observations)
   rows <- lapply(union(names(current), names(previous)), function(key) {
     now <- current[[key]]
     old <- previous[[key]]
@@ -185,9 +197,9 @@ parameter_rule_report <- function(rules, records, baseline, inventory) {
     now$change <- change
     prior <- old
     if (now$field == 'default') {
-      old <- Find(
-        function(x) x$location == now$location && x$name == now$name,
-        prior_query_rows(applied, now, now$api)
+      old <- parameter_input_record(
+        prior_query_rows(applied, now, now$api),
+        now
       )
     }
     if (is.null(old)) {
@@ -302,6 +314,8 @@ parameter_rule_report <- function(rules, records, baseline, inventory) {
     'previous_schema_default',
     'constraints',
     'previous_constraints',
+    'serialization',
+    'previous_serialization',
     'causes'
   )) {
     result[[field]] <- lapply(rows, `[[`, field)

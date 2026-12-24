@@ -380,7 +380,7 @@ inspect_client <- function(
   }
   manual <- setdiff(intersect(exports, names(definitions)), selected_names)
   rule_snapshot <- parameter_rule_snapshot(
-    project$parameter_rules, rule_records, history$saved, history$held,
+    project$parameter_rules, rule_records, history$manifest, history$held,
     public_name_context(root, history$manifest, definitions), inventory
   )
   list(

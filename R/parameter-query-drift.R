@@ -31,6 +31,13 @@ query_default_contract <- function(p, rule, state) {
     scope = scope,
     state = parameter_state(schema, 'default'),
     value = schema[['default']],
+    serialization = if (isTRUE(schema$type %in% c('array', 'object'))) {
+      list(
+        style = p$style %or% 'form',
+        explode = p$explode %or% TRUE,
+        collection_format = p$collection_format
+      )
+    },
     constraints = if (length(fields)) parameter_shape_evidence(schema[fields])
   )
 }
@@ -64,6 +71,37 @@ query_request_value <- function(state, value) {
   list(state = state, value = value)
 }
 
+# A different array encoding can send the same bytes for one element.
+# Compare with the shipped encoder only when the encoding changed.
+query_request_unchanged <- function(row) {
+  same <- same_parameter_value(
+    query_request_value(row$previous_state, row$previous),
+    query_request_value(row$effective_state, row$effective)
+  )
+  if (
+    !same ||
+      !identical(row$effective_state, 'value') ||
+      !'serialization' %in% row$causes
+  ) {
+    return(same)
+  }
+  encode <- parameter_encoder()
+  wire <- function(serialization) {
+    encode(
+      row$effective,
+      c(
+        list(
+          name = row$name,
+          location = 'query',
+          schema = list(type = row$type)
+        ),
+        serialization
+      )
+    )
+  }
+  identical(wire(row$previous_serialization), wire(row$serialization))
+}
+
 query_default_review <- function(row, rule, prior, applied) {
   # An unrelated new input may be incompatible. A previously inherited
   # default must not disappear until the author resolves that use.
@@ -88,6 +126,8 @@ query_default_review <- function(row, rule, prior, applied) {
   row$schema_default_state <- after$state
   row$previous_constraints <- before$constraints
   row$constraints <- after$constraints
+  row$previous_serialization <- before$serialization
+  row$serialization <- after$serialization
   row$previous_scope <- prior$contract$scope
   row$scope <- query_default_scope(rule)
   row$previous_type <- applied$type
@@ -115,6 +155,13 @@ query_default_review <- function(row, rule, prior, applied) {
     if (!is.null(applied) && applied$required != row$required) 'requiredness',
     if (schema_changed) 'schema default',
     if (
+      !is.null(before$serialization) &&
+        !is.null(after$serialization) &&
+        !identical(before$serialization, after$serialization)
+    ) {
+      'serialization'
+    },
+    if (
       !is.null(applied$contract) &&
         known(before) &&
         known(after) &&
@@ -131,12 +178,7 @@ query_default_review <- function(row, rule, prior, applied) {
     'blocked'
   } else if (is.null(row$effective_state)) {
     'removed'
-  } else if (
-    same_parameter_value(
-      query_request_value(row$previous_state, row$previous),
-      query_request_value(row$effective_state, row$effective)
-    )
-  ) {
+  } else if (query_request_unchanged(row)) {
     'unchanged'
   } else {
     'request'
@@ -157,9 +199,9 @@ print_query_drift <- function(x, label) {
       sep = ''
     )
   }
-  if ('constraints' %in% x$causes[[1L]]) {
-    before <- x$previous_constraints[[1L]]
-    after <- x$constraints[[1L]]
+  for (field in intersect(x$causes[[1L]], c('constraints', 'serialization'))) {
+    before <- x[[paste0('previous_', field)]][[1L]]
+    after <- x[[field]][[1L]]
     for (key in union(names(before), names(after))) {
       if (!same_parameter_value(before[[key]], after[[key]])) {
         cat(

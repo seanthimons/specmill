@@ -637,7 +637,8 @@ parameter_operation_uses <- function(
 #'     `masked` identifies a changed upstream default hidden by policy.
 #'     Compare `previous_schema_default` with `schema_default` and their
 #'     `_state` columns, `previous_constraints` with `constraints`,
-#'     and the prior and current scope, type and requiredness.
+#'     `previous_serialization` with `serialization`, and the prior and
+#'     current scope, type and requiredness.
 #'     `blocked` flags changes that prevent apply and check.
 #'     A removed or unmatched rule may have
 #'     no current use. See the [catalogue guide](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions).
@@ -683,9 +684,10 @@ parameter_operation_uses <- function(
 #' Incomplete calls appear in `parameter_rules` with reasons. Credential and
 #' unmatched example rules withhold their values.
 #' A [shared query default](https://seanthimons.github.io/specmill/articles/maintenance.html#share-query-defaults)
-#' applies only to optional query parameters. On the first match,
-#' `parameter_rules` compares it with the local or schema default.
-#' Later plans compare with the last wrapper apply. A rule can set an explicit
+#' applies only to optional query parameters. `parameter_rules` compares
+#' it with the last applied wrapper, even on a first match. For a new use
+#' or a client without that history, the comparison starts from the local
+#' or schema default. A rule can set an explicit
 #' null to omit the field or supply a value such as zero or false.
 #' [Review defaults after an update](https://seanthimons.github.io/specmill/articles/maintenance.html#review-defaults-after-a-schema-update).
 #' Earlier manifests may lack upstream bounds or defaults behind local
@@ -880,7 +882,7 @@ inspect_parameters <- function(
   ]
   rownames(routes) <- NULL
   rule_snapshot <- parameter_rule_snapshot(
-    project$parameter_rules, rule_records, history$saved, history$held,
+    project$parameter_rules, rule_records, history$manifest, history$held,
     public_name_context(project$root, history$manifest), inventory
   )
   c(

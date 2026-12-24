@@ -134,6 +134,11 @@ apply_parameter_defaults <- function(configured, targets, service) {
   targets <- lapply(targets, query_default_target, configured, service, pages)
   for (target in targets) {
     winner <- target$winner
+    if (identical(winner$problem, 'ambiguous')) {
+      # Mark the disputed start without choosing a value. Pagination must
+      # let default validation report both rules before it demands a start.
+      op$parameters[[target$index]]$default_rule <- winner$source
+    }
     if (is.null(winner$id)) {
       next
     }
@@ -151,10 +156,71 @@ apply_parameter_defaults <- function(configured, targets, service) {
   configured
 }
 
+# An existing wrapper can enter the catalogue in the same edit that
+# changes the schema. Save its actual fallback before the first match.
+# Keep these observations separate from approvals so they never create
+# lost matches, block a write or count as a reviewed rule.
+unruled_query_defaults <- function(op, configured, service) {
+  if (
+    isTRUE(op$explicit_inputs) ||
+      !is.null(service$prepare) ||
+      identical(configured$spec$implementation, 'existing')
+  ) {
+    return(list())
+  }
+  defaults <- Filter(
+    function(x) x$field == 'default',
+    configured$parameter_rules
+  )
+  rows <- list()
+  public <- parameter_names(op$parameters)
+  for (i in seq_along(op$parameters)) {
+    p <- op$parameters[[i]]
+    if (
+      p$location != 'query' || !is.null(parameter_input_record(defaults, p))
+    ) {
+      next
+    }
+    target <- list(
+      key = paste('query', p$name),
+      index = i,
+      argument = public[[i]]
+    )
+    fallback <- query_default_target(
+      target,
+      configured,
+      service,
+      op$paginate
+    )$baseline
+    rows[[length(rows) + 1L]] <- list(
+      api = service$policy$api %or% service$package %or% 'default',
+      service = op$service,
+      operation_id = op$id,
+      method = op$method,
+      path = op$path,
+      wrapper = op$name,
+      location = 'query',
+      name = p$name,
+      type = paste(p$schema$type %or% 'unknown', collapse = '|'),
+      required = isTRUE(p$required),
+      status = if (fallback$source %in% c('schema', 'none')) {
+        'baseline'
+      } else {
+        'exception'
+      },
+      effective = fallback$value,
+      effective_state = fallback$state,
+      effective_source = fallback$source,
+      contract = query_default_contract(p, NULL, fallback$state)
+    )
+  }
+  rows
+}
+
 # A use can have several matching rules, but the applied wrapper has only
 # one default. Prefer its winning record when the rule ID changes.
-query_default_history <- function(records) {
-  rows <- Filter(function(x) x$field == 'default', records)
+query_default_history <- function(records, observations = NULL) {
+  rows <- c(Filter(function(x) x$field == 'default', records), observations)
   if (!length(rows)) {
     return(list())
   }
@@ -162,24 +228,30 @@ query_default_history <- function(records) {
   rows <- rows[order(!inherited)]
   list(
     operations = split(rows, vapply(rows, `[[`, character(1), 'operation_id')),
-    wrappers = split(rows, vapply(rows, `[[`, character(1), 'wrapper'))
+    routes = split(rows, vapply(rows, query_route_key, character(1)))
   )
 }
 
-# After a group move the operation ID changes. Pair a prior wrapper only
-# within the same API and exact route. A shared field spelling is not enough.
+query_route_key <- function(op, api = op$api) {
+  paste(api, op$method, op$path)
+}
+
+# A group move and wrapper rename can happen together. Prefer a stable
+# operation ID, then a unique operation within the same API and route.
 prior_query_rows <- function(history, op, api) {
   rows <- history$operations[[op$operation_id %or% op$id]]
-  if (length(rows)) {
+  if (length(rows) && identical(rows[[1L]]$api, api)) {
     return(rows)
   }
+  routes <- history$routes[[query_route_key(op, api)]]
+  if (
+    length(unique(vapply(routes, `[[`, character(1), 'operation_id'))) <= 1L
+  ) {
+    return(routes)
+  }
   Filter(
-    function(row) {
-      identical(row$api, api) &&
-        identical(row$method, op$method) &&
-        identical(row$path, op$path)
-    },
-    history$wrappers[[op$wrapper %or% op$name]]
+    function(row) identical(row$wrapper, op$wrapper %or% op$name),
+    routes
   )
 }
 
@@ -242,10 +314,7 @@ removed_query_defaults <- function(configured, service, previous, current) {
       result[[length(result) + 1L]] <- row
       next
     }
-    now <- Find(
-      function(x) x$location == row$location && x$name == row$name,
-      current
-    )
+    now <- parameter_input_record(current, row)
     if (is.null(now)) {
       target <- list(key = key, index = i, argument = public[[i]])
       fallback <- query_default_target(
@@ -309,21 +378,24 @@ operation_rule_records <- function(configured, service, history, problems) {
       )
     }
   }
+  rows <- c(
+    rows,
+    removed_query_defaults(configured, service, previous, defaults)
+  )
   for (i in seq_along(rows)) {
     row <- rows[[i]]
     if (row$field != 'default') {
       next
     }
-    problem <- Find(
-      function(x) {
-        identical(row$location, x$location) && identical(row$name, x$parameter)
-      },
-      problems
-    )
+    problem <- parameter_input_record(problems, row, 'parameter')
     if (!is.null(problem) && problem$code != 'parameter_default_conflict') {
-      rows[[i]]$status <- 'invalid'
+      if (row$status == 'removed') {
+        rows[[i]]$blocked <- TRUE
+      } else {
+        rows[[i]]$status <- 'invalid'
+      }
       rows[[i]]$reason <- problem$reason
     }
   }
-  c(rows, removed_query_defaults(configured, service, previous, defaults))
+  rows
 }
