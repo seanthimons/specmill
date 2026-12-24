@@ -1,7 +1,5 @@
-native_transport_acceptance <- function(extra_checks = NULL) {
-  root <- tempfile('native-transport-')
-  port_file <- tempfile('transport-port-')
-  on.exit(unlink(c(root, port_file), recursive = TRUE), add = TRUE)
+native_transport_listener <- function(env = parent.frame()) {
+  port_file <- withr::local_tempfile(.local_envir = env)
   server <- callr::r_bg(
     function(port_file) {
       port <- httpuv::randomPort()
@@ -34,7 +32,9 @@ native_transport_acceptance <- function(extra_checks = NULL) {
         })
       )
       on.exit(server$stop(), add = TRUE)
-      writeLines(as.character(port), port_file)
+      pending <- paste0(port_file, '.pending')
+      writeLines(as.character(port), pending)
+      stopifnot(file.rename(pending, port_file))
       repeat {
         httpuv::service(100)
       }
@@ -42,7 +42,7 @@ native_transport_acceptance <- function(extra_checks = NULL) {
     list(port_file = port_file),
     supervise = TRUE
   )
-  on.exit(server$kill(), add = TRUE)
+  withr::defer(server$kill(), envir = env)
   for (i in seq_len(200L)) {
     if (file.exists(port_file)) {
       break
@@ -52,9 +52,17 @@ native_transport_acceptance <- function(extra_checks = NULL) {
     }
     Sys.sleep(0.05)
   }
-  stopifnot(file.exists(port_file))
+  port <- as.integer(readLines(port_file))
+  stopifnot(length(port) == 1L, !is.na(port))
+  paste0('http://127.0.0.1:', port)
+}
+
+native_transport_acceptance <- function(extra_checks = NULL) {
+  root <- tempfile('native-transport-')
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  url <- native_transport_listener()
   # Authentication has its own HTTP contracts; isolate native serialization here.
-  schema <- file.path(dirname(port_file), paste0(basename(port_file), '.json'))
+  schema <- tempfile('transport-', fileext = '.json')
   on.exit(unlink(schema), add = TRUE)
   document <- jsonlite::read_json(system.file(
     'configuration/petstore.json',
@@ -78,7 +86,7 @@ native_transport_acceptance <- function(extra_checks = NULL) {
       email = 'test@example.org'
     ),
     license = 'MIT + file LICENSE',
-    base_url = paste0('http://127.0.0.1:', readLines(port_file)),
+    base_url = url,
     naming = 'tag_prefix'
   )
   result <- specmill::generate_client(

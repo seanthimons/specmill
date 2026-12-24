@@ -3,12 +3,14 @@
 parameter_client <- function(
   root,
   schema = test_path('fixtures', 'parameters', 'mesh.swagger.json'),
-  package = 'mesh'
+  package = 'mesh',
+  companions = character()
 ) {
   specmill::initialize_client(
     root,
     schema,
     package = package,
+    companions = companions,
     title = 'Parameter review',
     author = list(
       given = 'Test',

@@ -337,7 +337,7 @@ parameter_use <- function(
     } else if (isTRUE(p$pagination_control)) {
       origin(c('pagination', p$name), 'generated')
     } else {
-      field_origin('default')
+      p$default_rule %or% field_origin('default')
     }
     if (client && source == 'none') default_state <- 'absent'
   }
@@ -624,7 +624,10 @@ parameter_operation_uses <- function(
 #'   * `parameter_rules` compares the optional catalogue with the last
 #'     wrapper apply. Each row identifies the rule, field, status and change.
 #'     Compare `value` and `source` with `effective`, `effective_source`,
-#'     `previous` and `previous_source`. A removed or unmatched rule may have
+#'     `previous` and `previous_source`. For query defaults, `previous_state`
+#'     and `effective_state` distinguish explicit null, omission and values.
+#'     `blocked` flags changes that prevent apply and check.
+#'     A removed or unmatched rule may have
 #'     no current use. See the [catalogue guide](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions).
 #'   * `conflicts` lists different declarations within each `parameter_id`.
 #'     Rows with the same `field`, `layer` and `variant` within a parameter
@@ -663,6 +666,11 @@ parameter_operation_uses <- function(
 #' `reviewed_examples_source` points to each argument's rule or inline evidence.
 #' Incomplete calls appear in `parameter_rules` with reasons. Credential and
 #' unmatched example rules withhold their values.
+#' A [shared query default](https://seanthimons.github.io/specmill/articles/maintenance.html#share-query-defaults)
+#' applies only to optional query parameters. On the first match,
+#' `parameter_rules` compares it with the local or schema default.
+#' Later plans compare with the last wrapper apply. A rule can set an explicit
+#' null to omit the field or supply a value such as zero or false.
 #' `example_evidence` records each reviewed and inline candidate with its
 #' source and any validation problem. `has_example` means at least one
 #' usable value was declared. A declared default, an enum member and a

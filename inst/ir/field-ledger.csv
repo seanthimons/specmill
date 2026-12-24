@@ -84,6 +84,7 @@ parameter,collection_format,neutral,operations[].parameters[].collection_format,
 parameter,public_name,policy,,configure_operation parameter override
 parameter,public_required,policy,,configure_operation parameter override
 parameter,public_default,policy,,configure_operation parameter override
+parameter,default_rule,policy,,Source of the approved query default
 parameter,public_env,policy,,configure_operation parameter override
 parameter,public_type,policy,,configure_operation extra_parameters
 parameter,missing_as_null,policy,,configure_operation extra_parameters and inputs

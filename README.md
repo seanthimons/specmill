@@ -80,9 +80,11 @@ with the `conflicts`, `missing` and `overrides` views.
 Use [`propose_parameters(root)`](https://seanthimons.github.io/specmill/articles/maintenance.html#propose-parameter-groups)
 to review groups suggested by spelling or description, entirely offline.
 Use an optional reviewed catalogue to
-[share a description](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions)
-or [build complete example calls](https://seanthimons.github.io/specmill/articles/maintenance.html#share-example-values).
-Check `plan$parameter_rules` for new matches and exceptions.
+[share a description](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions),
+[build complete example calls](https://seanthimons.github.io/specmill/articles/maintenance.html#share-example-values)
+or [set optional query defaults](https://seanthimons.github.io/specmill/articles/maintenance.html#share-query-defaults).
+Review `plan$parameter_rules` for new matches, exceptions and changes to
+requests when callers omit an argument.
 
 ## Adapt incomplete API schemas
 

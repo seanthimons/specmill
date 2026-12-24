@@ -55,6 +55,18 @@ inspect_parameter_configuration <- function(op, service, history) {
     if (row$field == 'description' && !is.null(row$effective)) {
       result$spec$docs$parameters[[row$public_name]] <- row$effective
       result$parameter_sources[[key]]$description <- row$effective_source
+    } else if (row$field == 'default' && row$status == 'inherited') {
+      params <- result$operation$parameters
+      i <- match(
+        key,
+        vapply(params, function(p) paste(p$location, p$name), character(1))
+      )
+      if (!is.na(i)) {
+        result$operation$parameters[[i]]['public_default'] <- list(
+          row$effective
+        )
+        result$operation$parameters[[i]]$default_rule <- row$source
+      }
     } else if (row$field == 'example' && row$status == 'inherited') {
       inputs[[row$public_name]] <- row$effective
       result$parameter_sources[[key]]$example <- row$effective_source
@@ -107,7 +119,7 @@ parameter_rule_report <- function(rules, records, baseline) {
       now <- old
       now$status <- 'removed'
       now$reason <- 'Rule or matching input no longer present'
-      now$effective <- now$effective_source <- NULL
+      now$effective <- now$effective_source <- now$effective_state <- NULL
       change <- 'lost'
     } else if (is.null(old)) {
       change <- if (now$status == 'incompatible') 'incompatible' else 'new'
@@ -122,8 +134,23 @@ parameter_rule_report <- function(rules, records, baseline) {
       change <- if (same) 'unchanged' else 'changed'
     }
     now$change <- change
-    now$previous <- old$effective
-    now$previous_source <- old$effective_source
+    # A new, unrelated shape does not inherit. Losing a default that users
+    # already relied on needs a replacement policy before the next write.
+    if (now$field == 'default') {
+      now$blocked <- now$status == 'invalid' ||
+        (identical(old$status, 'inherited') &&
+          now$status == 'incompatible' &&
+          isTRUE(now$effective_source %in% c('schema', 'none')))
+    }
+    if (is.null(old)) {
+      now$previous <- now$baseline$value
+      now$previous_source <- now$baseline$source
+      now$previous_state <- now$baseline$state
+    } else {
+      now$previous <- old$effective
+      now$previous_source <- old$effective_source
+      now$previous_state <- old$effective_state
+    }
     now
   })
   matched <- vapply(
@@ -147,7 +174,7 @@ parameter_rule_report <- function(rules, records, baseline) {
         reason = 'No compatible uses',
         source = schema_location(rule$at, field),
         # An unmatched selector has no binding to establish credential safety.
-        value = if (field != 'example') rule$fields[[field]]
+        value = if (field == 'description') rule$fields[[field]]
       )
     }
   }
@@ -170,7 +197,10 @@ parameter_rule_report <- function(rules, records, baseline) {
     'type',
     'source',
     'effective_source',
-    'previous_source'
+    'previous_source',
+    'value_state',
+    'previous_state',
+    'effective_state'
   )
   result <- as.data.frame(
     setNames(
@@ -187,6 +217,7 @@ parameter_rule_report <- function(rules, records, baseline) {
     stringsAsFactors = FALSE
   )
   result$required <- vapply(rows, function(x) x$required %or% NA, logical(1))
+  result$blocked <- vapply(rows, function(x) isTRUE(x$blocked), logical(1))
   for (field in c('value', 'effective', 'previous')) {
     result[[field]] <- lapply(rows, `[[`, field)
   }
@@ -217,6 +248,7 @@ print_parameter_rules <- function(rows) {
       x$change,
       ' / ',
       x$status,
+      if (x$blocked) ' / blocked',
       '  ',
       target,
       if (nzchar(x$reason)) paste0('  ', x$reason),
@@ -227,7 +259,27 @@ print_parameter_rules <- function(rows) {
     if (!is.na(x$effective_source) && x$source != x$effective_source) {
       cat('  effective source ', x$effective_source, sep = '')
     }
-    if (!is.null(x$effective[[1L]])) {
+    if (x$field == 'default') {
+      label <- function(value, state) {
+        if (!is.null(value)) {
+          r_literal(value)
+        } else if (is.na(state)) {
+          'unavailable'
+        } else {
+          state
+        }
+      }
+      cat(
+        '  ',
+        label(x$previous[[1L]], x$previous_state),
+        ' -> ',
+        label(x$effective[[1L]], x$effective_state),
+        sep = ''
+      )
+      if (!is.na(x$previous_source)) {
+        cat('  previous source ', x$previous_source, sep = '')
+      }
+    } else if (!is.null(x$effective[[1L]])) {
       cat('  ', r_literal(x$effective[[1L]]), sep = '')
     }
     cat('\n')

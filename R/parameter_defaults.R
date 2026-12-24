@@ -75,6 +75,10 @@ parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
       next
     }
     origin <- if ('public_default' %in% names(p)) 'configuration' else 'schema'
+    rule <- p$default_rule
+    if (!is.null(rule)) {
+      origin <- 'catalogue'
+    }
     value <- if ('public_default' %in% names(p)) {
       p$public_default
     } else {
@@ -88,6 +92,10 @@ parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
     phase <- 'schema'
     error <- tryCatch(
       {
+        if (!is.null(rule)) {
+          shape <- parameter_rule_shape_problem(value, p)
+          if (!is.null(shape)) stop(shape)
+        }
         parameter_values(
           setNames(list(value), p$name),
           setNames(list(p$validation_schema %or% p$schema), p$name),
@@ -99,7 +107,7 @@ parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
         value <- parameter_default(p)
         phase <- 'transport'
         check_empty_query(p, value)
-        if (native_transport) {
+        if (native_transport || !is.null(rule)) {
           if (is.null(encode)) {
             encode <- parameter_encoder()
           }
@@ -129,7 +137,9 @@ parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
       } else {
         p$source_location %or% '#'
       },
-      configuration_setting = if (origin == 'configuration') {
+      configuration_setting = if (!is.null(rule)) {
+        rule
+      } else if (origin == 'configuration') {
         paste0('parameters["', p$location, ' ', p$name, '"].default')
       } else {
         NULL
@@ -141,12 +151,14 @@ parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
         p$location,
         ' parameter ',
         p$name,
+        if (!is.null(rule)) paste0(' from ', rule),
         ' (',
         substr(r_literal(value), 1L, 160L),
         '): ',
         conditionMessage(error)
       ),
       guidance = paste0(
+        if (!is.null(rule)) paste0('Review ', rule, '. '),
         'Set an explicit valid default or NULL omission with parameters["',
         p$location,
         ' ',

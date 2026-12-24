@@ -35,7 +35,10 @@ with no reliable input records.
 \item \code{parameter_rules} compares the optional catalogue with the last
 wrapper apply. Each row identifies the rule, field, status and change.
 Compare \code{value} and \code{source} with \code{effective}, \code{effective_source},
-\code{previous} and \code{previous_source}. A removed or unmatched rule may have
+\code{previous} and \code{previous_source}. For query defaults, \code{previous_state}
+and \code{effective_state} distinguish explicit null, omission and values.
+\code{blocked} flags changes that prevent apply and check.
+A removed or unmatched rule may have
 no current use. See the \href{https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions}{catalogue guide}.
 \item \code{conflicts} lists different declarations within each \code{parameter_id}.
 Rows with the same \code{field}, \code{layer} and \code{variant} within a parameter
@@ -80,6 +83,11 @@ For a \href{https://seanthimons.github.io/specmill/articles/maintenance.html#sha
 \code{reviewed_examples_source} points to each argument's rule or inline evidence.
 Incomplete calls appear in \code{parameter_rules} with reasons. Credential and
 unmatched example rules withhold their values.
+A \href{https://seanthimons.github.io/specmill/articles/maintenance.html#share-query-defaults}{shared query default}
+applies only to optional query parameters. On the first match,
+\code{parameter_rules} compares it with the local or schema default.
+Later plans compare with the last wrapper apply. A rule can set an explicit
+null to omit the field or supply a value such as zero or false.
 \code{example_evidence} records each reviewed and inline candidate with its
 source and any validation problem. \code{has_example} means at least one
 usable value was declared. A declared default, an enum member and a

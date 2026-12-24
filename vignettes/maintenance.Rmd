@@ -486,6 +486,101 @@ On a native wrapper, a [testing scenario](testing.html) can select the
 complete call with `example: 1`. Give a scenario explicit `inputs` to
 keep its request independent of the shared example.
 
+### Share query defaults
+
+Return to the [MeSH lookup group](#share-parameter-descriptions). Suppose
+the package should request 25 matches when the caller omits `limit`.
+The schema specifies 10. Keep the help example at 5. With
+`parameters_file: apis/parameters.yml` in `specmill.yml`, use the following
+catalogue. The last two rules supply the required inputs for the examples.
+
+```yaml
+rules:
+  lookup_limit:
+    scope: {api: mesh, group: lookup}
+    location: query
+    names: [limit]
+    type: integer
+    required: false
+    description: Number of matches to return.
+    default: 25
+    example: 5
+  lookup_label:
+    scope: {api: mesh, group: lookup}
+    location: query
+    names: [label]
+    type: string
+    required: true
+    example: vitamin C
+  lookup_descriptor:
+    scope: {api: mesh, group: lookup}
+    location: query
+    names: [descriptor]
+    type: string
+    required: true
+    example: D000001
+```
+
+Inspect the affected wrappers before writing files.
+
+```{r parameter-default-plan, eval=FALSE}
+plan <- specmill::generate_client(root, config = 'specmill.yml', mode = 'plan')
+changes <- subset(plan$parameter_rules, field == 'default')
+changes[c('wrapper', 'public_name', 'status', 'change', 'blocked',
+          'previous', 'previous_state', 'previous_source',
+          'effective', 'effective_state', 'effective_source', 'reason')]
+```
+
+The first plan compares the rule with the local or schema default.
+`lookupDescriptors`, `lookupPairs` and `lookupTerms` change from 10 to
+25. `sparqlQuery` stays at 1000. After applying, the next plan compares
+with the last applied rule for each input. A new compatible lookup inherits
+automatically. Inspect `source` to find the exact rule field and
+`effective_source` to see where a more specific setting won.
+
+Defaults follow the [same precedence](#share-parameter-descriptions) as
+descriptions. Operation settings take priority, followed by group, API,
+project and schema. At each scope an existing YAML setting wins a tie.
+To keep the pair lookup at 7, merge this exception into `apis/lookup.yml`.
+The key uses the original query name even if the R argument is `rows`.
+
+```yaml
+operations:
+  GET /lookup/pair:
+    parameters:
+      query limit:
+        default: 7
+```
+
+Leave out `default` to keep the existing policy. Use `default: null` to
+omit the query field even when the schema supplies a value. Zero and
+`false` are actual values. A caller can pass an explicit value or `NULL`.
+After regenerating and loading the client, inspect these requests offline.
+
+```{r parameter-default-requests, eval=FALSE}
+local({
+  old <- options(mesh.dry_run = TRUE)
+  on.exit(options(old))
+  c(lookupDescriptors(label = 'vitamin C')$url,
+    lookupDescriptors(label = 'vitamin C', limit = 7L)$url,
+    lookupDescriptors(label = 'vitamin C', limit = NULL)$url)
+})
+```
+
+The first URL includes `limit=25`, the second includes `limit=7` and
+the third omits `limit`. Only the help call uses `limit = 5L`.
+
+Use defaults only for optional query inputs. Required arguments, body
+fields and other locations keep their own contracts. Review environment
+bindings, explicit pagination settings, retained functions, custom inputs,
+preparation callbacks and indirect request mappings individually.
+Check `status` and `reason` for incompatible uses. For instance, if a
+previously matched `limit` becomes a string or its maximum falls to 10,
+apply and check stop with the route and rule. Review the new contract.
+Narrow the rule or give the affected operation its own valid default.
+The generator checks types, constraints and native encoding before writing.
+An integer requires a number such as `25` in YAML. A quoted `"25"` is a string.
+
 ## 2. Generate and verify
 
 ```{r loop, eval=FALSE}
