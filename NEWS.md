@@ -1,4 +1,21 @@
+## specmill 0.5.10 (2026-12-24)
+
+Full set of changes:
+[`v0.5.9...v0.5.10`](https://github.com/seanthimons/specmill/compare/v0.5.9...v0.5.10)
+
 ## specmill 0.5.9 (2026-12-24)
+
+#### New features
+
+- share reviewed parameter descriptions by API and group
+  ([f3d6324](https://github.com/seanthimons/specmill/tree/f3d6324c7efbacb29cc7a417ec201eae2c37580f))
+
+#### Bug fixes
+
+- align rule inspection with held and retired operations
+  ([f752428](https://github.com/seanthimons/specmill/tree/f752428f82050b7874629f7fa748b68aa5169c6e))
+- preserve deferred and excluded inputs in policy review
+  ([c7886ed](https://github.com/seanthimons/specmill/tree/c7886ed4f60c230f414859a293d3df698868f49b))
 
 Full set of changes:
 [`v0.5.8...v0.5.9`](https://github.com/seanthimons/specmill/compare/v0.5.8...v0.5.9)
