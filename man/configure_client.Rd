@@ -14,7 +14,9 @@ configure_client(
   name_case = c("asis", "snake_case", "camel_case", "pascal_case",
     "screaming_snake_case", "dot_case"),
   naming_options = NULL,
-  origin = NULL
+  origin = NULL,
+  base_url = NULL,
+  approve_probes = character()
 )
 }
 \arguments{
@@ -35,6 +37,10 @@ configure_client(
 \item{naming_options}{Only with \code{naming = 'path'}; a named list, all fields optional. \code{prefix}: a string, or a named list matched by exact API id, then by the API's family token (the part before the first underscore, which it replaces), then \code{default}, else the API id. A list rather than one string because a catalogue mixes families (for example \verb{ctx_*}, \verb{chemi_*}, \verb{epi_*}) that need different heads. \code{drop_segments}: route segments left out of names (default 'api'). \code{strip_stem}: drop a leading segment equal to the service id or its remainder after the family (default TRUE); the id is used, not the schema file name, which is arbitrary. \code{collision_suffix}: upper-case HTTP method to name fragment, e.g. \code{list(POST = 'bulk')}. \code{by_param}: qualify same-method collisions with path parameters, e.g. reports_by_id (default TRUE). Names still equal afterwards stay a name_collision diagnostic; each rename is reported as name_collision_resolved.}
 
 \item{origin}{Optional reviewed absolute HTTP(S) URL the schema was downloaded from; written to each service YAML as \code{schemas.origin} so relative servers resolve against it. When omitted, an origin already recorded in the existing service files is kept. Not for multiple APIs.}
+
+\item{base_url}{Optional absolute HTTP(S) override to preview the same targets as \code{\link[=initialize_client]{initialize_client()}}. For multiple APIs use the catalogue's base_url column. An existing client uses its actual transport settings.}
+
+\item{approve_probes}{Character vector of eligible \code{approval} values selected from a prior \code{probe_candidates} preview. The default adds no probes. A stale, excluded or duplicate selection stops before writing.}
 }
 \value{
 A list with named YAML/schema text in files, operation assignments in operations, diagnostics, and changes. Each change contains file, action (create, unchanged, conflict), before, and after. Schemas with security declarations get an authentication map from scheme names to proposed environment-variable names. It contains no tokens; names can be edited before generation. API keys and HTTP bearer tokens are supported; OAuth authorization-code sign-in needs a reviewed \code{oauth} credential (see the configuration guide).
@@ -45,7 +51,16 @@ Discover every operation, group by its first tag, and propose project and servic
 \details{
 The proposal includes a schema copy, specmill.yml, and apis/*.yml. Each service selects exact METHOD /path pairs through selection.include. Multiple tags use the first tag with a diagnostic. Names and tag filenames are checked for collisions; reserved runtime names are diagnosed. Name-collision diagnostics identify every contributing METHOD /path and use API-qualified names for multi-API proposals. Name collisions may be written for manual correction but block subsequent wrapper generation. Edit matching names entries in existing service YAML and rerun this function; reviewed names are reused across reruns and schema ordering. Noninteractive runs return diagnostics and never prompt or silently rename public functions. Unsupported operations stay in the configuration with their diagnostics. This does not supply transport implementations or resolve unsupported schema features.
 
-Existing files are never overwritten, even if originally generated. Only matching reviewed names, including deliberate operation-level name overrides, are carried into the proposal; other existing settings remain untouched. Review changes and manually incorporate the desired YAML edits. Apply with no new files is a no-op. This is initial scaffolding, not automatic schema-refresh reconciliation. No helper, package metadata, wrappers, or tests are created by this function; use initialize_client for a new package.
+Existing files are never overwritten, even if originally generated. Matching reviewed names, including deliberate operation-level name overrides, and existing probe choices are carried into the proposal. Other existing settings remain untouched. Review changes and manually incorporate the desired YAML edits. Apply with no new files is a no-op. This is initial scaffolding, not automatic schema-refresh reconciliation. No helper, package metadata, wrappers, or tests are created by this function; use initialize_client for a new package.
+
+The \code{probe_candidates} data frame ranks local evidence for optional diagnostic
+requests. Inspect the API, service, method, target, purpose, reason, exclusion
+and status before selecting a row. Excluded rows have no approval value.
+Version routes and the separate unauthenticated base URL HEAD establish
+reachability only. No request is sent. Pass selected approval values with
+the same settings to \code{\link[=initialize_client]{initialize_client()}} or to a second preview.
+For an existing client, compare the proposed \code{sitrep.probes} entries with
+your YAML and incorporate only the reviewed changes.
 }
 \note{
 Schema copies retain the source format and extension; YAML inputs do not create converted JSON sidecars. For a reviewed multi-API data frame, the proposal contains one \verb{apis/<api>.yml} per included API. Each file holds shared schema, selection, helper, authentication and default settings plus nested tag groups. Groups inherit API settings and cannot re-enable project- or API-excluded methods or paths. Existing flat service files remain supported.
@@ -54,6 +69,7 @@ Schema copies retain the source format and extension; YAML inputs do not create 
 schema <- system.file('catalogue/schema.json', package = 'specmill')
 proposal <- configure_client(tempfile(), schema, package = 'catalogueclient')
 proposal$files[['apis/default.yml']]
+proposal$probe_candidates
 }
 \seealso{
 \code{configure_hooks} for optional client-owned pre/post execution. \code{initialize_client}, \code{generate_client}, \code{load_project}

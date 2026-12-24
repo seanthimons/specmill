@@ -73,8 +73,10 @@ covers optional client-owned executor setup, examples, testing, and regeneration
 
 For prompted setup in an interactive R session, run `specmill::setup_client()`.
 It asks for a local schema, destination and package metadata, previews names and
-diagnostics, and writes only after you answer `y`. Pressing Enter at confirmation
-cancels. Scripted setup uses `initialize_client()` below.
+diagnostics, and lists optional service checks. Select eligible row numbers
+separated by commas, or press Enter for none. Setup writes only after you
+answer `y` at the final confirmation. Pressing Enter there cancels.
+Scripted setup uses `initialize_client()` below.
 
 After creation it offers load and attach stubs. `configure_lifecycle(root)`
 previews the same thing for any client and `mode = 'apply'` writes it: an
@@ -89,12 +91,20 @@ Preview names, selection, and diagnostics before writing the package:
 
 ```{r configuration-preview}
 proposal <- specmill::configure_client(
-  root, schema, package = 'catalogueclient', name_case = 'snake_case'
+  root, schema, package = 'catalogueclient', name_case = 'snake_case',
+  base_url = 'https://api.example.org'
 )
 proposal$changes
 proposal$diagnostics
+proposal$probe_candidates
 stopifnot(!dir.exists(root))
 ```
+
+This schema has no health route. The preview still offers an unauthenticated
+HEAD of the base URL for **reachability only**. The example approves nothing.
+For a reviewed selection, pass the chosen `approval` values to
+`initialize_client(approve_probes = ...)` with the same settings.
+See [Approve service probes](troubleshooting.html#approve-service-probes).
 
 Supply your own metadata and the service's real base URL. The example URL below
 is a placeholder and is never contacted in this guide.

@@ -25,7 +25,7 @@
 #' Multi-API clients share one set of controls. Existing helpers and clients require
 #' manual adoption; regeneration never overwrites client-owned runtime files.
 #'
-#' The scaffold includes `sitrep: {}` in `specmill.yml`. Generating wrappers
+#' By default the scaffold includes `sitrep: {}` in `specmill.yml`. Generating wrappers
 #' and documentation adds one exported `<package>_sitrep()` for all services.
 #' Its offline report shows package and session details, target sources and
 #' credential presence. It never includes credential values. Existing clients
@@ -41,12 +41,16 @@
 #' @param license Explicit license string for a new package. \code{MIT + file LICENSE} also creates an MIT license metadata file.
 #' @param base_url Optional absolute HTTP(S) override for all operations in the new client-owned transport. Overrides schema servers; a runtime option can override it.
 #' @param origin Optional reviewed absolute HTTP(S) URL the OpenAPI or Swagger schema was downloaded from, such as `https://example.org/api/docs/openapi.json`. Relative root, path and operation servers resolve against it (RFC 3986), keeping their precedence, so operations with their own relative servers keep their own paths. It is written to each service YAML as `schemas.origin` and recorded in `dev/init.R`; the schema copy is unchanged. Unlike `base_url`, it does not override schema servers. Without it, relative servers keep their server diagnostics.
+#' @param approve_probes Character vector of eligible `approval` values from
+#'   [configure_client()] with the same schema, grouping and base URL settings.
+#'   Defaults to no probes. Initialization records the selections for replay and
+#'   never makes a diagnostic request. Review stale choices before replaying.
 #' @param naming Preserve operationId names by default, or propose tag-prefixed snake_case names. Or path, which derives names from the route. See configure_client.
 #' @param group_by Group operations by first tag (default), or use one default group with none. Multi-API initialization writes one YAML file per API with nested groups; single-schema initialization keeps flat group files.
 #' @param companions Optional selection of `batching`, `pagination`, `arcgis`, `discovery`, `graphql` and/or `cache`. ArcGIS captures, Google API Discovery documents and GraphQL introspection results automatically include their protocol callbacks, and the first two include pagination. Batching and pagination emit reusable, exported helper-prefixed companions; arcgis, discovery and graphql add internal protocol callbacks. cache adds the response cache functions that the `response_cache` setting needs and puts cachem and rlang in new-client Imports; an existing DESCRIPTION must declare them. Their client-owned baseline is recorded. Empty by default. Pagination adds digest to new-client Imports; an existing DESCRIPTION must declare it.
 #' @param naming_options Options for naming = 'path': prefix, drop_segments, strip_stem, collision_suffix, by_param. See configure_client.
 #' @param name_case Case convention for proposed names. Choices are as-is, snake_case, camelCase, PascalCase, SCREAMING_SNAKE_CASE, and dot.case. See configure_client.
-#' @return A list of applied file records, each containing file, path, and action. The configuration attribute contains proposed files, operation assignments, and diagnostics. Stops before application for invalid metadata, tag filename collisions, or conflicting scaffold paths.
+#' @return A list of applied file records, each containing file, path, and action. The configuration attribute contains proposed files, operation assignments, diagnostics and `probe_candidates`. Stops before application for invalid metadata, tag filename collisions, or conflicting scaffold paths.
 #' @note Service YAML includes explicit operation allowlists and editable names, including unsupported operations. Name collisions and unsupported transports require review before wrapper generation; initialization does not resolve them. Inspect attr(result, 'configuration')$diagnostics, or preview with configure_client() before initialization.
 #' @seealso `configure_hooks` for optional client-owned pre/post execution. `configure_lifecycle` for optional `.onLoad()` and `.onAttach()` stubs; this function does not write them. [Step-by-step guide](https://seanthimons.github.io/specmill/articles/specmill.html).
 #' @export
@@ -70,7 +74,8 @@ initialize_client <- function(
   ),
   companions = character(),
   naming_options = NULL,
-  origin = NULL
+  origin = NULL,
+  approve_probes = character()
 ) {
   companions <- validate_companions(companions)
   if (!is.null(origin) && !valid_server_url(origin)) {
@@ -93,7 +98,8 @@ initialize_client <- function(
       match.arg(group_by),
       match.arg(name_case),
       companions,
-      validate_naming_options(match.arg(naming), naming_options)
+      validate_naming_options(match.arg(naming), naming_options),
+      approve_probes
     ))
   }
   schema <- normalizePath(schema, winslash = '/', mustWork = TRUE)
@@ -223,6 +229,9 @@ initialize_client <- function(
     naming_options = naming_options,
     origin = origin
   )
+  proposal <- configure_probe_review(
+    proposal, package, root, base_url_override, approve_probes
+  )
   if (
     any(vapply(
       proposal$diagnostics,
@@ -269,6 +278,7 @@ initialize_client <- function(
         ),
         # Recorded apart from base_url: it resolves servers, never overrides them.
         if (!is.null(origin)) list(origin = origin),
+        if (length(approve_probes)) list(approve_probes = approve_probes),
         list(
           naming = naming,
           group_by = group_by,

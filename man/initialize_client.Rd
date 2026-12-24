@@ -18,7 +18,8 @@ initialize_client(
     "screaming_snake_case", "dot_case"),
   companions = character(),
   naming_options = NULL,
-  origin = NULL
+  origin = NULL,
+  approve_probes = character()
 )
 }
 \arguments{
@@ -47,9 +48,14 @@ initialize_client(
 \item{naming_options}{Options for naming = 'path': prefix, drop_segments, strip_stem, collision_suffix, by_param. See configure_client.}
 
 \item{origin}{Optional reviewed absolute HTTP(S) URL the OpenAPI or Swagger schema was downloaded from, such as \verb{https://example.org/api/docs/openapi.json}. Relative root, path and operation servers resolve against it (RFC 3986), keeping their precedence, so operations with their own relative servers keep their own paths. It is written to each service YAML as \code{schemas.origin} and recorded in \code{dev/init.R}; the schema copy is unchanged. Unlike \code{base_url}, it does not override schema servers. Without it, relative servers keep their server diagnostics.}
+
+\item{approve_probes}{Character vector of eligible \code{approval} values from
+\code{\link[=configure_client]{configure_client()}} with the same schema, grouping and base URL settings.
+Defaults to no probes. Initialization records the selections for replay and
+never makes a diagnostic request. Review stale choices before replaying.}
 }
 \value{
-A list of applied file records, each containing file, path, and action. The configuration attribute contains proposed files, operation assignments, and diagnostics. Stops before application for invalid metadata, tag filename collisions, or conflicting scaffold paths.
+A list of applied file records, each containing file, path, and action. The configuration attribute contains proposed files, operation assignments, diagnostics and \code{probe_candidates}. Stops before application for invalid metadata, tag filename collisions, or conflicting scaffold paths.
 }
 \description{
 Create absent package scaffold files, a local schema copy, project policy, a client-owned httr2 request helper, and session controls.
@@ -78,7 +84,7 @@ contain credentials. Verbose messages contain method and HTTP status only.
 Multi-API clients share one set of controls. Existing helpers and clients require
 manual adoption; regeneration never overwrites client-owned runtime files.
 
-The scaffold includes \code{sitrep: {}} in \code{specmill.yml}. Generating wrappers
+By default the scaffold includes \code{sitrep: {}} in \code{specmill.yml}. Generating wrappers
 and documentation adds one exported \verb{<package>_sitrep()} for all services.
 Its offline report shows package and session details, target sources and
 credential presence. It never includes credential values. Existing clients

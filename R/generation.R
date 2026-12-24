@@ -1776,6 +1776,9 @@ trim_line_ends <- function(code) {
 #'   sources, exceptions, incompatible inputs and changes since wrapper apply.
 #'   See [inspect_parameters()] and the [catalogue guide](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions).
 #' @return A list of class `specmill_generation` with files (file/path/action records), schema_changes (changed source hashes, added endpoints, unselected additions, removed endpoints and their previous configured functions), configured operations, excluded operations with reasons, drift, diagnostics, server_diagnostics, mapping_diagnostics, retained_diagnostics, unused_hooks, inventory, retained_sources, and manifest (toolkit version, input hashes, policy versions). Printing separates selected and excluded operations and reports removals and protections. Operations outside a service's include list remain in inventory but are omitted from the excluded summary to avoid repeating other services' endpoints. File actions include write, unchanged, protected, remove, and retained. Check errors on actions other than unchanged or retained.
+#'   A wrapper plan with `sitrep` enabled also includes a `probe_candidates`
+#'   data frame. It flags changed or removed approvals for review. Generation
+#'   never approves new probes or sends diagnostic requests.
 #' @details Supply exactly one of spec and config. Check is the default and errors
 #'   when reconciled output is stale or protected; plan returns file actions
 #'   without modifying the client; apply reconciles verified owned output. Both
@@ -1852,6 +1855,7 @@ generate_client <- function(
   prune_confirm(confirm)
   authentication <- NULL
   sitrep <- NULL
+  probe_review_rows <- NULL
   if (
     !is.character(artifacts) ||
       !length(artifacts) ||
@@ -3223,8 +3227,14 @@ generate_client <- function(
     if ('r/api_sitrep.r' %in% tolower(names(desired))) {
       stop('Wrapper file collides with R/api_sitrep.R')
     }
+    transports <- if (mode == 'plan' || length(sitrep$probes)) {
+      sitrep_transports(project, configured_operations, runtime_definitions)
+    }
+    if (mode == 'plan') {
+      probe_review_rows <- probe_candidates(project, configured_operations, transports)
+    }
     desired[['R/api_sitrep.R']] <- render_sitrep(
-      project, configured_operations, runtime_definitions
+      project, configured_operations, runtime_definitions, transports
     )
     owners[['R/api_sitrep.R']] <- 'specmill sitrep'
     if (tolower(sitrep_checks_file) %in% tolower(names(desired))) {
@@ -3668,6 +3678,7 @@ generate_client <- function(
     list(
       files = result,
       schema_changes = schema_changes,
+      probe_candidates = probe_review_rows,
       parameter_rules = rule_snapshot$report,
       deferrals = deferral_report,
       excluded = Filter(
@@ -3723,6 +3734,12 @@ generate_client <- function(
 print.specmill_generation <- function(x, ...) {
   for (change in x$schema_changes) {
     cat(format_schema_change(change), '\n\n')
+  }
+  if (!is.null(x$probe_candidates)) {
+    rows <- x$probe_candidates
+    for (i in which(rows$status %in% c('changed', 'removed'))) {
+      cat('Review sitrep probe ', rows$id[[i]], ' (', rows$status[[i]], ')\n', sep = '')
+    }
   }
   if (isTRUE(nrow(x$parameter_rules) > 0L)) {
     print_parameter_rules(x$parameter_rules)

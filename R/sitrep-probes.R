@@ -17,10 +17,20 @@ validate_sitrep <- function(sitrep) {
     where <- paste0('sitrep.probes.', id)
     config_fields(
       probe,
-      c('api', 'service', 'operation', 'base_url', 'kind'),
+      c('api', 'service', 'operation', 'base_url', 'kind', 'review'),
       where
     )
     identifier(probe$api, paste0(where, '.api'))
+    if (
+      'review' %in%
+        names(probe) &&
+        !grepl(
+          '^[0-9a-f]{64}$',
+          config_string(probe$review, paste0(where, '.review'))
+        )
+    ) {
+      stop(where, ' requires a review value from the probe preview')
+    }
     if ('service' %in% names(probe)) {
       identifier(probe$service, paste0(where, '.service'))
     }
@@ -65,6 +75,23 @@ sitrep_route_problem <- function(op, policy = list()) {
   if (!is.null(op$body) || isTRUE(op$body_omitted)) {
     return('Request body declared')
   }
+  # [] and an empty object inside the list are public. An empty map in
+  # place of the list, a null entry or a nested array is not that signal.
+  security <- op$security
+  if (
+    !is.null(security) &&
+      (!is.list(security) ||
+        !is.null(names(security)) ||
+        !all(vapply(
+          security,
+          function(x) {
+            is.list(x) && !is.null(names(x))
+          },
+          logical(1)
+        )))
+  ) {
+    return('Unrecognized security requirements')
+  }
   if (length(op$security) && all(lengths(op$security) > 0L)) {
     return('Authentication required')
   }
@@ -89,7 +116,13 @@ sitrep_route_problem <- function(op, policy = list()) {
   NULL
 }
 
-sitrep_probe_spec <- function(probe, project, operations, transports) {
+sitrep_probe_spec <- function(
+  probe,
+  project,
+  operations,
+  transports,
+  review = FALSE
+) {
   base <- isTRUE(probe$base_url)
   scope <- Filter(
     function(service) {
@@ -172,5 +205,13 @@ sitrep_probe_spec <- function(probe, project, operations, transports) {
     )
   }
   entry$targets <- unique(targets)
+  if (review || !is.null(probe$review)) {
+    current <- probe_review(probe, selected, entry$targets)
+    if (review) {
+      entry$review <- current
+    } else if (!identical(probe$review, current$approval)) {
+      entry$blocked <- 'Approved probe changed. Review again'
+    }
+  }
   entry
 }

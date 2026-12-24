@@ -195,7 +195,26 @@ sitrep_service <- function(service, operations, definitions) {
   result
 }
 
-render_sitrep <- function(project, operations, definitions) {
+sitrep_transports <- function(project, operations, definitions) {
+  helpers <- unique(vapply(
+    operations,
+    function(op) {
+      service <- project$services[[op$service]]
+      service$operations[[op$key]]$helper %or%
+        service$defaults$helper %or%
+        service$helper
+    },
+    character(1)
+  ))
+  lapply(definitions[helpers], sitrep_verified_transport)
+}
+
+render_sitrep <- function(
+  project,
+  operations,
+  definitions,
+  transports = sitrep_transports(project, operations, definitions)
+) {
   variables <- vapply(
     project$authentication,
     function(x) {
@@ -230,20 +249,6 @@ render_sitrep <- function(project, operations, definitions) {
     stop(
       'sitrep requires simple service IDs using letters, digits, dot, dash or underscore'
     )
-  }
-  transports <- list()
-  if (length(project$sitrep$probes)) {
-    helpers <- unique(vapply(
-      operations,
-      function(op) {
-        service <- project$services[[op$service]]
-        service$operations[[op$key]]$helper %or%
-          service$defaults$helper %or%
-          service$helper
-      },
-      character(1)
-    ))
-    transports <- lapply(definitions[helpers], sitrep_verified_transport)
   }
   settings <- list(
     credentials = sort(unique(unname(variables)), method = 'radix'),

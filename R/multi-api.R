@@ -37,7 +37,7 @@ multi_api_proposal <- function(
   helpers <- list()
   services <- character()
   authentication <- setNames(list(), character())
-  operations <- list()
+  operations <- probe_inputs <- list()
   diagnostics <- list()
   for (i in seq_len(nrow(apis))) {
     api <- apis$api[[i]]
@@ -59,6 +59,8 @@ multi_api_proposal <- function(
       naming_options = naming_options,
       api = api
     )
+    probe_inputs[[api]] <- proposal$probe_inputs[[1L]]
+    probe_inputs[[api]]$override <- apis$base_url[[i]]
     # One lookup checks a format override and names the protocol companions.
     source_companions <- resolve_importer(
       schema,
@@ -215,6 +217,7 @@ multi_api_proposal <- function(
   list(
     files = files,
     helpers = helpers,
+    probe_inputs = probe_inputs,
     operations = operations,
     diagnostics = diagnostics
   )
@@ -231,7 +234,8 @@ initialize_apis <- function(
   group_by,
   name_case,
   companions = character(),
-  naming_options = NULL
+  naming_options = NULL,
+  approve_probes = character()
 ) {
   if (file.exists(file.path(root, 'DESCRIPTION'))) {
     stop('Multi-API initialization requires a new package directory')
@@ -246,6 +250,7 @@ initialize_apis <- function(
     companions = companions,
     naming_options = naming_options
   )
+  proposal <- configure_probe_review(proposal, package, root, NULL, approve_probes)
   first <- apis[apis$include, , drop = FALSE][1L, ]
   stage <- tempfile('multi-api-initialization-')
   on.exit(unlink(stage, recursive = TRUE), add = TRUE)
@@ -296,7 +301,8 @@ initialize_apis <- function(
         group_by = group_by,
         name_case = name_case,
         companions = companions,
-        naming_options = naming_options
+        naming_options = naming_options,
+        approve_probes = approve_probes
       )
     )
   )
