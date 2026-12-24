@@ -75,6 +75,8 @@ Use [parameter inspection](https://seanthimons.github.io/specmill/articles/maint
 to trace original API fields to public arguments and effective defaults.
 For example, `subset(specmill::inspect_parameters(root)$uses, name == 'limit')`
 shows each use with its route, wrapper and configuration source.
+[Compare definitions and local exceptions](https://seanthimons.github.io/specmill/articles/maintenance.html#compare-definitions-and-local-exceptions)
+with the `conflicts`, `missing` and `overrides` views.
 
 ## Adapt incomplete API schemas
 

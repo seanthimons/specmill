@@ -122,6 +122,72 @@ An invalid public default leaves the rejected value and its source available
 for review. Filter with `subset(uses, !is.na(default_problem))` to see why
 the generator rejected it.
 
+### Compare definitions and local exceptions
+
+The review views use the same `use_id` as the inventory. Filter to an API
+and location before deciding whether two wrappers should share a rule.
+These comparisons use the original field, so renaming `limit` to `rows`
+keeps the pair lookup in the group.
+
+```{r parameter-review, eval=FALSE}
+inventory <- specmill::inspect_parameters(root)
+limits <- subset(inventory$conflicts, location == 'query' & name == 'limit')
+subset(limits, field == 'default' & layer == 'schema',
+       select = c(service, wrapper, public_name, variant, state, value))
+subset(limits, field == 'bounds')
+subset(inventory$conflicts, name == 'label' & field == 'description' &
+       layer == 'schema', select = c(wrapper, variant, value))
+subset(inventory$overrides, public_name == 'rows',
+       select = c(field, upstream, value, evidence_source))
+```
+
+Each `variant` groups uses that agree on one field within a parameter and
+layer. The numbers are local to this comparison. In MeSH the three lookup
+limits share one schema default and one set of bounds. SPARQL has a second
+default and no declared bounds. The three `label` descriptions refer to
+different kinds of records. A string limit such as `"All"` would also be
+a type difference. A `limit` header and a query input belong to different
+groups, even when they occur in one operation.
+
+Compare `layer == 'schema'` with `layer == 'effective'` to see what local
+policy changes. A pinned pair limit of 12 leaves the upstream 10 visible
+and marks the effective row as `overridden`. An override can be intentional
+even if its value currently equals the schema value. Enum order, property
+order and nested documentation edits do not change an input's shape.
+For an explicit input mapped directly to a field, compare the original
+`constraints` with the wrapper's `public_constraints`. A client-only input
+has `schema_declared == FALSE`. Bounds declared by the author appear in
+the effective interface and in `overrides`. Only the author can decide
+whether parameters have the same meaning.
+
+```{r parameter-evidence, eval=FALSE}
+subset(inventory$uses, !has_example & status != 'excluded')
+subset(inventory$missing, field == 'example' & problem == 'invalid',
+       select = c(method, path, public_name, source, source_location,
+                  evidence_source, reason, has_example))
+subset(inventory$missing, field == 'default')
+```
+
+A blank description, a repeated field name or placeholder text such as
+`TODO` needs review. Parameter-level wording counts as available evidence
+even when the rendered help uses a fallback. The report checks each
+reviewed and inline example separately against supported constraints,
+including pattern and numeric bounds. Inspect `uses$example_evidence`
+for the individual candidates. One usable sibling can set `has_example`
+while another candidate still has an error. External values stay unread.
+A schema placeholder such as `"string"`, a generated fixture, an enum
+member or a default alone does not supply an explicit example. The
+scenario resolver has its own fallback order. The report retains invalid
+declarations for comparison. Check `operations$reason` for unknown names
+in examples. A reference to the old name of a renamed argument also
+appears in `missing` with a pointer into the documentation YAML.
+
+Inspection does not change YAML, generated arguments or request bytes.
+An invalid effective default stays visible even when generation refuses
+to write. A reviewed replacement can hide an invalid upstream value
+from the wrapper. The report marks that upstream problem as
+`masked_invalid` so it can be revisited on the next schema refresh.
+
 ## 2. Generate and verify
 
 ```{r loop, eval=FALSE}

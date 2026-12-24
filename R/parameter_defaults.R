@@ -21,6 +21,17 @@ parameter_default <- function(p) {
   number_value(value, p$schema)
 }
 
+# Inspect array elements after the same conversion used in R formals.
+check_empty_query <- function(p, value) {
+  if (p$location != 'query' || isTRUE(p$allow_empty_value)) return(invisible())
+  if (is.list(value) && identical(p$schema$type, 'array')) {
+    value <- unlist(value, use.names = FALSE)
+  }
+  if (is.character(value) && any(!nzchar(value))) {
+    stop('Empty query parameter: ', p$name, call. = FALSE)
+  }
+}
+
 # Reuse the encoder from our own shipped template. Never execute a client
 # helper or prepare an HTTP request while checking a generation default.
 parameter_default_encoder <- function() {
@@ -80,14 +91,7 @@ parameter_default_diagnostics <- function(operation, native_transport = TRUE) {
         # into its R vector representation. Never flatten an invalid default.
         value <- parameter_default(p)
         phase <- 'transport'
-        if (
-          p$location == 'query' &&
-            !isTRUE(p$allow_empty_value) &&
-            is.character(value) &&
-            any(!nzchar(value))
-        ) {
-          stop('Empty query parameter: ', p$name, call. = FALSE)
-        }
+        check_empty_query(p, value)
         if (native_transport) {
           if (is.null(encode)) {
             encode <- parameter_default_encoder()
