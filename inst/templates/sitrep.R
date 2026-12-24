@@ -7,12 +7,16 @@
 #'   request body, retry or redirect. A base URL HEAD tests reachability only.
 #' @param log_file Optional explicit path to write the same report. By
 #'   default no file is created.
+#' @param show_paths Include file paths for local inspection only. Defaults to
+#'   FALSE. Cannot be combined with log_file.
 #' @return Invisibly, a list with timestamp, package and session information,
 #'   credential presence and a checks data frame. Target sources are
 #'   default, override or unresolved. URLs and credential values are omitted.
 #'   A probe row identifies the API, service, component, method and purpose,
 #'   with outcome, reason, HTTP status and elapsed milliseconds. Missing
-#'   status means no HTTP response was recorded.
+#'   status means no HTTP response was recorded. The local_checks data frame
+#'   contains client-defined offline checks, including file size in bytes
+#'   when available. Presence and file access do not establish validity.
 #' @details Probes run in batches of at most four with a five-second timeout
 #'   each. A successful health route is a point-in-time observation. A
 #'   reachability check cannot establish application health. Clients without
@@ -20,7 +24,7 @@
 #' @examples
 #' CLIENT_PREFIX_sitrep(online = FALSE)
 #' @export
-CLIENT_PREFIX_sitrep <- function(online = FALSE, log_file = NULL) {
+CLIENT_PREFIX_sitrep <- function(online = FALSE, log_file = NULL, show_paths = FALSE) {
   settings <- SITREP_SETTINGS
   package <- 'CLIENT_PREFIX'
   flag <- function(x) base::is.logical(x) && base::length(x) == 1L && !base::is.na(x)
@@ -29,7 +33,26 @@ CLIENT_PREFIX_sitrep <- function(online = FALSE, log_file = NULL) {
       base::length(log_file) == 1L && !base::is.na(log_file) && base::nzchar(log_file))) {
     base::stop('log_file must be one nonempty path', call. = FALSE)
   }
+  if (!flag(show_paths)) base::stop('show_paths must be TRUE or FALSE', call. = FALSE)
+  if (show_paths && !base::is.null(log_file)) {
+    base::stop('show_paths is for local inspection only. Omit log_file.', call. = FALSE)
+  }
   namespace <- base::parent.env(base::environment())
+  quiet <- function(expr, fallback = NULL) {
+    # R's message sink is not a stack. Explicitly restore the caller's sink,
+    # including when a callback prints a caught error directly to stderr().
+    previous <- base::getConnection(base::sink.number('message'))
+    output <- base::textConnection(NULL, 'w', local = TRUE)
+    base::on.exit({
+      base::sink(previous, type = 'message')
+      base::close(output)
+    })
+    base::sink(output, type = 'message')
+    base::tryCatch(base::suppressMessages(base::suppressWarnings({
+      utils::capture.output(value <- expr)
+      value
+    })), error = function(e) fallback)
+  }
   valid_url <- function(url) {
     valid <- base::is.character(url) && base::length(url) == 1L && !base::is.na(url) &&
       base::grepl('^https?://([A-Za-z0-9.-]+|\\[[0-9A-Fa-f:]+\\])(:[0-9]+)?(/[^?#]*)?$', url) &&
@@ -88,6 +111,7 @@ CLIENT_PREFIX_sitrep <- function(online = FALSE, log_file = NULL) {
     http_status = NA_integer_, elapsed_ms = NA_real_
   )
   # APPROVED_PROBES
+  # LOCAL_CHECKS
   version <- if (base::isNamespace(namespace)) {
     base::unname(base::getNamespaceVersion(namespace))
   } else 'development'
@@ -95,7 +119,8 @@ CLIENT_PREFIX_sitrep <- function(online = FALSE, log_file = NULL) {
     timestamp = base::format(base::Sys.time(), '%Y-%m-%dT%H:%M:%SZ', tz = 'UTC'),
     package = package, version = version, r_version = base::R.version.string,
     platform = base::R.version$platform, dry_run = common(field('dry', FALSE)),
-    verbose = common(field('verbose', FALSE)), credentials = credentials, checks = checks
+    verbose = common(field('verbose', FALSE)), credentials = credentials, checks = checks,
+    local_checks = local
   )
   lines <- base::c(
     base::paste(package, 'situation report', report$timestamp),
@@ -123,7 +148,16 @@ CLIENT_PREFIX_sitrep <- function(online = FALSE, log_file = NULL) {
         }
       )
       base::paste0('  ', base::paste(parts, collapse = ' | '))
-    }, base::character(1))
+    }, base::character(1)),
+    if (base::nrow(local)) {
+      base::c('Local checks', base::vapply(base::seq_len(base::nrow(local)), function(i) {
+        row <- local[i, ]
+        parts <- base::c(row$id, base::paste(row$outcome, '-', row$reason),
+          if (!base::is.na(row$size_bytes)) base::paste(base::sprintf('%.0f', row$size_bytes), 'bytes'),
+          if (!base::is.na(row$path)) row$path)
+        base::paste0('  ', base::paste(parts, collapse = ' | '))
+      }, base::character(1)))
+    }
   )
   base::writeLines(lines)
   if (!base::is.null(log_file)) {

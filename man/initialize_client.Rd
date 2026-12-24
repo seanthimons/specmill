@@ -83,6 +83,9 @@ and documentation adds one exported \verb{<package>_sitrep()} for all services.
 Its offline report shows package and session details, target sources and
 credential presence. It never includes credential values. Existing clients
 adopt the report by adding the same top-level setting and regenerating.
+The first wrapper apply creates a client-owned \code{R/sitrep_checks.R}
+with an empty private \code{.sitrep_checks()}. Authors can add offline file,
+environment and logical checks there. Generation preserves their edits.
 }
 \note{
 Service YAML includes explicit operation allowlists and editable names, including unsupported operations. Name collisions and unsupported transports require review before wrapper generation; initialization does not resolve them. Inspect attr(result, 'configuration')$diagnostics, or preview with configure_client() before initialization.

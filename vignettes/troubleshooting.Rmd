@@ -42,9 +42,9 @@ mixed settings. The service rows give the individual settings when known.
 A skipped service with no approved probe
 provides no evidence about service availability.
 
-To adopt this in an older YAML project, reserve the package-prefixed name
-and `R/api_sitrep.R`, then add the top-level `sitrep` entry below. Leave it
-absent to keep existing projects unchanged. Plan, apply and check with
+To adopt this in an older YAML project, reserve the package-prefixed name,
+`R/api_sitrep.R` and `R/sitrep_checks.R`, then add the top-level `sitrep`
+entry below. Leave it absent to keep existing projects unchanged. Plan, apply and check with
 `generate_client(root, config = 'specmill.yml', mode = ...)`, then reinstall.
 The report and its help are generated. The request helper and option setters
 remain client-owned. Resolve collisions before applying.
@@ -139,6 +139,64 @@ body or user inputs and bypass the usual request helper, hooks, cache
 and response decoding. No retry or redirect is followed. Identical
 method and URL pairs share one request across groups and components.
 Each approval retains its own row. Offline and dry-run calls send nothing.
+
+### Add local checks
+
+On the first wrapper apply, specmill creates `R/sitrep_checks.R` with an
+empty `.sitrep_checks()`. This file belongs to the package author. Subsequent
+generation, documentation and pruning leave the file alone. An unrelated
+file at that path, a competing definition elsewhere or an incompatible
+function signature blocks generation. Resolve the conflict in the client
+before applying. Keep this function private and reinstall after editing.
+
+Return a list of named functions that take no arguments. Use short,
+non-sensitive names beginning with a letter and containing only letters,
+digits, dots, dashes and underscores. Reserve names beginning with
+`service.`, `probe.` and `local.` for the report. Each function returns a
+list with exactly one field. This example uses the same database resolver
+as the client so that changing an option affects the next report.
+
+```{r local-diagnostics, eval=FALSE}
+database_path <- function() getOption('catalogueclient.database')
+
+.sitrep_checks <- function() {
+  list(
+    catalogue = function() list(file = database_path()),
+    extra_key = function() list(env = 'CATALOGUE_EXTRA_KEY'),
+    cache_enabled = function() list(flag = isTRUE(getOption('catalogueclient.cache')))
+  )
+}
+```
+
+- `file` takes one local path. A missing setting (`NULL`, `NA_character_`
+  or `""`) reports `unset`. The check uses file metadata and read permissions
+  to report `missing`, `unreadable` or `readable`, with the size in bytes when
+  available. It never opens a database or validates its contents. Supply
+  a filesystem path. Network paths, URIs and connection strings are
+  rejected, including paths containing `?`, `#`, `=`, `;`, `|` or a colon
+  outside a drive prefix.
+- `env` takes the **name** of an environment variable. Only the presence of
+  a nonempty value is reported.
+- `flag` takes one `TRUE` or `FALSE` and reports `pass` or `fail`.
+
+```{r inspect-local-diagnostics, eval=FALSE}
+report <- catalogueclient::catalogueclient_sitrep()
+report$local_checks
+catalogueclient::catalogueclient_sitrep(show_paths = TRUE)
+```
+
+Paths are hidden from the console, return value and log by default.
+`show_paths = TRUE` reveals them for local inspection and cannot be used
+with `log_file`. Avoid sharing the resulting output. Individual callback
+errors, malformed results and duplicate names produce diagnostic rows
+without interrupting later checks. A failed registration function cannot
+supply its list, so the report records a single registration error.
+
+Checks run even in offline and dry-run mode. Only install trusted local R
+code that works offline, never prompts, contacts a service, prints secrets
+or writes files. The report suppresses callback output and replaces raw
+conditions with fixed messages. These functions run inside your R process
+with your permissions.
 
 ## Supported input and transport
 

@@ -1,19 +1,4 @@
 # No helper, auth, hooks, cache, retry or response decoder participates.
-  quiet <- function(expr, fallback = NULL) {
-    # R's message sink is not a stack. Explicitly restore the caller's sink,
-    # including when a callback prints a caught error directly to stderr().
-    previous <- base::getConnection(base::sink.number('message'))
-    output <- base::textConnection(NULL, 'w', local = TRUE)
-    base::on.exit({
-      base::sink(previous, type = 'message')
-      base::close(output)
-    })
-    base::sink(output, type = 'message')
-    base::tryCatch(base::suppressMessages(base::suppressWarnings({
-      utils::capture.output(value <- expr)
-      value
-    })), error = function(e) fallback)
-  }
   resolve <- function(target, path) {
     state <- sessions[[target$service]]
     if (state$invalid) base::return(NULL)

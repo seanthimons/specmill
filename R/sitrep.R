@@ -1,3 +1,5 @@
+sitrep_checks_file <- 'R/sitrep_checks.R'
+
 # Literal aliases and lowercase .r files can also mask an exported function.
 check_sitrep_name <- function(root, package, operations, previous) {
   name <- paste0(package, '_sitrep')
@@ -7,28 +9,70 @@ check_sitrep_name <- function(root, package, operations, previous) {
   if (tolower(name) %in% tolower(operations)) {
     conflict()
   }
+  extension <- project_path(root, sitrep_checks_file)
+  private <- '.sitrep_checks'
+  reject <- function() {
+    stop(
+      'Reserve R/sitrep_checks.R for one private .sitrep_checks <- function() definition'
+    )
+  }
+  if (
+    private %in%
+      tolower(operations) ||
+      tolower(sitrep_checks_file) %in% tolower(names(previous))
+  ) {
+    reject()
+  }
+  found <- FALSE
   path <- file.path(root, 'R', 'api_sitrep.R')
   for (file in tools::list_files_with_type(file.path(root, 'R'), 'code')) {
+    if (
+      identical(tolower(file), tolower(extension)) &&
+        !identical(file, extension)
+    ) {
+      reject()
+    }
     if (
       identical(file, path) &&
         'specmill sitrep' %in% previous[['R/api_sitrep.R']]$operations
     ) {
       next
     }
-    if (!any(grepl(name, readLines(file, warn = FALSE), fixed = TRUE))) {
+    text <- readLines(file, warn = FALSE)
+    if (
+      !any(grepl(name, text, fixed = TRUE) | grepl(private, text, fixed = TRUE))
+    ) {
       next
     }
     for (expr in parse(file, keep.source = FALSE)) {
+      binding <- definition_name(expr)
       if (
-        identical(definition_name(expr), name) ||
-          (tg_call_name(expr) %in%
-            c('assign', 'delayedAssign') &&
-            length(expr) > 1L &&
-            identical(expr[[2L]], name))
+        tg_call_name(expr) %in%
+          c('assign', 'delayedAssign', '<-', '=', '<<-') &&
+          length(expr) > 1L &&
+          is.character(expr[[2L]])
       ) {
+        binding <- expr[[2L]]
+      }
+      if (identical(binding, name)) {
         conflict()
       }
+      if (identical(binding, private)) {
+        if (
+          found ||
+            !identical(file, extension) ||
+            !identical(definition_name(expr), private) ||
+            !identical(tg_call_name(expr[[3L]]), 'function') ||
+            length(expr[[3L]][[2L]])
+        ) {
+          reject()
+        }
+        found <- TRUE
+      }
     }
+  }
+  if (file.exists(extension) && !found) {
+    reject()
   }
 }
 
@@ -233,6 +277,12 @@ render_sitrep <- function(project, operations, definitions) {
   } else {
     template <- sub('  # APPROVED_PROBES\n', '', template, fixed = TRUE)
   }
+  local <- file_text(system.file(
+    'templates/sitrep-local.R',
+    package = 'specmill',
+    mustWork = TRUE
+  ))
+  template <- sub('# LOCAL_CHECKS', local, template, fixed = TRUE)
   template <- gsub('CLIENT_PREFIX', project$package, template, fixed = TRUE)
   trim_line_ends(sub(
     'SITREP_SETTINGS',

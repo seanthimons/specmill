@@ -93,7 +93,9 @@ installed version, request settings, target sources and credential presence.
 The function returns the report invisibly. It writes a log only when you
 supply `log_file`. An explicit `online = TRUE` runs only
 [author-approved probes](https://seanthimons.github.io/specmill/articles/troubleshooting.html#approve-service-probes).
-A base URL HEAD establishes reachability only. For existing projects and error hints see
+A base URL HEAD establishes reachability only. Package authors can
+[add local file and environment checks](https://seanthimons.github.io/specmill/articles/troubleshooting.html#add-local-checks)
+in the preserved `R/sitrep_checks.R` file. For existing projects and error hints see
 [client diagnostics](https://seanthimons.github.io/specmill/articles/troubleshooting.html#client-diagnostics).
 
 ## Generated client request controls

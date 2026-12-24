@@ -30,6 +30,9 @@
 #' Its offline report shows package and session details, target sources and
 #' credential presence. It never includes credential values. Existing clients
 #' adopt the report by adding the same top-level setting and regenerating.
+#' The first wrapper apply creates a client-owned `R/sitrep_checks.R`
+#' with an empty private `.sitrep_checks()`. Authors can add offline file,
+#' environment and logical checks there. Generation preserves their edits.
 #' @param root Destination client directory; it may be created when absent.
 #' @param schema Local JSON, YAML, or YML schema, or a reviewed data frame returned by configure_apis for multiple APIs. Multi-API setup requires an existing root containing those schemas, and a new package. Each included API receives a separate request helper, namespaced function names and credential identities.
 #' @param package New R package name, for example `catalogueclient`. Must agree with an existing DESCRIPTION when supplied.
