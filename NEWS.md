@@ -1,4 +1,19 @@
+## specmill 0.5.15 (2026-12-24)
+
+Full set of changes:
+[`v0.5.14...v0.5.15`](https://github.com/seanthimons/specmill/compare/v0.5.14...v0.5.15)
+
 ## specmill 0.5.14 (2026-12-24)
+
+#### New features
+
+- preview public argument renames and dependent calls
+  ([be30b70](https://github.com/seanthimons/specmill/tree/be30b701b79b6ca5666500920d8ff0aea96c72f5))
+
+#### Bug fixes
+
+- trace former names and flag unsafe caller references
+  ([8b3b2a4](https://github.com/seanthimons/specmill/tree/8b3b2a4ffbae12aa1fd0e0ca1df435584a59f852))
 
 Full set of changes:
 [`v0.5.13...v0.5.14`](https://github.com/seanthimons/specmill/compare/v0.5.13...v0.5.14)
