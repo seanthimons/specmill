@@ -92,7 +92,18 @@ test_that('generated HTTP cases exercise parameter styles and supported payloads
   )
   root <- file.path(work, 'autotrial')
   automatic_client(root, schema)
+  service <- file.path(root, 'apis/default.yml')
+  writeLines(
+    sub(
+      'operations: {}',
+      'operations:\n  PUT /binary: {batch: {max_bytes: 3}}',
+      readLines(service),
+      fixed = TRUE
+    ),
+    service
+  )
   rows <- automatic_generate(root)$automatic_tests
+  expect_true(all(c('byte boundary', 'byte overflow') %in% rows$case))
   http <- subset(rows, layer == 'http' & case == 'request')
   expect_equal(nrow(http), 5L)
   expect_true(all(http$test %in% automatic_run(root)$test))

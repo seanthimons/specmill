@@ -129,6 +129,7 @@
     run_verbose = FALSE
   )
   opts[[paste0(sub('^[.]', '', case$helper), '.batching')]] <- list(
+    max_items = case$batch_limit,
     concurrency = 1L
   )
   names(opts) <- paste0(case$prefix, '.', names(opts))

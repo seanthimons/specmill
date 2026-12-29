@@ -26,9 +26,7 @@ automatic_blocker <- function(op, spec) {
       length(spec$validate_inputs) ||
       length(spec$result_formatter) ||
       length(spec$result_order) ||
-      isTRUE(spec$route_guard) ||
-      length(op$iterate) ||
-      length(op$paginate)
+      isTRUE(spec$route_guard)
   ) {
     return('Review custom inputs, execution or result processing')
   }
@@ -174,6 +172,19 @@ automatic_operation <- function(op, spec) {
     request = automatic_request(op, inputs),
     prefix = tolower(sub('_DRY_RUN$', '', dry_run_env(spec$package)))
   )
+  if (length(op$iterate) || length(op$paginate) || length(op$batch)) {
+    cases <- tryCatch(automatic_sequences(op, data), error = function(e) {
+      list(automatic_gap(
+        conditionMessage(e),
+        if (length(op$paginate)) 'pagination' else 'batch'
+      ))
+    })
+    return(list(
+      wrapper = op$name,
+      helper = spec$helper,
+      cases = c(cases, gaps)
+    ))
+  }
   list(
     wrapper = op$name,
     helper = spec$helper,
@@ -206,7 +217,7 @@ automatic_outputs <- function(
     use.names = FALSE
   ))
   provenance <- inspect_request_helpers(root, helpers, definitions)
-  decoded <- character()
+  decoded <- runners <- character()
   for (record in inventory) {
     if (record$status == 'excluded') {
       next
@@ -224,15 +235,18 @@ automatic_outputs <- function(
       helper <- provenance[[op$helper]]
       for (i in seq_along(cases)) {
         case <- cases[[i]]
-        if (case$layer != 'http' || !is.null(case$reason)) {
+        if (case$layer == 'wrapper' || !is.null(case$reason)) {
           next
         }
         if (!identical(helper$baseline, 'known') || isTRUE(helper$customized)) {
           cases[[i]] <- automatic_gap(
             'Check the custom transport against a reviewed fixture',
-            'http',
+            case$layer,
             case$case
           )
+          next
+        }
+        if (!is.null(case$run)) {
           next
         }
         cases[[i]]$data$status <- 200L
@@ -252,6 +266,8 @@ automatic_outputs <- function(
     for (case in cases) {
       test <- file <- NA_character_
       if (is.null(case$reason)) {
+        runner <- case$run %or% case$layer
+        runners <- union(runners, runner)
         file <- portable_output_path(
           root,
           paste0('tests/testthat/test-automatic-', record$service, '.R')
@@ -270,7 +286,7 @@ automatic_outputs <- function(
             r_literal(test),
             ', {\n',
             '  .specmill_',
-            case$layer,
+            runner,
             '(',
             r_literal(case$data),
             ')\n})'
@@ -291,12 +307,13 @@ automatic_outputs <- function(
     }
   }
   if (length(sources)) {
+    network <- any(runners %in% c('http', 'sequence'))
     replay_check_dependencies(
       root,
       c(
         'testthat',
         'withr',
-        if (length(decoded)) c('callr', 'httpuv', 'httr2', 'jsonlite')
+        if (network) c('callr', 'httpuv', 'httr2', 'jsonlite')
       )
     )
     header <- paste(
@@ -307,7 +324,11 @@ automatic_outputs <- function(
     for (file in names(sources)) {
       files[[file]] <- paste(c(header, sources[[file]]), collapse = '\n\n')
     }
-    templates <- c('automatic.R', if (length(decoded)) 'automatic-http.R')
+    templates <- c(
+      'automatic.R',
+      if (network) 'automatic-http.R',
+      if ('sequence' %in% runners) 'automatic-sequence.R'
+    )
     files[[automatic_helper_file]] <- paste(
       vapply(
         templates,

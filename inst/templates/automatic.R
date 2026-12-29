@@ -4,6 +4,11 @@
   withr::local_options(list(httr2_mock = function(...) {
     stop('Unexpected HTTP in a wrapper case')
   }))
+  .specmill_callbacks(case)
+  if (isTRUE(case$combined)) {
+    key <- paste0(case$prefix, '.', sub('^[.]', '', case$helper), '.batching')
+    withr::local_options(stats::setNames(list(list(concurrency = 1L)), key))
+  }
   captured <- list()
   sentinel <- new.env(parent = emptyenv())
   record <- function(...) {
@@ -39,5 +44,41 @@
     if (is.null(call[[field]])) call[[field]] <- list()
   }
   testthat::expect_identical(call[names(case$request)], case$request)
-  testthat::expect_identical(result, sentinel)
+  testthat::expect_identical(
+    result,
+    if (isTRUE(case$combined)) list(sentinel) else sentinel
+  )
+}
+
+# Exercise the wiring of callback names without invoking client business logic.
+.specmill_callbacks <- function(case, env = parent.frame()) {
+  if (!is.null(case$limit_env)) {
+    withr::local_envvar(
+      stats::setNames(as.character(case$limit_value), case$limit_env),
+      .local_envir = env
+    )
+  }
+  if (!length(case$callbacks)) {
+    return(invisible(NULL))
+  }
+  index <- 0L
+  replacements <- list(
+    items = identity,
+    next_cursor = function(page) {
+      index <<- index + 1L
+      case$tokens[[if (isTRUE(case$repeated)) 1L else index]]
+    },
+    completed = function(page, state) FALSE,
+    on_limit = function(...) invisible(NULL),
+    empty = function() list(),
+    warning = function(...) NULL
+  )
+  bindings <- stats::setNames(
+    replacements[names(case$callbacks)],
+    unlist(case$callbacks, use.names = FALSE)
+  )
+  do.call(
+    testthat::local_mocked_bindings,
+    c(bindings, list(.package = case$package, .env = env))
+  )
 }
