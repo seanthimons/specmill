@@ -139,3 +139,26 @@ automatic_fault <- function(root, file, before, after, control = FALSE) {
   }
   result[result$failed > 0 & !result$error, , drop = FALSE]
 }
+
+# DCF may wrap a version constraint across lines. Compare whole package
+# entries independently of the package order in the scaffold.
+client_test_suggests <- function(description) {
+  entries <- trimws(strsplit(description[1L, 'Suggests'], ',', fixed = TRUE)[[
+    1L
+  ]])
+  entries <- gsub('[[:space:]]+', ' ', entries)
+  stopifnot(all(
+    c(
+      'callr',
+      'httpuv',
+      'later',
+      'promises',
+      'testthat (>= 3.2.0)',
+      'vcr (>= 2.0.0)',
+      'withr',
+      'yaml'
+    ) %in%
+      entries
+  ))
+  entries
+}
