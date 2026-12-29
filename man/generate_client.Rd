@@ -94,6 +94,15 @@ references and collisions. Migrate client-owned callers separately.
 See \code{\link[=inspect_parameters]{inspect_parameters()}} and the \href{https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions}{catalogue guide}.
 }
 
+\section{Automatic offline tests}{
+
+Set \code{automatic_tests: true} in project YAML to generate offline tests for
+eligible public wrappers. The \code{automatic_tests} result lists the service,
+route, wrapper, layer, case, file, test name and reason for missing cases.
+Generation never runs tests. Automatic cases are separate from reviewed
+fixed contracts, hook cases and recordings.
+}
+
 \section{Portable generated output}{
 
 Generated R, Rd and contract-test filenames are limited to 100 bytes including

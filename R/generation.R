@@ -1805,6 +1805,12 @@ trim_line_ends <- function(code) {
 #'   locations and serialization stay intact. Apply and check reject blocked
 #'   references and collisions. Migrate client-owned callers separately.
 #'   See [inspect_parameters()] and the [catalogue guide](https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions).
+#' @section Automatic offline tests:
+#'   Set `automatic_tests: true` in project YAML to generate offline tests for
+#'   eligible public wrappers. The `automatic_tests` result lists the service,
+#'   route, wrapper, layer, case, file, test name and reason for missing cases.
+#'   Generation never runs tests. Automatic cases are separate from reviewed
+#'   fixed contracts, hook cases and recordings.
 #' @return A list of class `specmill_generation` with files (file/path/action records), schema_changes (changed source hashes, added endpoints, unselected additions, removed endpoints and their previous configured functions), configured operations, excluded operations with reasons, drift, diagnostics, server_diagnostics, mapping_diagnostics, retained_diagnostics, unused_hooks, inventory, retained_sources, and manifest (toolkit version, input hashes, policy versions). Printing separates selected and excluded operations and reports removals and protections. Operations outside a service's include list remain in inventory but are omitted from the excluded summary to avoid repeating other services' endpoints. File actions include write, unchanged, protected, remove, and retained. Check errors on actions other than unchanged or retained.
 #'   A wrapper plan with `sitrep` enabled also includes a `probe_candidates`
 #'   data frame. It flags changed or removed approvals for review. Generation
@@ -2338,6 +2344,11 @@ generate_client <- function(
   portable_sources <- list()
   previous <- baseline$files %or% list()
   testing_entries <- list()
+  automatic <- !is.null(config) &&
+    project$automatic_tests &&
+    'tests' %in% artifacts
+  automatic_cases <- list()
+  automatic_report <- NULL
   uncached <- list()
   sequential <- list()
   for (i in seq_along(services)) {
@@ -2992,6 +3003,9 @@ generate_client <- function(
           )
         }
       }
+      if (automatic) {
+        automatic_cases[[op$id]] <- automatic_operation(op, operation_spec)
+      }
       contract <- fixed_contract(service, op)
       if (!is.null(contract)) {
         if (
@@ -3101,6 +3115,26 @@ generate_client <- function(
     }
     x
   })
+  if (automatic) {
+    suite <- automatic_outputs(
+      root,
+      inventory,
+      automatic_cases,
+      project$package,
+      previous
+    )
+    automatic_report <- suite$report
+    for (file in names(suite$files)) {
+      if (file %in% names(desired)) {
+        if (file == replay_runner_file) {
+          next
+        }
+        stop('Portable test filenames collide: ', file)
+      }
+      desired[[file]] <- suite$files[[file]]
+      owners[[file]] <- paste('specmill automatic', file)
+    }
+  }
   # Compare effective security across services after applying reviewed corrections.
   if (!is.null(authentication)) {
     warn_unsecured_operations(configured_operations)
@@ -3385,7 +3419,10 @@ generate_client <- function(
   # operations; apply removes them only while their bytes are unchanged.
   declared_outputs <- names(Filter(
     function(x) {
-      any(grepl('^specmill (scenario|replay|hook)', unlist(x$operations)))
+      any(grepl(
+        '^specmill (scenario|replay|hook|automatic)',
+        unlist(x$operations)
+      ))
     },
     previous
   ))
@@ -3735,6 +3772,7 @@ generate_client <- function(
       parameter_rules = rule_snapshot$report,
       public_renames = rule_snapshot$public_renames,
       deferrals = deferral_report,
+      automatic_tests = automatic_report,
       excluded = Filter(
         function(x) {
           x$status == 'excluded' && x$reason != 'Not in service include'
@@ -3805,6 +3843,30 @@ print.specmill_generation <- function(x, ...) {
     cat('Schema validation\n')
     for (report in x$validation) {
       cat('  ', basename(report$source), ': ', report$status, '\n', sep = '')
+    }
+  }
+  if (NROW(x$automatic_tests)) {
+    cases <- x$automatic_tests
+    gaps <- which(!is.na(cases$reason))
+    cat(
+      'Automatic offline cases (',
+      nrow(cases) - length(gaps),
+      ')\n',
+      sep = ''
+    )
+    for (i in gaps) {
+      cat(
+        '  ',
+        cases$service[i],
+        ' ',
+        cases$route[i],
+        ' [',
+        cases$layer[i],
+        '] ',
+        cases$reason[i],
+        '\n',
+        sep = ''
+      )
     }
   }
   cat('Selected operations (', length(x$operations), ')\n', sep = '')
