@@ -58,11 +58,22 @@ automatic_run <- function(
       }
       rows <- as.data.frame(results)
       broken <- which(rows$error | rows$failed > 0 | rows$skipped)
-      rows$problem <- rep('', nrow(rows))
+      if (!nrow(rows)) {
+        stop('No generated tests ran')
+      }
+      rows$problem <- rows$failure <- rep('', nrow(rows))
       for (i in broken) {
         details <- Filter(
           function(x) !inherits(x, 'expectation_success'),
           results[[i]]$results
+        )
+        failures <- Filter(
+          function(x) inherits(x, 'expectation_failure'),
+          details
+        )
+        rows$failure[i] <- paste(
+          vapply(failures, '[[', character(1), 'message'),
+          collapse = ' '
         )
         rows$problem[i] <- paste(
           vapply(details, '[[', character(1), 'message'),
@@ -82,15 +93,49 @@ automatic_run <- function(
   )
 }
 
-# Change one statement only in the temporary client's R source. Keep its
-# generated expectations fixed, including the identity of the failed test.
-automatic_fault <- function(root, file, before, after) {
+automatic_test_hashes <- function(root) {
+  dir <- file.path(root, 'tests')
+  files <- list.files(dir, recursive = TRUE, all.files = TRUE)
+  stats::setNames(as.character(tools::md5sum(file.path(dir, files))), files)
+}
+
+# A defect must cause the specified assertion to fail in the named case.
+# An error, skip or unrelated failure is never evidence of detection.
+expect_detection <- function(result, test, assertion) {
+  rows <- result[result$test == test, , drop = FALSE]
+  detected <- nrow(rows) == 1L &&
+    !rows$error &&
+    !rows$skipped &&
+    rows$failed > 0L &&
+    grepl(assertion, rows$failure, fixed = TRUE)
+  expect_true(
+    detected,
+    info = paste(
+      test,
+      'needed',
+      assertion,
+      'but observed',
+      paste(rows$problem, collapse = ' ')
+    )
+  )
+}
+
+# Mutate only a disposable client's source and restore the exact bytes even if
+# parsing or the harness fails. The expected tests must remain unchanged.
+automatic_fault <- function(root, file, before, after, control = FALSE) {
   path <- file.path(root, 'R', file)
+  bytes <- readBin(path, 'raw', n = file.size(path))
+  hashes <- automatic_test_hashes(root)
+  on.exit(writeBin(bytes, path), add = TRUE)
   original <- readLines(path)
-  on.exit(writeLines(original, path), add = TRUE)
   changed <- sub(before, after, original, fixed = TRUE)
   stopifnot(sum(changed != original) == 1L)
   writeLines(changed, path)
-  result <- automatic_run(root, fail = FALSE)
+  parse(file = path)
+  result <- automatic_run(root, fail = control)
+  stopifnot(identical(automatic_test_hashes(root), hashes))
+  if (control) {
+    return(result)
+  }
   result[result$failed > 0 & !result$error, , drop = FALSE]
 }

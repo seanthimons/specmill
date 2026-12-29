@@ -21,11 +21,19 @@ test_that('one opt-in exercises all four public catalogue wrappers without revie
     expected$test %in% results$test[!results$skipped & results$passed > 0]
   ))
   for (fault in list(
-    c('/items/{item_id}', '/wrong/{item_id}'),
-    c('  result <- api_request(', '  result <- NULL; discarded <- api_request(')
+    c('/items/{item_id}', '/wrong/{item_id}', 'case$request'),
+    c(
+      '  result <- api_request(',
+      '  result <- NULL; discarded <- api_request(',
+      'sentinel'
+    )
   )) {
     failed <- automatic_fault(root, 'get_item.R', fault[1L], fault[2L])
-    expect_true(expected$test[expected$wrapper == 'get_item'] %in% failed$test)
+    expect_detection(
+      failed,
+      'automatic autotrial get_item wrapper request',
+      fault[3L]
+    )
   }
   expect_error(
     specmill::generation_command(root, '--check', 'tests'),

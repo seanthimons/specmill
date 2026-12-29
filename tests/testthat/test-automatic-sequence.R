@@ -25,25 +25,24 @@ test_that('per-wrapper HTTP sequences verify page, offset, cursor and batch poli
     c(
       'base::ceiling(base::seq_along(items) / size)',
       'base::ceiling(base::seq_along(items) / (size + 1L))',
-      'bulk',
-      'over'
+      'bulk batch over',
+      'observed'
     ),
     c(
       'max_pages = max_pages, max_items = NULL',
       'max_pages = 1L, max_items = NULL',
-      'pages',
-      'pages'
+      'pages pagination pages',
+      'observed'
     ),
     c(
       'else api_request_combine(results)',
       'else api_request_combine(base::rev(results))',
-      'bulk',
-      'over'
+      'bulk batch over',
+      'result'
     )
   )) {
     failed <- automatic_fault(root, 'api_request.R', fault[1L], fault[2L])
-    target <- subset(live, wrapper == fault[3L] & case == fault[4L])
-    expect_true(any(target$test %in% failed$test))
+    expect_detection(failed, paste('automatic autotrial', fault[3L]), fault[4L])
   }
   service <- file.path(root, 'apis/default.yml')
   writeLines(

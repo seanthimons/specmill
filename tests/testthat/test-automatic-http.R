@@ -16,9 +16,13 @@ test_that('HTTP checks observe the real helper and distinguish lost query fields
     'query <- base::Filter(base::Negate(base::is.null), query)',
     'query <- base::list()'
   )
-  expect_true(all(
-    subset(http, wrapper %in% c('get_item', 'list_items'))$test %in% failed$test
-  ))
+  for (wrapper in c('get_item', 'list_items')) {
+    expect_detection(
+      failed,
+      paste('automatic autotrial', wrapper, 'http request'),
+      'ordered(pairs)'
+    )
+  }
   expect_false(any(grepl('wrapper request', failed$test)))
   path <- file.path(root, 'R/api_request.R')
   cat('\n# client customization\n', file = path, append = TRUE)

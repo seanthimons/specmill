@@ -16,7 +16,11 @@ test_that('generated alternatives and rejections detect fixed values and lost gu
     'params[["language"]]), body =',
     '"en"), body ='
   )
-  expect_true(get$test[get$case == 'vary language'] %in% fixed$test)
+  expect_detection(
+    fixed,
+    'automatic autotrial get_item wrapper vary language',
+    'case$request'
+  )
   missing <- automatic_fault(
     root,
     'get_item.R',
@@ -97,7 +101,11 @@ test_that('same-type inputs, defaults and limited domains have distinct coverage
     '"left" = params[["left"]], "right" = params[["right"]]',
     '"left" = params[["right"]], "right" = params[["left"]]'
   )
-  expect_true(all(
-    subset(rows, case %in% c('vary left', 'vary right'))$test %in% failed$test
-  ))
+  for (side in c('left', 'right')) {
+    expect_detection(
+      failed,
+      paste('automatic autotrial pair wrapper vary', side),
+      'case$request'
+    )
+  }
 })
