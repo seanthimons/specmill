@@ -244,12 +244,17 @@ automatic_outputs <- function(
     }
     if (!is.null(op$helper)) {
       helper <- provenance[[op$helper]]
+      # A reviewed template upgrade differs from the creation baseline.
+      # Run HTTP cases only for a known baseline or its exact replacement.
+      stock <- identical(helper$baseline, 'known') &&
+        (!helper$customized ||
+          identical(helper$comparison$local, helper$comparison$proposed))
       for (i in seq_along(cases)) {
         case <- cases[[i]]
         if (case$layer %in% c('wrapper', 'hooks') || !is.null(case$reason)) {
           next
         }
-        if (!identical(helper$baseline, 'known') || isTRUE(helper$customized)) {
+        if (!stock) {
           cases[[i]] <- automatic_gap(
             'Check the custom transport against a reviewed fixture',
             case$layer,

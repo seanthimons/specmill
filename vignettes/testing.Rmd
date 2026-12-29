@@ -64,11 +64,18 @@ dependencies above. A custom runner must run the new testthat files.
 
 Add this top-level line to the existing `specmill.yml` and run the plan above
 before applying. Inspect `plan$automatic_tests`, including the `reason` and
-`shared_with` columns. No replacement of the helper or rerecording is needed.
+`shared_with` columns. Generation leaves your transport and recordings alone.
 
 ```yaml
 automatic_tests: true
 ```
+
+Run the suite before committing. For example, older helpers may fail a path
+test when an identifier contains a literal `%2F`. [Compare your helper with
+the proposed template](existing-clients.html#update-an-already-configured-client)
+and review the change before updating it. For a known scaffold, both the
+original helper and the exact current template get HTTP checks. Custom
+transports and helpers with unknown origins need reviewed expectations.
 
 To opt out at creation, pass `automatic_tests = FALSE` to
 `initialize_client()`. The initial choice is saved in `dev/init.R`. Later,
