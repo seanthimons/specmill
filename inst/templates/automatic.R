@@ -19,7 +19,17 @@
     list(FALSE),
     paste0(case$prefix, '.response_cache')
   ))
-  result <- do.call(getExportedValue(case$package, case$wrapper), case$inputs)
+  wrapper <- getExportedValue(case$package, case$wrapper)
+  if (!is.null(case$error)) {
+    testthat::expect_error(
+      do.call(wrapper, case$inputs),
+      case$error,
+      fixed = TRUE
+    )
+    testthat::expect_length(captured, 0L)
+    return(invisible(NULL))
+  }
+  result <- do.call(wrapper, case$inputs)
   testthat::expect_length(captured, 1L)
   if (length(captured) != 1L) {
     return(invisible(NULL))

@@ -60,6 +60,17 @@ automatic_inputs <- function(op, spec, mode = 'default') {
     if (length(setdiff(names(example), c(public, body)))) {
       next
     }
+    if (mode == 'minimal') {
+      required <- public[vapply(
+        op$parameters,
+        function(p) isTRUE(p$public_required %or% p$required),
+        logical(1)
+      )]
+      if (isTRUE(op$body_required)) {
+        required <- c(required, body)
+      }
+      example <- example[intersect(names(example), required)]
+    }
     for (name in bound) {
       example[[name]] <- 'offline-dummy'
     }
@@ -138,9 +149,22 @@ automatic_operation <- function(op, spec) {
     return(list(wrapper = op$name, cases = list(automatic_gap(gap))))
   }
   inputs <- tryCatch(automatic_inputs(op, spec), error = identity)
+  minimal <- tryCatch(
+    automatic_inputs(op, spec, mode = 'minimal'),
+    error = identity
+  )
+  gaps <- list()
   if (inherits(inputs, 'error')) {
     reason <- paste('Supply a valid docs example:', conditionMessage(inputs))
-    return(list(wrapper = op$name, cases = list(automatic_gap(reason))))
+    if (inherits(minimal, 'error')) {
+      return(list(wrapper = op$name, cases = list(automatic_gap(reason))))
+    }
+    gaps <- list(automatic_gap(reason, case = 'populated'))
+    inputs <- minimal
+  }
+  if (inherits(minimal, 'error')) {
+    gaps <- list(automatic_gap(conditionMessage(minimal), case = 'minimal'))
+    minimal <- NULL
   }
   data <- list(
     package = spec$package,
@@ -153,9 +177,13 @@ automatic_operation <- function(op, spec) {
   list(
     wrapper = op$name,
     helper = spec$helper,
-    cases = list(
-      automatic_case('wrapper', 'request', data),
-      automatic_http(op, data)
+    cases = c(
+      list(
+        automatic_case('wrapper', 'request', data),
+        automatic_http(op, data)
+      ),
+      automatic_variants(op, data, minimal),
+      gaps
     )
   )
 }
@@ -202,7 +230,8 @@ automatic_outputs <- function(
         if (!identical(helper$baseline, 'known') || isTRUE(helper$customized)) {
           cases[[i]] <- automatic_gap(
             'Check the custom transport against a reviewed fixture',
-            'http'
+            'http',
+            case$case
           )
           next
         }

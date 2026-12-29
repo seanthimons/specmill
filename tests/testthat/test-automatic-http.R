@@ -24,7 +24,10 @@ test_that('HTTP checks observe the real helper and distinguish lost query fields
   cat('\n# client customization\n', file = path, append = TRUE)
   plan <- automatic_generate(root, 'plan')$automatic_tests
   expect_match(subset(plan, layer == 'http')$reason, 'custom')
-  expect_equal(sum(plan$layer == 'wrapper' & !is.na(plan$test)), 4L)
+  expect_equal(
+    sum(plan$layer == 'wrapper' & plan$case == 'request' & !is.na(plan$test)),
+    4L
+  )
 })
 
 test_that('generated HTTP cases exercise parameter styles and supported payloads', {
