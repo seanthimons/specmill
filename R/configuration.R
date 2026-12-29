@@ -714,6 +714,7 @@ load_project <- function(
     }
     list(
       id = id,
+      policy_file = file,
       parameter_rules = parameter_rules_for_service(
         parameter_rules,
         entry$api %or% package %or% 'default',

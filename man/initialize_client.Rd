@@ -19,7 +19,8 @@ initialize_client(
   companions = character(),
   naming_options = NULL,
   origin = NULL,
-  approve_probes = character()
+  approve_probes = character(),
+  automatic_tests = NULL
 )
 }
 \arguments{
@@ -53,9 +54,15 @@ initialize_client(
 \code{\link[=configure_client]{configure_client()}} with the same schema, grouping and base URL settings.
 Defaults to no probes. Initialization records the selections for replay and
 never makes a diagnostic request. Review stale choices before replaying.}
+
+\item{automatic_tests}{Generate offline testthat cases on the next generation.
+The default (\code{NULL}) enables them for new OpenAPI and Swagger clients,
+including multi-API clients with these sources. Existing projects retain
+their setting, including an absent key. Use \code{FALSE} to opt out or \code{TRUE}
+to preview adoption. See the \href{https://seanthimons.github.io/specmill/articles/testing.html}{testing guide}.}
 }
 \value{
-A list of applied file records, each containing file, path, and action. The configuration attribute contains proposed files, operation assignments, diagnostics and \code{probe_candidates}. Stops before application for invalid metadata, tag filename collisions, or conflicting scaffold paths.
+A list of applied file records, each containing file, path, and action. The configuration attribute contains proposed files, operation assignments, diagnostics, \code{blockers}, \code{optional} notices, \code{next_steps}, \code{automatic_tests} and \code{probe_candidates}. Stops before application for invalid metadata, tag filename collisions, or conflicting scaffold paths.
 }
 \description{
 Create absent package scaffold files, a local schema copy, project policy, a client-owned httr2 request helper, and session controls.

@@ -16,7 +16,8 @@ configure_client(
   naming_options = NULL,
   origin = NULL,
   base_url = NULL,
-  approve_probes = character()
+  approve_probes = character(),
+  automatic_tests = NULL
 )
 }
 \arguments{
@@ -41,9 +42,15 @@ configure_client(
 \item{base_url}{Optional absolute HTTP(S) override to preview the same targets as \code{\link[=initialize_client]{initialize_client()}}. For multiple APIs use the catalogue's base_url column. An existing client uses its actual transport settings.}
 
 \item{approve_probes}{Character vector of eligible \code{approval} values selected from a prior \code{probe_candidates} preview. The default adds no probes. A stale, excluded or duplicate selection stops before writing.}
+
+\item{automatic_tests}{Generate offline testthat cases on the next generation.
+The default (\code{NULL}) enables them for new OpenAPI and Swagger clients,
+including multi-API clients with these sources. Existing projects retain
+their setting, including an absent key. Use \code{FALSE} to opt out or \code{TRUE}
+to preview adoption. See the \href{https://seanthimons.github.io/specmill/articles/testing.html}{testing guide}.}
 }
 \value{
-A list with named YAML/schema text in files, operation assignments in operations, diagnostics, and changes. Each change contains file, action (create, unchanged, conflict), before, and after. Schemas with security declarations get an authentication map from scheme names to proposed environment-variable names. It contains no tokens; names can be edited before generation. API keys and HTTP bearer tokens are supported; OAuth authorization-code sign-in needs a reviewed \code{oauth} credential (see the configuration guide).
+A list with named YAML/schema text in files, operation assignments in operations, diagnostics, \code{blockers}, \code{optional} notices, \code{next_steps}, \code{automatic_tests} and changes. Each change contains file, action (create, unchanged, conflict), before, and after. Schemas with security declarations get an authentication map from scheme names to proposed environment-variable names. It contains no tokens; names can be edited before generation. API keys and HTTP bearer tokens are supported; OAuth authorization-code sign-in needs a reviewed \code{oauth} credential (see the configuration guide).
 }
 \description{
 Discover every operation, group by its first tag, and propose project and service YAML without generating endpoint functions.

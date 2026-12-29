@@ -3134,6 +3134,12 @@ generate_client <- function(
       runtime_definitions
     )
     automatic_report <- suite$report
+    if (NROW(automatic_report)) {
+      policy_files <- vapply(services, `[[`, character(1), 'policy_file')
+      automatic_report$policy_file <- unname(policy_files[
+        automatic_report$service
+      ])
+    }
     for (file in names(suite$files)) {
       if (file %in% names(desired)) {
         if (file == replay_runner_file) {
@@ -3855,30 +3861,7 @@ print.specmill_generation <- function(x, ...) {
       cat('  ', basename(report$source), ': ', report$status, '\n', sep = '')
     }
   }
-  if (NROW(x$automatic_tests)) {
-    cases <- x$automatic_tests
-    gaps <- which(!is.na(cases$reason))
-    cat(
-      'Automatic offline cases (',
-      nrow(cases) - length(gaps),
-      ')\n',
-      sep = ''
-    )
-    for (i in gaps) {
-      cat(
-        '  ',
-        cases$service[i],
-        ' ',
-        cases$route[i],
-        ' [',
-        cases$layer[i],
-        '] ',
-        cases$reason[i],
-        '\n',
-        sep = ''
-      )
-    }
-  }
+  print_automatic_cases(x$automatic_tests)
   cat('Selected operations (', length(x$operations), ')\n', sep = '')
   for (op in x$operations) {
     cat('  ', op$service, ': ', op$key, ' -> ', op$name, '\n', sep = '')
@@ -3902,7 +3885,10 @@ print.specmill_generation <- function(x, ...) {
     x$server_diagnostics
   )
   if (length(unresolved)) {
-    cat('Server selection requires an explicit override at runtime:\n')
+    cat(
+      'Server selection requires an override for live calls.',
+      'A base_url supplied during initialization also works.\n'
+    )
     for (diagnostic in unresolved) {
       cat('  ', diagnostic$key, ': ', diagnostic$reason, '\n', sep = '')
     }

@@ -21,7 +21,7 @@ script_root(script)
 
 \item{args}{Character vector of command flags. Use explicit values when calling from a sourced interactive script.}
 
-\item{kind}{\code{stubs} reconciles wrappers and documentation; \code{tests} reconciles fixed contract tests. Both default to apply.}
+\item{kind}{\code{stubs} reconciles wrappers and documentation, plus tests when project YAML declares \code{automatic_tests}. \code{tests} reconciles tests with strict fixed-contract coverage on apply and check. Both default to apply.}
 
 \item{config}{Project YAML path relative to root, or client hook configuration for hook validation.}
 

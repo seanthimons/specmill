@@ -117,7 +117,9 @@ prompt_probe_approval <- function(choices) {
 #' [configure_lifecycle()] stubs. Review optional service checks and enter
 #' comma-separated eligible row numbers, or press Enter to approve none.
 #' Cancelling at the final confirmation discards the selections. No HTTP
-#' calls are made. See [configure_client()] for scripted review.
+#' calls are made. New OpenAPI and Swagger clients enable offline tests.
+#' Set `automatic_tests: false` in specmill.yml before generating to opt out.
+#' See [configure_client()] for scripted review.
 #' @return Applied initialization records, invisibly, or NULL when cancelled.
 #' @export
 setup_client <- function() {
@@ -166,7 +168,7 @@ setup_client <- function() {
   for (op in proposal$operations) {
     cat(op$key, '->', op$name, '\n')
   }
-  print(proposal$diagnostics)
+  print_setup_review(proposal)
   settings$approve_probes <- prompt_probe_approval(proposal$probe_candidates)
   if (
     tolower(trimws(base::readline(
@@ -188,8 +190,5 @@ setup_client <- function() {
   ) {
     configure_lifecycle(root, 'apply')
   }
-  cli::cli_alert_success(
-    'Client created. Review YAML, then run dev/generate.R with --plan.'
-  )
   invisible(result)
 }

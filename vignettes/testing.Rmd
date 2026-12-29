@@ -1,6 +1,6 @@
 ---
 title: "Write and run contract tests"
-description: "Create independent request fixtures, generate tests, and understand what they prove."
+description: "Run offline endpoint tests, add reviewed expectations and check coverage in CI."
 output: rmarkdown::html_vignette
 vignette: >
   %\VignetteIndexEntry{Write and run contract tests}
@@ -12,15 +12,19 @@ vignette: >
 knitr::opts_chunk$set(collapse = TRUE, comment = '#>', message = FALSE)
 ```
 
-A generated wrapper can call the right helper and still return the wrong result
-or throw afterward. Fixed contract tests check successful completion, exact
-helper arguments, call order/count, and the final result. Write expectations
-from the reviewed API/helper contract, independently of generated wrapper text.
+## 1. Run the automatic suite
 
-This standalone example creates a temporary client and runs its generated test
-offline. Install `httr2` and `testthat` first if they are not available.
+Start with the four-route catalogue. New OpenAPI and Swagger projects enable
+`automatic_tests: true` in `specmill.yml`. Generation creates the testthat runner,
+a shared helper and one test file per service with runnable cases. Each
+eligible wrapper has a named test of its own, even in a grouped source file.
+The cases use local examples and schema constraints, call the actual public
+function and check its helper calls and returned result. HTTP cases exercise
+the stock transport against a temporary loopback server. These tests never
+need credentials, contact the upstream service or make recordings.
 
-## 1. Prepare a client with one selected operation
+Install `testthat` (at least 3.2.0), `callr`, `httpuv`, `withr`, `httr2`,
+`jsonlite` and `curl` before following this example.
 
 ```{r client}
 schema <- system.file('catalogue/schema.json', package = 'specmill', mustWork = TRUE)
@@ -30,6 +34,59 @@ created <- specmill::initialize_client(
   author = list(given = 'Example', family = 'Maintainer', email = 'you@example.org'),
   license = 'MIT + file LICENSE', base_url = 'https://api.example.org'
 )
+plan <- specmill::generate_client(root, config = 'specmill.yml', mode = 'plan')
+subset(plan$automatic_tests, !is.na(reason), c(policy_file, route, case, reason))
+applied <- specmill::generate_client(root, config = 'specmill.yml', mode = 'apply')
+results <- testthat::test_local(root, filter = '^automatic-', reporter = 'silent')
+report <- specmill::testing_report(root, results = results, check_automatic = TRUE)
+service <- report$services$testedclient
+service$routes[, c('wrapper', 'automatic_eligible', 'automatic_passed')]
+stopifnot(
+  service$summary$automatic_wrappers_passed == 4L,
+  service$summary$contracts_declared == 0L
+)
+```
+
+The report distinguishes direct results from shared checks and explains cases
+needing review. For example, provide a safe example under the operation's
+`docs.examples` when valid inputs cannot be inferred. Give custom transports
+and business rules independently reviewed expectations. A schema mistake
+can affect the wrapper and the generated expectation alike. Automatic checks
+alone cannot tell you whether a real service agrees with its schema.
+
+### Adopt or disable automatic tests
+
+Older projects without the key keep their existing generation behavior.
+Keep your client-owned helper, runner, manual tests, fixed contracts and
+recording policy. Include `callr`, `httpuv`, `testthat (>= 3.2.0)` and `withr`
+in the client's `Suggests` unless already imported. Keep the stock runtime
+dependencies above. A custom runner must run the new testthat files.
+
+Add this top-level line to the existing `specmill.yml` and run the plan above
+before applying. Inspect `plan$automatic_tests`, including the `reason` and
+`shared_with` columns. No replacement of the helper or rerecording is needed.
+
+```yaml
+automatic_tests: true
+```
+
+To opt out at creation, pass `automatic_tests = FALSE` to
+`initialize_client()`. The initial choice is saved in `dev/init.R`. Later,
+change the key to `false` and preview and apply again. Generation removes
+unchanged owned cases and an unused owned runner. It protects local edits
+and keeps tests needed by reviewed declarations.
+
+## 2. Select one operation for a reviewed example
+
+To demonstrate a separate fixed expectation, replay the recipe into a fresh
+directory with only one route selected for generation. Keep the full route
+selection in your real client.
+
+```{r reviewed-client}
+recipe <- new.env(parent = baseenv())
+sys.source(file.path(root, 'dev/init.R'), recipe)
+root <- tempfile('reviewed-client-')
+recipe$init_main(root)
 service_path <- file.path(root, 'apis/default.yml')
 service <- yaml::read_yaml(service_path)
 service$schemas$files <- as.list(service$schemas$files)
@@ -37,11 +94,11 @@ service$selection <- list(include = list('GET /items/{item_id}'))
 yaml::write_yaml(service, service_path)
 ```
 
-For your real client, use its existing root and selection policy. Do not narrow
-selection simply to hide missing tests. Here the teaching client intentionally
-has just `get_item()`.
+## 3. Save independent fixed expectations
 
-## 2. Save independent fixed expectations
+Write expectations from a reviewed API or helper contract. This example
+also catches a wrapper that calls the right helper but returns the wrong
+result or throws afterward.
 
 An RDS contract preserves R types and classes. `calls` is an ordered sequence;
 each entry contains a helper name, its expected arguments, and its mock response.
@@ -90,29 +147,13 @@ test, implemented with `withr::local_envvar()`. New clients already declare
 `withr`; older ones must add it to `Suggests` to use this field. Keep environment
 values nonsecret.
 
-## 3. Add the standard package test runner
-
-Initialization declares testthat, vcr (2.0.0 or later), withr and yaml in
-`Suggests` but does not create its runner.
-For this new client, create `tests/testthat.R`:
-
-```{r runner}
-writeLines(c(
-  'library(testthat)', 'library(testedclient)', "test_check('testedclient')"
-), file.path(root, 'tests/testthat.R'))
-```
-
-Use your own package name. Existing packages should keep their current runner
-and manual tests.
-
 ## 4. Generate and run the test
 
 ```{r generate}
-# Offline fixture only; real schemas use the required validation gate.
-plan <- specmill::generate_client(validation = FALSE, root, config = 'specmill.yml', mode = 'plan')
+plan <- specmill::generate_client(root, config = 'specmill.yml', mode = 'plan')
 stopifnot(!length(plan$diagnostics), length(plan$operations) == 1L)
-applied <- specmill::generate_client(validation = FALSE, root, config = 'specmill.yml', mode = 'apply')
-checked <- specmill::generate_client(validation = FALSE, root, config = 'specmill.yml', mode = 'check')
+applied <- specmill::generate_client(root, config = 'specmill.yml', mode = 'apply')
+checked <- specmill::generate_client(root, config = 'specmill.yml', mode = 'check')
 stopifnot(file.exists(file.path(root, 'tests/testthat/test-contract-get_item.R')))
 ```
 

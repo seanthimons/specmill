@@ -22,11 +22,6 @@ automatic_client <- function(
     base_url = 'https://api.example.org',
     ...
   )
-  cat(
-    '\nautomatic_tests: true\n',
-    file = file.path(root, 'specmill.yml'),
-    append = TRUE
-  )
 }
 
 automatic_generate <- function(root, mode = 'apply', ...) {

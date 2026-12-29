@@ -1,4 +1,4 @@
-test_that('one opt-in exercises all four public catalogue wrappers without reviewed contracts', {
+test_that('new projects exercise all four public catalogue wrappers without reviewed contracts', {
   skip_if_not_installed('callr')
   root <- file.path(withr::local_tempdir(), 'autotrial')
   automatic_client(root)
@@ -147,6 +147,8 @@ test_that('unsupported and deferred routes remain visible in the automatic plan'
   expect_equal(nrow(missing), 1L)
   expect_true(is.na(missing$test))
   expect_match(missing$reason, 'unsupported')
+  expect_identical(missing$policy_file, 'service.yml')
+  expect_output(print(plan), 'service.yml / selection.include / GET /bad')
   report <- specmill::testing_report(root)$services$demo
   expect_equal(report$summary$selected, 3L)
   expect_equal(report$summary$automatic_eligible, 2L)

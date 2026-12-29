@@ -20,7 +20,7 @@ write_github_outputs <- function(values) {
 #'
 #' @param root Explicit existing client root directory.
 #' @param args Character vector of command flags. Use explicit values when calling from a sourced interactive script.
-#' @param kind `stubs` reconciles wrappers and documentation; `tests` reconciles fixed contract tests. Both default to apply.
+#' @param kind `stubs` reconciles wrappers and documentation, plus tests when project YAML declares `automatic_tests`. `tests` reconciles tests with strict fixed-contract coverage on apply and check. Both default to apply.
 #' @param config Project YAML path relative to root, or client hook configuration for hook validation.
 #' @param callbacks Explicit environment containing named development callbacks.
 #' @param results For `--check-automatic`, the result of running testthat in the client, as accepted by [testing_report()].
@@ -44,7 +44,7 @@ generation_command <- function(
           'Check automatic offline cases: --check-automatic with results supplied from R.\n'
         )
       } else {
-        'Generate wrappers and documentation: apply (default), --check, --plan.\n'
+        'Generate wrappers, documentation and configured tests: apply (default), --check, --plan.\n'
       }
     )
     return(invisible(NULL))
@@ -112,6 +112,9 @@ generation_command <- function(
   }
   root <- normalizePath(root, winslash = '/', mustWork = TRUE)
   before <- list.files(root, recursive = TRUE)
+  # A project that explicitly opts out also needs to retire owned cases.
+  tests_policy <- kind == 'stubs' &&
+    'automatic_tests' %in% names(read_config_yaml(project_path(root, config)))
   gaps <- if (kind == 'tests') {
     inspection <- inspect_client(root, config, callbacks)
     sum(vapply(inspection$coverage, `[[`, integer(1), 'total')) -
@@ -138,7 +141,7 @@ generation_command <- function(
       artifacts = if (kind == 'tests') {
         'tests'
       } else {
-        c('wrappers', 'documentation')
+        c('wrappers', 'documentation', if (tests_policy) 'tests')
       }
     ),
     error = function(error) {
@@ -163,6 +166,7 @@ generation_command <- function(
   updated <- length(changed) - created
   actions <- vapply(records, `[[`, character(1), 'action')
   print(table(actions))
+  print_automatic_cases(result$automatic_tests)
   if (mode == 'plan') {
     pending <- Filter(
       function(x) !x$action %in% c('unchanged', 'retained'),

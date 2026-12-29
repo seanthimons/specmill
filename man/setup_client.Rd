@@ -15,5 +15,7 @@ configuration, then initialize only after confirmation, and offer the
 \code{\link[=configure_lifecycle]{configure_lifecycle()}} stubs. Review optional service checks and enter
 comma-separated eligible row numbers, or press Enter to approve none.
 Cancelling at the final confirmation discards the selections. No HTTP
-calls are made. See \code{\link[=configure_client]{configure_client()}} for scripted review.
+calls are made. New OpenAPI and Swagger clients enable offline tests.
+Set \code{automatic_tests: false} in specmill.yml before generating to opt out.
+See \code{\link[=configure_client]{configure_client()}} for scripted review.
 }

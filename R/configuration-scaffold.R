@@ -35,25 +35,40 @@ configuration_case <- function(x, name_case) {
 
 configuration_name_diagnostics <- function(operations, package) {
   public_names <- vapply(operations, `[[`, character(1), 'name')
+  reserved <- c(
+    'api_request',
+    'api_sitrep',
+    'sitrep_checks',
+    '.sitrep_checks',
+    'run_hook',
+    paste0(tolower(package), c('_run_verbose', '_dry_run', '_sitrep'))
+  )
   collisions <- duplicated(tolower(public_names)) |
     duplicated(tolower(public_names), fromLast = TRUE) |
-    tolower(public_names) %in%
-      c(
-        'api_request',
-        'api_sitrep',
-        'sitrep_checks',
-        '.sitrep_checks',
-        'run_hook',
-        paste0(tolower(package), c('_run_verbose', '_dry_run', '_sitrep'))
-      )
+    tolower(public_names) %in% reserved
+  if (!any(collisions)) {
+    return(list())
+  }
+  alternatives <- setup_path_names(operations)
   lapply(which(collisions), function(i) {
     diagnostic <- list(
       key = operations[[i]]$key,
       code = 'name_collision',
       message = paste('Choose a distinct public name for:', public_names[[i]])
     )
-    if (!is.null(operations[[i]]$api)) {
-      diagnostic$api <- operations[[i]]$api
+    op <- operations[[i]]
+    if (!is.null(op$api)) {
+      diagnostic$api <- op$api
+    }
+    diagnostic$file <- paste0('apis/', op$api %or% op$group, '.yml')
+    diagnostic$field <- if (is.null(op$api)) 'names' else 'groups.*.names'
+    candidate <- alternatives[[i]]
+    if (
+      !is.na(candidate) &&
+        !candidate %in% c(tolower(public_names), reserved) &&
+        sum(alternatives == candidate, na.rm = TRUE) == 1L
+    ) {
+      diagnostic$suggestion <- candidate
     }
     diagnostic
   })
@@ -221,6 +236,14 @@ configuration_proposal <- function(
     fields <- c('classification', 'source_location', 'guidance')
     diagnostics[[length(diagnostics)]][fields] <- diagnostic[fields]
     diagnostics[[length(diagnostics)]]$diagnostic_code <- diagnostic$code
+    at <- match(diagnostic$key, keys)
+    if (!is.na(at)) {
+      diagnostics[[length(diagnostics)]]$file <- paste0(
+        'apis/',
+        api %or% groups[[at]],
+        '.yml'
+      )
+    }
   }
   encode <- function(x, comments = list()) {
     text <- sub('\n$', '', yaml::as.yaml(x))
@@ -425,6 +448,7 @@ configuration_proposal <- function(
   }
   list(
     files = files,
+    openapi = isTRUE(source$openapi),
     operations = records,
     diagnostics = diagnostics,
     probe_inputs = inputs
@@ -502,9 +526,14 @@ existing_schema_origin <- function(root, files) {
 #' @param naming_options Only with `naming = 'path'`; a named list, all fields optional. `prefix`: a string, or a named list matched by exact API id, then by the API's family token (the part before the first underscore, which it replaces), then `default`, else the API id. A list rather than one string because a catalogue mixes families (for example `ctx_*`, `chemi_*`, `epi_*`) that need different heads. `drop_segments`: route segments left out of names (default 'api'). `strip_stem`: drop a leading segment equal to the service id or its remainder after the family (default TRUE); the id is used, not the schema file name, which is arbitrary. `collision_suffix`: upper-case HTTP method to name fragment, e.g. `list(POST = 'bulk')`. `by_param`: qualify same-method collisions with path parameters, e.g. reports_by_id (default TRUE). Names still equal afterwards stay a name_collision diagnostic; each rename is reported as name_collision_resolved.
 #' @param origin Optional reviewed absolute HTTP(S) URL the schema was downloaded from; written to each service YAML as `schemas.origin` so relative servers resolve against it. When omitted, an origin already recorded in the existing service files is kept. Not for multiple APIs.
 #' @param base_url Optional absolute HTTP(S) override to preview the same targets as [initialize_client()]. For multiple APIs use the catalogue's base_url column. An existing client uses its actual transport settings.
+#' @param automatic_tests Generate offline testthat cases on the next generation.
+#'   The default (`NULL`) enables them for new OpenAPI and Swagger clients,
+#'   including multi-API clients with these sources. Existing projects retain
+#'   their setting, including an absent key. Use `FALSE` to opt out or `TRUE`
+#'   to preview adoption. See the [testing guide](https://seanthimons.github.io/specmill/articles/testing.html).
 #' @param approve_probes Character vector of eligible `approval` values selected from a prior `probe_candidates` preview. The default adds no probes. A stale, excluded or duplicate selection stops before writing.
 #' @param mode Preview by default. Apply creates absent files only; differing existing files or colliding tag filenames stop the entire write.
-#' @return A list with named YAML/schema text in files, operation assignments in operations, diagnostics, and changes. Each change contains file, action (create, unchanged, conflict), before, and after. Schemas with security declarations get an authentication map from scheme names to proposed environment-variable names. It contains no tokens; names can be edited before generation. API keys and HTTP bearer tokens are supported; OAuth authorization-code sign-in needs a reviewed `oauth` credential (see the configuration guide).
+#' @return A list with named YAML/schema text in files, operation assignments in operations, diagnostics, `blockers`, `optional` notices, `next_steps`, `automatic_tests` and changes. Each change contains file, action (create, unchanged, conflict), before, and after. Schemas with security declarations get an authentication map from scheme names to proposed environment-variable names. It contains no tokens; names can be edited before generation. API keys and HTTP bearer tokens are supported; OAuth authorization-code sign-in needs a reviewed `oauth` credential (see the configuration guide).
 #' @details The proposal includes a schema copy, specmill.yml, and apis/*.yml. Each service selects exact METHOD /path pairs through selection.include. Multiple tags use the first tag with a diagnostic. Names and tag filenames are checked for collisions; reserved runtime names are diagnosed. Name-collision diagnostics identify every contributing METHOD /path and use API-qualified names for multi-API proposals. Name collisions may be written for manual correction but block subsequent wrapper generation. Edit matching names entries in existing service YAML and rerun this function; reviewed names are reused across reruns and schema ordering. Noninteractive runs return diagnostics and never prompt or silently rename public functions. Unsupported operations stay in the configuration with their diagnostics. This does not supply transport implementations or resolve unsupported schema features.
 #'
 #' Existing files are never overwritten, even if originally generated. Matching reviewed names, including deliberate operation-level name overrides, and existing probe choices are carried into the proposal. Other existing settings remain untouched. Review changes and manually incorporate the desired YAML edits. Apply with no new files is a no-op. This is initial scaffolding, not automatic schema-refresh reconciliation. No helper, package metadata, wrappers, or tests are created by this function; use initialize_client for a new package.
@@ -543,7 +572,8 @@ configure_client <- function(
   naming_options = NULL,
   origin = NULL,
   base_url = NULL,
-  approve_probes = character()
+  approve_probes = character(),
+  automatic_tests = NULL
 ) {
   mode <- match.arg(mode)
   if (!is.null(base_url) && (is.data.frame(schema) || !valid_server_url(base_url))) {
@@ -637,6 +667,7 @@ configure_client <- function(
     }
   }
   proposal <- configure_probe_review(proposal, package, root, base_url, approve_probes)
+  proposal <- setup_review(root, proposal, automatic_tests)
   proposal$changes <- lapply(names(proposal$files), function(file) {
     path <- if (dir.exists(root)) {
       project_path(root, file)
