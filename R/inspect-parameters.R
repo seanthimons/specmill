@@ -338,7 +338,8 @@ parameter_use <- function(
       origin(c('pagination', p$name), 'generated')
     } else {
       configured$parameter_sources[[identity]]$default %or%
-        p$default_rule %or% field_origin('default')
+        p$default_rule %or%
+        field_origin('default')
     }
     if (client && source == 'none') default_state <- 'absent'
   }
@@ -454,10 +455,11 @@ parameter_use <- function(
     public_name_source = if (isTRUE(p$pagination_control)) {
       'generated'
     } else {
-      configured$parameter_sources[[identity]]$name %or% field_origin(
-        'name',
-        if (client) origin(setting) else 'generated'
-      )
+      configured$parameter_sources[[identity]]$name %or%
+        field_origin(
+          'name',
+          if (client) origin(setting) else 'generated'
+        )
     },
     public_type_source = if (isTRUE(p$pagination_control)) {
       'generated'
@@ -843,7 +845,9 @@ inspect_parameters <- function(
         rule_records <- c(
           rule_records,
           operation_rule_records(
-            configured, service, history$applied,
+            configured,
+            service,
+            history$applied,
             configured$default_problems
           )
         )
@@ -887,8 +891,12 @@ inspect_parameters <- function(
   ]
   rownames(routes) <- NULL
   rule_snapshot <- parameter_rule_snapshot(
-    project$parameter_rules, rule_records, history$manifest, history$held,
-    public_name_context(project$root, history$manifest, callbacks), inventory
+    project$parameter_rules,
+    rule_records,
+    history$manifest,
+    history$held,
+    public_name_context(project$root, history$manifest, callbacks),
+    inventory
   )
   c(
     list(

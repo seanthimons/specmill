@@ -22,14 +22,21 @@ local({
   stopifnot(is.null(document[['security']]), length(document$securityDefinitions) == 1L)
   error <- tryCatch(specmill::read_operations(schema), error = identity)
   stopifnot(inherits(error, 'error'), grepl('Operation name collision', conditionMessage(error)))
-  parsed <- specmill::read_operations(schema, policy = list(names = list(
-    'GET /qaAnnualPerformanceEvaluations/bySite' = 'qa_annual_performance_evaluations_by_site',
-    'GET /qaAnnualPerformanceEvaluations/byPQAO' = 'qa_annual_performance_evaluations_by_pqao'
-  )))
+  parsed <- specmill::read_operations(
+    schema,
+    policy = list(
+      names = list(
+        'GET /qaAnnualPerformanceEvaluations/bySite' = 'qa_annual_performance_evaluations_by_site',
+        'GET /qaAnnualPerformanceEvaluations/byPQAO' = 'qa_annual_performance_evaluations_by_pqao'
+      )
+    )
+  )
   stopifnot(length(parsed$operations) == 79L, !length(parsed$diagnostics))
   for (op in parsed$operations) {
     auth <- specmill:::operation_authentication(op, list(aqs_api_auth = 'AQS_TEST_KEY'))
-    if (op$path == '/serviceAvailable') stopifnot(is.null(op[['security']]), !length(auth))
+    if (op$path == '/serviceAvailable') {
+      stopifnot(is.null(op[['security']]), !length(auth))
+    }
     if (op$path == '/list/states') stopifnot(length(auth) == 1L, auth[[1]][[1]]$name == 'key')
   }
   cat('Original AQS checksum, duplicate-ID overrides, and security resolution for 79 operations passed.\n')

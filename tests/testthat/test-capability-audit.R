@@ -12,10 +12,12 @@ capability_audit_acceptance <- function() {
     )
     runtime$request_helper <- function(...) list(...)
     eval(
-      parse(text = specmill::render_operation(
-        op,
-        list(helper = 'request_helper')
-      )),
+      parse(
+        text = specmill::render_operation(
+          op,
+          list(helper = 'request_helper')
+        )
+      ),
       runtime
     )
     do.call(runtime[[op$name]], list(...))
@@ -43,20 +45,16 @@ capability_audit_acceptance <- function() {
     length(parameters$operations) == 5L,
     length(parameters$diagnostics) == 4L,
     diagnostics[['GET /missing/{id}']]$code == 'missing_path_parameter',
-    diagnostics[['GET /missing/{id}']]$source_location ==
-      '#/paths/~1missing~1{id}',
-    diagnostics[['GET /mismatched/{id}']]$code ==
-      'unmatched_path_parameter',
-    diagnostics[['GET /mismatched/{id}']]$source_location ==
-      '#/paths/~1mismatched~1{id}/get/parameters/0',
+    diagnostics[['GET /missing/{id}']]$source_location == '#/paths/~1missing~1{id}',
+    diagnostics[['GET /mismatched/{id}']]$code == 'unmatched_path_parameter',
+    diagnostics[['GET /mismatched/{id}']]$source_location == '#/paths/~1mismatched~1{id}/get/parameters/0',
     # Every contradiction on a route is reported, not only the first.
     identical(
       vapply(parameters$diagnostics, `[[`, '', 'reason')[2:3],
       c('Unmatched path parameter: other', 'Missing path parameter: id')
     ),
     diagnostics[['GET /duplicate']]$code == 'duplicate_parameter',
-    diagnostics[['GET /duplicate']]$source_location ==
-      '#/paths/~1duplicate/get/parameters/1',
+    diagnostics[['GET /duplicate']]$source_location == '#/paths/~1duplicate/get/parameters/1',
     all(vapply(rejected_empty, inherits, logical(1), 'error')),
     all(vapply(
       rejected_empty,
@@ -71,7 +69,8 @@ capability_audit_acceptance <- function() {
       parameters$inventory,
       function(x) x$status == 'unsupported',
       logical(1)
-    )) == 3L
+    )) ==
+      3L
   )
 
   # GH #22: request validation and fixtures apply property direction recursively.

@@ -24,8 +24,7 @@ test_that('approved lookup descriptions inherit by original field with operation
   expect_identical(nrow(inherited), 2L)
   expect_true(all(inherited$description == rule$description))
   expect_true(all(
-    inherited$description_source ==
-      'apis/parameters.yml#/rules/lookup_limit/description'
+    inherited$description_source == 'apis/parameters.yml#/rules/lookup_limit/description'
   ))
   expect_identical(
     subset(inherited, wrapper == 'lookupPairs')$public_name,

@@ -99,9 +99,7 @@ verify_comptoxr_acceptance <- function(
   )
   on.exit(server$kill(), add = TRUE)
   deadline <- Sys.time() + 20
-  while (
-    !file.exists(port_file) && server$is_alive() && Sys.time() < deadline
-  ) {
+  while (!file.exists(port_file) && server$is_alive() && Sys.time() < deadline) {
     Sys.sleep(0.05)
   }
   stopifnot(file.exists(port_file))
@@ -177,7 +175,7 @@ verify_comptoxr_acceptance <- function(
         method = x$method,
         path = x$path,
         query = x$query,
-        content_type = if (is.null(x$content_type)) '' else x$content_type,
+        content_type = x$content_type %||% '',
         body = x$body,
         generated_contract_passed = TRUE,
         http_result_matches_recorded_response = TRUE

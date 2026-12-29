@@ -141,9 +141,7 @@ ir_request_records <- function(ir, view) {
       )
     })
     excluded <- review$setting('excluded_parameters')
-    if (
-      length(setdiff(excluded, vapply(parameters, `[[`, character(1), 'name')))
-    ) {
+    if (length(setdiff(excluded, vapply(parameters, `[[`, character(1), 'name')))) {
       result$exclusion_errors <- c(
         result$exclusion_errors,
         paste('Unknown parameter for', op$key)
@@ -314,9 +312,7 @@ ir_configuration_source <- function(
         }
         service$defaults[names(defaults)] <- defaults
         for (op in ir$operations) {
-          if (
-            !op$key %in% unlist(service$selection$include, use.names = FALSE)
-          ) {
+          if (!op$key %in% unlist(service$selection$include, use.names = FALSE)) {
             next
           }
           paging <- pagination(op)

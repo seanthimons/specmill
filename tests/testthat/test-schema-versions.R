@@ -79,11 +79,13 @@ schema_version_acceptance <- function() {
         path_params = list(),
         query = list(),
         body = body,
-        server = list(diagnostic = if (version == '2.0') {
-          'Swagger host/scheme requires a recorded origin or explicit base URL override'
-        } else {
-          'Relative server URL requires a recorded origin or explicit base URL override'
-        })
+        server = list(
+          diagnostic = if (version == '2.0') {
+            'Swagger host/scheme requires a recorded origin or explicit base URL override'
+          } else {
+            'Relative server URL requires a recorded origin or explicit base URL override'
+          }
+        )
       )
       stopifnot(identical(context$submit_items(body), expected))
       if (shape$items$type == 'object') {

@@ -38,11 +38,7 @@ proposal_schema <- function(file, routes, api = 'chemistry') {
         `in` = r$location,
         description = r$description,
         required = r$required,
-        schema = if (is.null(r$extra$schema)) {
-          list(type = r$type)
-        } else {
-          r$extra$schema
-        }
+        schema = r$extra$schema %||% list(type = r$type)
       ),
       r$extra[setdiff(names(r$extra), 'schema')]
     )

@@ -39,8 +39,7 @@ test_that('reviewed names change only the selected R arguments and preserve dist
   )
   expect_identical(inputs$public_name, rep('dtxsid', 4L))
   expect_true(all(
-    inputs$public_name_source ==
-      'apis/parameters.yml#/rules/substance/public_name'
+    inputs$public_name_source == 'apis/parameters.yml#/rules/substance/public_name'
   ))
   expect_identical(inputs$name, inputs$wire_name)
   expect_identical(

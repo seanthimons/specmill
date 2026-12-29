@@ -34,7 +34,7 @@ probe_concurrency <- function(
     results[[length(results) + 1L]] <- data.frame(
       concurrency = level,
       seconds = round(as.numeric(Sys.time() - started, units = 'secs'), 2),
-      failure = if (is.null(failed)) NA_character_ else failed
+      failure = failed %||% NA_character_
     )
     # Stop at the first refusal (429, 5xx or any other failure); do not push on.
     if (!is.null(failed)) {

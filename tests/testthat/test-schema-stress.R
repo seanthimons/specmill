@@ -34,7 +34,7 @@ schema_stress_acceptance <- function() {
   reasons <- setNames(
     vapply(
       parsed$inventory,
-      function(x) if (is.null(x$reason)) '' else x$reason,
+      function(x) x$reason %||% '',
       character(1)
     ),
     vapply(parsed$inventory, `[[`, character(1), 'key')
@@ -121,9 +121,7 @@ schema_stress_acceptance <- function() {
   )
   on.exit(server$kill(), add = TRUE)
   deadline <- Sys.time() + 20
-  while (
-    !file.exists(port_file) && server$is_alive() && Sys.time() < deadline
-  ) {
+  while (!file.exists(port_file) && server$is_alive() && Sys.time() < deadline) {
     Sys.sleep(0.05)
   }
   stopifnot(file.exists(port_file))
@@ -335,8 +333,7 @@ schema_stress_acceptance <- function() {
   request <- readRDS(request_file)
   stopifnot(
     request$path == '/latest/chem/tanimoto',
-    request$query ==
-      '?smiles=CCO%2CCC&toolkit=rdkit&fingerprinter=ECFP&nBits=2048'
+    request$query == '?smiles=CCO%2CCC&toolkit=rdkit&fingerprinter=ECFP&nBits=2048'
   )
   runtime$depict('CCO', width = NULL, highlight = 'C/O')
   request <- readRDS(request_file)

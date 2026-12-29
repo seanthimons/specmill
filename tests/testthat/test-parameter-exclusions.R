@@ -72,7 +72,7 @@ parameter_exclusions_acceptance <- function() {
       list(exclude_parameters_overrides = exclusions)
     )
   }
-  `%or%` <- function(x, y) if (is.null(x)) y else x
+  `%or%` <- function(x, y) x %||% y
   codes <- function(parsed) {
     stats::setNames(
       vapply(parsed$diagnostics, function(x) x$code %or% '', character(1)),

@@ -103,7 +103,7 @@ verify_amos_pagination <- function(
     runtime$amos_filtered(
       limit = limit,
       body = list(
-        cursor = if (is.null(cursor)) '' else cursor,
+        cursor = cursor %||% '',
         filters = list(
           internal_id = list(
             filterType = 'text',

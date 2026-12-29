@@ -2,9 +2,7 @@
 # reviewed local documents; nothing is fetched. Media upload, batch endpoints and
 # OAuth token acquisition are not implemented.
 discovery_detect <- function(path, document) {
-  if (
-    is.list(document) && identical(document$kind, 'discovery#restDescription')
-  ) {
+  if (is.list(document) && identical(document$kind, 'discovery#restDescription')) {
     1
   } else {
     0
@@ -141,9 +139,7 @@ discovery_type <- function(schema, file, at) {
   default <- schema[['default']]
   if (is.character(default) && length(default) == 1L) {
     # Defaults are spelled as strings whatever the declared type.
-    if (
-      identical(type$kind, 'scalar') && type$name %in% c('integer', 'float')
-    ) {
+    if (identical(type$kind, 'scalar') && type$name %in% c('integer', 'float')) {
       default <- suppressWarnings(as.numeric(default))
     } else if (identical(type$kind, 'scalar') && type$name == 'boolean') {
       default <- if (default %in% c('true', 'false')) default == 'true' else NA

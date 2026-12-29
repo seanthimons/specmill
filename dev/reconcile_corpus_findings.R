@@ -104,8 +104,7 @@ reconcile_corpus_findings <- function(
   for (file in unique(rows$file)) {
     path <- file.path(schema_root, file)
     stopifnot(
-      digest::digest(file = path, algo = 'sha256') ==
-        sources$sha256[match(file, sources$file)]
+      digest::digest(file = path, algo = 'sha256') == sources$sha256[match(file, sources$file)]
     )
     policy <- policies[[file]]
     if (is.null(policy)) {
@@ -216,9 +215,7 @@ reconcile_corpus_findings <- function(
       if (!length(findings)) {
         stop('Unclassified finding: ', file, ' ', op$key)
       }
-      rows$disposition[[i]] <- if (
-        any(startsWith(findings, 'invalid_selected_value'))
-      ) {
+      rows$disposition[[i]] <- if (any(startsWith(findings, 'invalid_selected_value'))) {
         'invalid_example_or_default'
       } else if (any(startsWith(findings, 'unsupported_form_contract'))) {
         'unsupported_form_contract'

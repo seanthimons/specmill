@@ -182,9 +182,7 @@ oauth_browser <- function(callback) {
             curl::curl_fetch_memory(url, handle = handle),
             silent = TRUE
           )
-          if (
-            !inherits(result, 'try-error') && startsWith(result$url, callback)
-          ) {
+          if (!inherits(result, 'try-error') && startsWith(result$url, callback)) {
             return(invisible(TRUE))
           }
         }

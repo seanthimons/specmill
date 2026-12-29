@@ -237,8 +237,7 @@ composition_transport_acceptance <- function() {
       wire(runtime$json_one(list(tag = 'b', b = 'x'))) == '{"tag":"b","b":"x"}',
       wire(runtime$json_overlap_any(list(id = 1L))) == '{"id":1}',
       wire(runtime$json_numeric_one(1.5)) == '1.5',
-      wire(runtime$json_sibling(list(id = 'x', count = 2L))) ==
-        '{"id":"x","count":2}',
+      wire(runtime$json_sibling(list(id = 'x', count = 2L))) == '{"id":"x","count":2}',
       wire(runtime$json_typeless_sibling(list(id = 1L))) == '{"id":1}',
       wire(runtime$json_nested(list(
         items = list(list(x = 1L), list(y = 'x'))
@@ -246,17 +245,14 @@ composition_transport_acceptance <- function() {
         '{"items":[{"x":1},{"y":"x"}]}',
       wire(runtime$json_shapes(empty)) == '{}',
       wire(runtime$json_shapes(list())) == '[]',
-      wire(runtime$json_representative(list(values = list('x')))) ==
-        '{"values":["x"]}',
-      wire(runtime$json_representative(list(records = list(list(id = 1L))))) ==
-        '{"records":[{"id":1}]}',
+      wire(runtime$json_representative(list(values = list('x')))) == '{"values":["x"]}',
+      wire(runtime$json_representative(list(records = list(list(id = 1L))))) == '{"records":[{"id":1}]}',
       wire(runtime$json_null31(NULL)) == 'null',
       wire(runtime$json_nullable30(NULL)) == 'null',
       wire(runtime$json_nullable30()) == '',
       wire(runtime$json_all_open(list(a = 1L, b = 'x'))) == '{"a":1,"b":"x"}',
       wire(runtime$json_all_closed(list(a = 1L))) == '{"a":1}',
-      wire(runtime$json_local_ref(list(tag = 'a', a = 1L))) ==
-        '{"tag":"a","a":1}',
+      wire(runtime$json_local_ref(list(tag = 'a', a = 1L))) == '{"tag":"a","a":1}',
       wire(runtime$json_example_only(7L)) == '7',
       wire(runtime$json_ref_sibling(list(count = 3L))) == '{"count":3}',
       wire(runtime$json_type_null31(NULL)) == 'null'

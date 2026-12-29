@@ -5,20 +5,34 @@ local({
   dir.create(root)
   on.exit(unlink(root, recursive = TRUE))
   schema <- file.path(root, 'example.json')
-  jsonlite::write_json(list(
-    swagger = '2.0',
-    info = list(title = 'Reporting checks', version = '1'),
-    paths = list(
-      '/ready' = list(get = list(operationId = 'ready', responses = list('200' = list(description = 'OK')))),
-      '/invalid' = list(get = list(parameters = list(list(name = 'q', 'in' = 'query', type = 'dict')))),
-      '/unspecified' = list(post = list(parameters = list(list(name = 'body', 'in' = 'body', schema = list(type = 'string')))))
-    )
-  ), schema, auto_unbox = TRUE)
+  jsonlite::write_json(
+    list(
+      swagger = '2.0',
+      info = list(title = 'Reporting checks', version = '1'),
+      paths = list(
+        '/ready' = list(get = list(operationId = 'ready', responses = list('200' = list(description = 'OK')))),
+        '/invalid' = list(get = list(parameters = list(list(name = 'q', 'in' = 'query', type = 'dict')))),
+        '/unspecified' = list(
+          post = list(parameters = list(list(name = 'body', 'in' = 'body', schema = list(type = 'string'))))
+        )
+      )
+    ),
+    schema,
+    auto_unbox = TRUE
+  )
   writeLines('{', file.path(root, 'broken.json'))
-  write.csv(data.frame(
-    file = c('example.json', 'broken.json'), tier = 'example',
-    stresses = 'diagnostics', url = '', sha256 = '', version = '2.0'
-  ), file.path(root, 'manifest.csv'), row.names = FALSE)
+  write.csv(
+    data.frame(
+      file = c('example.json', 'broken.json'),
+      tier = 'example',
+      stresses = 'diagnostics',
+      url = '',
+      sha256 = '',
+      version = '2.0'
+    ),
+    file.path(root, 'manifest.csv'),
+    row.names = FALSE
+  )
   output <- file.path(root, 'report')
   result <- audit_testing_specs(native_root = root, output = output)
   report <- paste(readLines(file.path(output, 'DIAGNOSTICS.md')), collapse = '\n')
@@ -38,6 +52,10 @@ local({
   )
   # A corpus consisting entirely of unreadable documents still gets a report.
   report_testing_diagnostics(result$schemas[2, ], data.frame(), output)
-  stopifnot(any(grepl('Operation failures or blockers: 0', readLines(file.path(output, 'DIAGNOSTICS.md')), fixed = TRUE)))
+  stopifnot(any(grepl(
+    'Operation failures or blockers: 0',
+    readLines(file.path(output, 'DIAGNOSTICS.md')),
+    fixed = TRUE
+  )))
   cat('Corpus report: invalid schema, unspecified media, document failure and successful operation checks passed.\n')
 })

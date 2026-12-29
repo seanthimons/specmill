@@ -63,8 +63,7 @@ pagination_settings <- function(operation, pagination, explicit, check_start = T
   if (
     cursor &&
       !is.null(pagination[['start']]) &&
-      (is.character(pagination[['start']]) !=
-        identical(p$schema$type, 'string') ||
+      (is.character(pagination[['start']]) != identical(p$schema$type, 'string') ||
         identical(p$schema$type, 'integer') &&
           pagination[['start']] != trunc(pagination[['start']]))
   ) {
@@ -119,9 +118,7 @@ pagination_settings <- function(operation, pagination, explicit, check_start = T
       },
       operation$parameters
     )
-    if (
-      length(size) != 1L || !size[[1L]]$schema$type %in% c('integer', 'number')
-    ) {
+    if (length(size) != 1L || !size[[1L]]$schema$type %in% c('integer', 'number')) {
       stop('Offset page size must name a numeric query parameter')
     }
     if (isTRUE(size[[1L]]$public_required %or% size[[1L]]$required)) {
@@ -444,14 +441,14 @@ render_operation <- function(operation, spec) {
     identical(make.names(callback), callback)
   )
   params <- operation$parameters
-  default_diagnostics <- if (identical(spec$implementation, 'existing')) list() else {
-    parameter_default_diagnostics(operation,
-      native_transport = is.null(spec[['request']]))
+  default_diagnostics <- if (identical(spec$implementation, 'existing')) {
+    list()
+  } else {
+    parameter_default_diagnostics(operation, native_transport = is.null(spec[['request']]))
   }
   if (length(default_diagnostics)) {
     problem <- default_diagnostics[[1L]]
-    schema_problem(problem$code, problem$classification, problem$reason,
-      problem$source_location)
+    schema_problem(problem$code, problem$classification, problem$reason, problem$source_location)
   }
   input_names <- vapply(params, `[[`, character(1), 'name')
   layout <- wrapper_formals(operation, spec)
@@ -471,9 +468,7 @@ render_operation <- function(operation, spec) {
             r_literal(params[[i]]$public_env),
             ', unset = "")'
           )
-        } else if (
-          !isTRUE(params[[i]]$public_required %or% params[[i]]$required)
-        ) {
+        } else if (!isTRUE(params[[i]]$public_required %or% params[[i]]$required)) {
           paste0(' = ', r_literal(parameter_default(params[[i]])))
         } else {
           ''
@@ -599,9 +594,7 @@ render_operation <- function(operation, spec) {
     stop('Unknown post_params selection')
   }
   deferred <- unlist(spec$defer_inputs, use.names = FALSE)
-  if (
-    !is.null(operation$iterate$input) && operation$iterate$input %in% deferred
-  ) {
+  if (!is.null(operation$iterate$input) && operation$iterate$input %in% deferred) {
     stop('batch.input must name an eager input')
   }
   client_inputs <- formal_names[which(vapply(
@@ -1009,8 +1002,7 @@ render_operation <- function(operation, spec) {
         c(
           paste0('  page_value <- params[[', r_literal(page_formal), ']]'),
           if (identical(pg$mode, 'offset')) {
-            paste0('  page_size_value <- params[[',
-              r_literal(mapping[[paste('query', pg$size_parameter)]]), ']]')
+            paste0('  page_size_value <- params[[', r_literal(mapping[[paste('query', pg$size_parameter)]]), ']]')
           }
         )
       },
@@ -1478,10 +1470,15 @@ render_operation <- function(operation, spec) {
   # all_pages = FALSE is the plain single request.
   pages_lines <- function(indent, assign = '') {
     callback_reference <- function(name) {
-      if (is.null(name)) return('NULL')
+      if (is.null(name)) {
+        return('NULL')
+      }
       paste0(
-        'base::get(', r_literal(name),
-        ', envir = base::environment(', helper, '_pages), ',
+        'base::get(',
+        r_literal(name),
+        ', envir = base::environment(',
+        helper,
+        '_pages), ',
         'mode = "function", inherits = FALSE)'
       )
     }
@@ -1531,7 +1528,8 @@ render_operation <- function(operation, spec) {
             callback_reference(pg$completed)
           },
           if (
-            pg$mode %in% c('cursor', 'offset') ||
+            pg$mode %in%
+              c('cursor', 'offset') ||
               !is.null(pg$items) ||
               !is.null(pg$on_limit) ||
               pg$error_policy != 'stop' ||
@@ -1547,7 +1545,8 @@ render_operation <- function(operation, spec) {
                   ', size_parameter = ',
                   r_literal(mapping[[paste('query', pg$size_parameter)]]),
                   ', page_size = params[[',
-                  r_literal(mapping[[paste('query', pg$size_parameter)]]), ']]'
+                  r_literal(mapping[[paste('query', pg$size_parameter)]]),
+                  ']]'
                 )
               },
               ', next_cursor = ',
@@ -1647,7 +1646,9 @@ render_operation <- function(operation, spec) {
               paste0(
                 'function(e, chunk) { message <- base::get(',
                 r_literal(operation$iterate$warning),
-                ', envir = base::environment(', helper, '_each), ',
+                ', envir = base::environment(',
+                helper,
+                '_each), ',
                 'mode = "function", inherits = FALSE)(e, chunk); ',
                 'if (base::is.null(message)) base::paste0("Request for ", ',
                 'base::paste(base::as.character(base::unlist(chunk)), collapse = ", "), ',
@@ -1655,7 +1656,8 @@ render_operation <- function(operation, spec) {
               )
             } else {
               paste0(
-                'base::get(', r_literal(operation$iterate$warning),
+                'base::get(',
+                r_literal(operation$iterate$warning),
                 ', envir = base::parent.env(base::environment()), ',
                 'mode = "function", inherits = FALSE)'
               )
@@ -1697,15 +1699,11 @@ render_operation <- function(operation, spec) {
     lines <- c(
       lines,
       '  if (base::inherits(result, "httr2_request")) base::return(result)',
-      if (
-        !is.null(request_paging) && isTRUE(spec$post_on_skip) && !combined_post
-      ) {
+      if (!is.null(request_paging) && isTRUE(spec$post_on_skip) && !combined_post) {
         '  if (base::isTRUE(state$skip_request)) base::return(result)'
       },
       paste0(
-        if (
-          !is.null(request_paging) && isTRUE(spec$post_on_skip) && combined_post
-        ) {
+        if (!is.null(request_paging) && isTRUE(spec$post_on_skip) && combined_post) {
           '  if (!base::isTRUE(state$skip_request)) '
         },
         if (combined_post || !is.null(spec$cache)) {
@@ -1933,14 +1931,13 @@ generate_client <- function(
   validation <- schema_validation_policy(validation %or% configured_validation)
   schema_files <- unique(normalizePath(
     unlist(lapply(services, `[[`, 'files'), use.names = FALSE),
-    winslash = '/', mustWork = TRUE
+    winslash = '/',
+    mustWork = TRUE
   ))
   # Runtime definitions and documentation are generation inputs too.
   input_directories <- c(
     'R',
-    if (
-      any(vapply(services, function(x) isTRUE(x$documentation), logical(1)))
-    ) {
+    if (any(vapply(services, function(x) isTRUE(x$documentation), logical(1)))) {
       c('man', 'data', 'inst')
     }
   )
@@ -2021,12 +2018,15 @@ generate_client <- function(
   }
   callbacks_before <- callback_hash()
   drift <- list()
-  validation_reports <- stats::setNames(lapply(schema_files, function(file) {
-    if (!validation) {
-      return(list(source = file, status = 'skipped', reason = 'Schema validation was explicitly disabled.'))
-    }
-    validate_schema(file)
-  }), schema_files)
+  validation_reports <- stats::setNames(
+    lapply(schema_files, function(file) {
+      if (!validation) {
+        return(list(source = file, status = 'skipped', reason = 'Schema validation was explicitly disabled.'))
+      }
+      validate_schema(file)
+    }),
+    schema_files
+  )
   parsed <- if (!validation) {
     lapply(services, read_service_operations)
   } else {
@@ -2064,10 +2064,13 @@ generate_client <- function(
     ))
   }
   recorded_functions <- function(entry, label) {
-    named <- Filter(function(op) identical(op$id, entry$id), unlist(
-      lapply(parsed, `[[`, 'operations'),
-      recursive = FALSE
-    ))
+    named <- Filter(
+      function(op) identical(op$id, entry$id),
+      unlist(
+        lapply(parsed, `[[`, 'operations'),
+        recursive = FALSE
+      )
+    )
     if (length(named)) {
       return(named[[1L]]$name)
     }
@@ -2283,9 +2286,7 @@ generate_client <- function(
     }),
     use.names = FALSE
   )
-  if (
-    any(operation_names %in% intersect(companions, names(runtime_definitions)))
-  ) {
+  if (any(operation_names %in% intersect(companions, names(runtime_definitions)))) {
     stop('Operation collides with a client companion; supply a name override')
   }
   # The batch flag, the cache stores and the async notice are not plain function
@@ -2309,7 +2310,7 @@ generate_client <- function(
   )
   if (
     !is.null(config) &&
-      any(!reserved %in% c(names(runtime_definitions), 'run_hook'))
+      !all(reserved %in% c(names(runtime_definitions), 'run_hook'))
   ) {
     stop('Configured helper or callback has no client runtime definition')
   }
@@ -2325,10 +2326,12 @@ generate_client <- function(
   prior_rules <- operation_rule_history(baseline$parameter_rules)
   prior_bindings <- parameter_rule_index(baseline$argument_bindings)
   bindings <- Filter(
-    function(x) x$operation_id %in% withheld, baseline$argument_bindings %or% list()
+    function(x) x$operation_id %in% withheld,
+    baseline$argument_bindings %or% list()
   )
   query_baselines <- Filter(
-    function(x) x$operation_id %in% withheld, baseline$query_baselines %or% list()
+    function(x) x$operation_id %in% withheld,
+    baseline$query_baselines %or% list()
   )
   default_blocked <- list()
   retained_sources <- character()
@@ -2396,9 +2399,7 @@ generate_client <- function(
       cache <- configured$spec$cache
       if (!is.null(cache)) {
         for (name in cache_callbacks(cache)) {
-          if (
-            !name %in% names(runtime_definitions) || name %in% operation_names
-          ) {
+          if (!name %in% names(runtime_definitions) || name %in% operation_names) {
             stop('Missing client cache callback or wrapper collision: ', name)
           }
         }
@@ -2426,9 +2427,7 @@ generate_client <- function(
           request_pagination[c('items', 'completed', 'advance')],
           use.names = FALSE
         )) {
-          if (
-            !name %in% names(runtime_definitions) || name %in% operation_names
-          ) {
+          if (!name %in% names(runtime_definitions) || name %in% operation_names) {
             stop(
               'Missing client request.pagination callback or wrapper collision: ',
               name
@@ -2515,9 +2514,7 @@ generate_client <- function(
           }
         }
         # Inherited ceilings apply only where they fit; operation-level ones must fit.
-        blocker <- if (
-          !is.null(service$operations[[op$key]]$batch$concurrency)
-        ) {
+        blocker <- if (!is.null(service$operations[[op$key]]$batch$concurrency)) {
           NULL
         } else if (
           !is.null(
@@ -2530,9 +2527,7 @@ generate_client <- function(
             !is.null(operation_spec$request$pagination)
         ) {
           'pagination'
-        } else if (
-          !is.null(operation_spec$cache) || !is.null(op$response_cache)
-        ) {
+        } else if (!is.null(operation_spec$cache) || !is.null(op$response_cache)) {
           'cache'
         } else if (
           !is.null(operation_spec$route_guard) &&
@@ -2541,9 +2536,7 @@ generate_client <- function(
           'route_guard'
         } else if (isTRUE(operation_spec$preserve_visibility)) {
           'preserve_visibility'
-        } else if (
-          !is.null(request_mapping) && is.null(parallel_controls$throttle)
-        ) {
+        } else if (!is.null(request_mapping) && is.null(parallel_controls$throttle)) {
           'mapped request_controls.throttle'
         } else if (isTRUE(parallel_controls$max_retries > 0)) {
           'max_retries'
@@ -2618,8 +2611,10 @@ generate_client <- function(
             !'warning' %in% names(formals(eval(runner$expr, baseenv())))
         ) {
           stop(
-            'batch.warning needs the current ', operation_spec$helper,
-            '_each() helper with a warning argument: ', op$id
+            'batch.warning needs the current ',
+            operation_spec$helper,
+            '_each() helper with a warning argument: ',
+            op$id
           )
         }
       }
@@ -2676,7 +2671,8 @@ generate_client <- function(
         }
         op <- apply_pagination_defaults(op)
         helper <- operation_spec$helper
-        extended <- op$paginate$mode %in% c('cursor', 'offset') ||
+        extended <- op$paginate$mode %in%
+          c('cursor', 'offset') ||
           !is.null(op$paginate$items) ||
           !is.null(op$paginate$on_limit) ||
           op$paginate$error_policy != 'stop' ||
@@ -2780,12 +2776,18 @@ generate_client <- function(
         }
         op <- prepared
       }
-      default_diagnostics <- if (identical(renderer, render_operation) &&
-          !identical(operation_spec$implementation, 'existing')) {
-        parameter_default_diagnostics(op,
+      default_diagnostics <- if (
+        identical(renderer, render_operation) &&
+          !identical(operation_spec$implementation, 'existing')
+      ) {
+        parameter_default_diagnostics(
+          op,
           native_transport = is.null(operation_spec[['request']]),
-          rules = configured$parameter_rules)
-      } else list()
+          rules = configured$parameter_rules
+        )
+      } else {
+        list()
+      }
       rule_records <- c(
         rule_records,
         operation_rule_records(configured, service, prior_rules, default_diagnostics)
@@ -2803,24 +2805,25 @@ generate_client <- function(
             inventory[[j]]$code <- default_diagnostics[[1L]]$code
             inventory[[j]]$source_location <- default_diagnostics[[1L]]$source_location
             inventory[[j]]$guidance <- default_diagnostics[[1L]]$guidance
-            inventory[[j]]$reason <- paste(vapply(default_diagnostics, `[[`,
-              character(1), 'reason'), collapse = '; ')
+            inventory[[j]]$reason <- paste(vapply(default_diagnostics, `[[`, character(1), 'reason'), collapse = '; ')
           }
         }
         next
       }
-      if (!is.null(config) && 'wrappers' %in% artifacts &&
-          identical(renderer, render_operation)) {
+      if (!is.null(config) && 'wrappers' %in% artifacts && identical(renderer, render_operation)) {
         query_baselines <- c(
-          query_baselines, unruled_query_defaults(op, configured, service)
+          query_baselines,
+          unruled_query_defaults(op, configured, service)
         )
       }
       configured_operations[[op$name]] <- op
       file <- operation_spec[['file']] %or% paste0('R/', op$name, '.R')
       original_file <- file
       file <- portable_output_path(root, file)
-      if (!is.null(portable_sources[[file]]) &&
-          !identical(portable_sources[[file]], original_file)) {
+      if (
+        !is.null(portable_sources[[file]]) &&
+          !identical(portable_sources[[file]], original_file)
+      ) {
         stop('Portable wrapper filenames collide: ', file)
       }
       portable_sources[[file]] <- original_file
@@ -2840,14 +2843,18 @@ generate_client <- function(
           portable_rename_ids <- union(portable_rename_ids, op$id)
           split_sources <- union(split_sources, old_file)
         }
-        if (!owned_move) stop(
-          'Wrapper collides with an existing definition in ',
-          definition$file_path
-        )
+        if (!owned_move) {
+          stop(
+            'Wrapper collides with an existing definition in ',
+            definition$file_path
+          )
+        }
       }
       rd_file <- portable_output_path(root, paste0('man/', op$name, '.Rd'))
-      if (!is.null(portable_sources[[rd_file]]) &&
-          !identical(portable_sources[[rd_file]], op$name)) {
+      if (
+        !is.null(portable_sources[[rd_file]]) &&
+          !identical(portable_sources[[rd_file]], op$name)
+      ) {
         stop('Portable documentation filenames collide: ', rd_file)
       }
       portable_sources[[rd_file]] <- op$name
@@ -2861,9 +2868,11 @@ generate_client <- function(
           parse(text = code)[[1L]][[3L]],
           baseenv()
         )))
-        if (has_protected_lifecycle(path) &&
+        if (
+          has_protected_lifecycle(path) &&
             !owned_output(path, previous[[file]]) &&
-            !identical(original_formals, candidate_formals)) {
+            !identical(original_formals, candidate_formals)
+        ) {
           stop('Protected implementation public contract differs: ', op$name)
         }
         for (parameter in union(
@@ -2946,8 +2955,10 @@ generate_client <- function(
             op$id
           )
         }
-        if (preserve_errors &&
-            !paste0(operation_spec$helper, '_decode') %in% names(runtime_definitions)) {
+        if (
+          preserve_errors &&
+            !paste0(operation_spec$helper, '_decode') %in% names(runtime_definitions)
+        ) {
           stop('request_controls.preserve_errors needs the current client decoder companion: ', op$id)
         }
         helper_formals <- tg_formal_records(helper_definition$expr)
@@ -3011,7 +3022,9 @@ generate_client <- function(
           '.R'
         )
         test_file <- portable_output_path(root, test_file)
-        if (test_file %in% names(desired)) stop('Portable test filenames collide: ', test_file)
+        if (test_file %in% names(desired)) {
+          stop('Portable test filenames collide: ', test_file)
+        }
         desired[[test_file]] <- render_contract(op, operation_spec, contract)
         owners[[test_file]] <- op$id
       }
@@ -3149,13 +3162,27 @@ generate_client <- function(
     }),
     use.names = FALSE
   )
-  portable_moves <- names(previous)[vapply(names(previous), function(file) {
-    target <- portable_output_path(root, file)
-    !identical(target, file) && target %in% names(desired) &&
-      setequal(unlist(previous[[file]]$operations), owners[[target]])
-  }, logical(1))]
-  portable_rename_ids <- union(portable_rename_ids, unlist(lapply(
-    previous[portable_moves], `[[`, 'operations'), use.names = FALSE))
+  portable_moves <- names(previous)[vapply(
+    names(previous),
+    function(file) {
+      target <- portable_output_path(root, file)
+      !identical(target, file) &&
+        target %in% names(desired) &&
+        setequal(unlist(previous[[file]]$operations), owners[[target]])
+    },
+    logical(1)
+  )]
+  portable_rename_ids <- union(
+    portable_rename_ids,
+    unlist(
+      lapply(
+        previous[portable_moves],
+        `[[`,
+        'operations'
+      ),
+      use.names = FALSE
+    )
+  )
   named_ids <- union(named_ids, portable_rename_ids)
   named_ids <- setdiff(named_ids, names(default_blocked))
   excluded <- vapply(
@@ -3172,9 +3199,11 @@ generate_client <- function(
       next
     }
     definitions <- tg_find_function_defs_in_file(path)
-    if (has_protected_lifecycle(path) &&
+    if (
+      has_protected_lifecycle(path) &&
         !owned_output(path, previous[[file]]) &&
-        length(setdiff(source_names[[file]], names(definitions)))) {
+        length(setdiff(source_names[[file]], names(definitions)))
+    ) {
       stop('Protected grouped source cannot add selected implementations: ', file)
     }
     expressions <- as.list(parse(path))
@@ -3189,8 +3218,13 @@ generate_client <- function(
       if (
         length(intersect(ids, union(named_ids, excluded))) &&
           # Every operation the old file held is still written to some file.
-          all(setdiff(ids, excluded) %in% unlist(
-            owners[startsWith(names(owners), 'R/')], use.names = FALSE)) &&
+          all(
+            setdiff(ids, excluded) %in%
+              unlist(
+                owners[startsWith(names(owners), 'R/')],
+                use.names = FALSE
+              )
+          ) &&
           length(definitions) == length(ids) &&
           all(unmapped_names %in% names(definitions)) &&
           identical(output_hash(path), previous[[file]]$hash)
@@ -3211,11 +3245,13 @@ generate_client <- function(
       )
       retired <- setdiff(extra_names, blocked)
       if (
-        mode == 'plan' && length(extra_names) &&
+        mode == 'plan' &&
+          length(extra_names) &&
           length(expressions) == length(definitions) &&
           identical(output_hash(path), previous[[file]]$hash) &&
-          (!length(retired) || (length(baseline$parameter_rules) &&
-            removed_rule_wrappers(retired, previous[[file]], baseline, schema_changes)))
+          (!length(retired) ||
+            (length(baseline$parameter_rules) &&
+              removed_rule_wrappers(retired, previous[[file]], baseline, schema_changes)))
       ) {
         protected_groups[[file]] <- paste(
           if (length(blocked)) {
@@ -3272,7 +3308,10 @@ generate_client <- function(
       probe_review_rows <- probe_candidates(project, configured_operations, transports)
     }
     desired[['R/api_sitrep.R']] <- render_sitrep(
-      project, configured_operations, runtime_definitions, transports
+      project,
+      configured_operations,
+      runtime_definitions,
+      transports
     )
     owners[['R/api_sitrep.R']] <- 'specmill sitrep'
     if (tolower(sitrep_checks_file) %in% tolower(names(desired))) {
@@ -3280,7 +3319,9 @@ generate_client <- function(
     }
     if (!file.exists(project_path(root, sitrep_checks_file))) {
       desired[[sitrep_checks_file]] <- file_text(system.file(
-        'templates/sitrep-checks.R', package = 'specmill', mustWork = TRUE
+        'templates/sitrep-checks.R',
+        package = 'specmill',
+        mustWork = TRUE
       ))
       owners[[sitrep_checks_file]] <- character()
     }
@@ -3509,9 +3550,7 @@ generate_client <- function(
   }
   for (id in intersect(withheld, names(deferral_records))) {
     record <- deferral_records[[id]]
-    if (
-      length(record$functions) && !is.null(schema_inventory[[record$source]])
-    ) {
+    if (length(record$functions) && !is.null(schema_inventory[[record$source]])) {
       schema_inventory[[record$source]]$functions[[record$key]] <- as.list(
         unique(c(
           unlist(schema_inventory[[record$source]]$functions[[record$key]]),
@@ -3544,15 +3583,20 @@ generate_client <- function(
     rule_records,
     baseline,
     withheld,
-    public_name_context(root, baseline, callbacks, runtime_definitions), inventory
+    public_name_context(root, baseline, callbacks, runtime_definitions),
+    inventory
   )
-  if (mode != 'plan') check_public_renames(rule_snapshot$public_renames)
+  if (mode != 'plan') {
+    check_public_renames(rule_snapshot$public_renames)
+  }
   blocked_rules <- rule_snapshot$report[rule_snapshot$report$blocked, , drop = FALSE]
   if (mode != 'plan' && nrow(blocked_rules)) {
     stop(
       'Review changed query defaults before applying. ',
       paste(
-        blocked_rules$operation_id, blocked_rules$source, blocked_rules$reason,
+        blocked_rules$operation_id,
+        blocked_rules$source,
+        blocked_rules$reason,
         collapse = '\n'
       ),
       call. = FALSE
@@ -3989,4 +4033,3 @@ oauth_settings <- function(authentication, operations) {
   })
   stats::setNames(settings, credentials)
 }
-

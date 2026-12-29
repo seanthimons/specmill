@@ -2,9 +2,14 @@
 # Reads archived bytes only; no policy overrides or service calls.
 local({
   args <- commandArgs(trailingOnly = TRUE)
-  source <- if (length(args)) args[[1L]] else
+  source <- if (length(args)) {
+    args[[1L]]
+  } else {
     'artifacts/proving-ground-20260921T213801Z/inputs/specmill-testing/schema'
-  if (length(args) && !dir.exists(source)) stop('Schema directory does not exist: ', source)
+  }
+  if (length(args) && !dir.exists(source)) {
+    stop('Schema directory does not exist: ', source)
+  }
   if (!dir.exists(source)) {
     temporary <- tempfile('open-contracts-')
     dir.create(temporary)
@@ -16,14 +21,36 @@ local({
   dir.create(output, recursive = TRUE, showWarnings = FALSE)
   historical <- read.csv('dev/audits/proving-ground/schemas.csv')
   rows <- list()
-  append_row <- function(api, key, issue, kind, pointer, parameter, required,
-                         declared, code, reason, hash, dependency) {
-    rows[[length(rows) + 1L]] <<- data.frame(schema = paste0(api, '.json'),
-      key = key, issue = issue, kind = kind, pointer = pointer,
-      parameter = parameter, required = required, declared = declared,
-      code = code, parser_reason = reason, schema_sha256 = hash,
-      disposition = 'unresolved; keep blocked', dependency = dependency,
-      evidence = if (api == 'amos') '../source-contracts/AMOS.md' else '../source-contracts/QUERY-CONTRACTS.md')
+  append_row <- function(
+    api,
+    key,
+    issue,
+    kind,
+    pointer,
+    parameter,
+    required,
+    declared,
+    code,
+    reason,
+    hash,
+    dependency
+  ) {
+    rows[[length(rows) + 1L]] <<- data.frame(
+      schema = paste0(api, '.json'),
+      key = key,
+      issue = issue,
+      kind = kind,
+      pointer = pointer,
+      parameter = parameter,
+      required = required,
+      declared = declared,
+      code = code,
+      parser_reason = reason,
+      schema_sha256 = hash,
+      disposition = 'unresolved; keep blocked',
+      dependency = dependency,
+      evidence = if (api == 'amos') '../source-contracts/AMOS.md' else '../source-contracts/QUERY-CONTRACTS.md'
+    )
   }
   for (api in c('amos', 'alerts', 'hazard', 'resolver', 'services', 'standardizer', 'toxprints')) {
     file <- file.path(source, paste0(api, '.json'))
@@ -41,23 +68,51 @@ local({
         method <- tolower(sub(' .*', '', key))
         path <- sub('^[A-Z]+ ', '', key)
         operation <- document$paths[[path]][[method]]
-        if (media) stopifnot(is.null(document$consumes), is.null(operation$consumes))
-        append_row(api, key, issue, if (media) 'absent_media' else 'visible_source_defect',
-          diagnostic$source_location, '', NA, if (media) 'no consumes declaration' else diagnostic$reason,
-          diagnostic$code, diagnostic$reason, hash,
-          if (media) 'Service-owned per-operation consumes/media and body representation' else
-            'Service-owned corrected parameter types, locations, names and serialization')
+        if (media) {
+          stopifnot(is.null(document$consumes), is.null(operation$consumes))
+        }
+        append_row(
+          api,
+          key,
+          issue,
+          if (media) 'absent_media' else 'visible_source_defect',
+          diagnostic$source_location,
+          '',
+          NA,
+          if (media) 'no consumes declaration' else diagnostic$reason,
+          diagnostic$code,
+          diagnostic$reason,
+          hash,
+          if (media) {
+            'Service-owned per-operation consumes/media and body representation'
+          } else {
+            'Service-owned corrected parameter types, locations, names and serialization'
+          }
+        )
         if (media) {
           for (parameter in operation$parameters) {
-            if (!identical(parameter[['in']], 'body')) next
+            if (!identical(parameter[['in']], 'body')) {
+              next
+            }
             latent <- tryCatch(specmill:::input_schema(parameter$schema, document), error = identity)
-            if (!inherits(latent, 'error')) next
+            if (!inherits(latent, 'error')) {
+              next
+            }
             stopifnot(identical(latent$code, 'invalid_type'))
-            append_row(api, key, 27L, 'masked_nested_file', latent$source_location,
-              parameter$name, isTRUE(parameter$required),
-              paste0(parameter$schema[['$ref']], ': nested type file'), latent$code,
-              diagnostic$reason, hash,
-              'Service-owned upload media, field names, file representation; #26 media decision alone is insufficient')
+            append_row(
+              api,
+              key,
+              27L,
+              'masked_nested_file',
+              latent$source_location,
+              parameter$name,
+              isTRUE(parameter$required),
+              paste0(parameter$schema[['$ref']], ': nested type file'),
+              latent$code,
+              diagnostic$reason,
+              hash,
+              'Service-owned upload media, field names, file representation; #26 media decision alone is insufficient'
+            )
           }
         }
       }
@@ -71,20 +126,46 @@ local({
         key <- paste(toupper(method), path)
         for (j in seq_along(operation$parameters)) {
           parameter <- operation$parameters[[j]]
-          if (!identical(parameter[['in']], 'query')) next
-          pointer <- paste0('#/paths/', gsub('/', '~1', gsub('~', '~0', path, fixed = TRUE), fixed = TRUE), '/', method, '/parameters/', j - 1L)
+          if (!identical(parameter[['in']], 'query')) {
+            next
+          }
+          pointer <- paste0(
+            '#/paths/',
+            gsub('/', '~1', gsub('~', '~0', path, fixed = TRUE), fixed = TRUE),
+            '/',
+            method,
+            '/parameters/',
+            j - 1L
+          )
           schema <- specmill:::input_schema(parameter$schema, document, source_location = paste0(pointer, '/schema'))
-          problem <- tryCatch(specmill:::parameter_shape(parameter, schema, document$openapi, pointer), error = identity)
-          if (!inherits(problem, 'error') || !problem$code %in% c('binary_parameter', 'nested_parameter')) next
+          problem <- tryCatch(
+            specmill:::parameter_shape(parameter, schema, document$openapi, pointer),
+            error = identity
+          )
+          if (!inherits(problem, 'error') || !problem$code %in% c('binary_parameter', 'nested_parameter')) {
+            next
+          }
           diagnostic <- Filter(function(x) identical(x$key, key), parsed$diagnostics)
           stopifnot(length(diagnostic) == 1L, !key %in% keys)
           binary <- identical(problem$code, 'binary_parameter')
-          append_row(api, key, if (binary) 28L else 31L, problem$code,
-            pointer, parameter$name, isTRUE(parameter$required),
-            as.character(jsonlite::toJSON(parameter, auto_unbox = TRUE)), problem$code,
-            diagnostic[[1L]]$reason, hash,
-            if (binary) 'Service-owned binary representation, parameter location, media and metadata relationship' else
-              'Service-owned nested query bytes, field names, absent/empty/multiple values and delimiter escaping')
+          append_row(
+            api,
+            key,
+            if (binary) 28L else 31L,
+            problem$code,
+            pointer,
+            parameter$name,
+            isTRUE(parameter$required),
+            as.character(jsonlite::toJSON(parameter, auto_unbox = TRUE)),
+            problem$code,
+            diagnostic[[1L]]$reason,
+            hash,
+            if (binary) {
+              'Service-owned binary representation, parameter location, media and metadata relationship'
+            } else {
+              'Service-owned nested query bytes, field names, absent/empty/multiple values and delimiter escaping'
+            }
+          )
         }
       }
     }
@@ -93,19 +174,36 @@ local({
   keys_for <- function(issue) with(ledger[ledger$issue == issue, ], paste(schema, key))
   binary <- keys_for(28L)
   nested <- keys_for(31L)
-  stopifnot(sum(ledger$issue == 26L) == 26L,
+  stopifnot(
+    sum(ledger$issue == 26L) == 26L,
     sum(ledger$kind == 'visible_source_defect') == 6L,
     sum(ledger$kind == 'masked_nested_file') == 5L,
-    length(binary) == 18L, length(nested) == 13L,
-    length(intersect(binary, nested)) == 11L, length(union(binary, nested)) == 20L,
+    length(binary) == 18L,
+    length(nested) == 13L,
+    length(intersect(binary, nested)) == 11L,
+    length(union(binary, nested)) == 20L,
     length(unique(paste(ledger$schema, ledger$key))) == 52L,
-    setequal(setdiff(nested, binary), paste('standardizer.json',
-      c('GET /api/stdizer/protocols/{id}', 'POST /api/stdizer/protocols/{id}'))))
-  ledger$overlap_issues <- vapply(seq_len(nrow(ledger)), function(i) {
-    paste(sort(unique(ledger$issue[ledger$schema == ledger$schema[[i]] &
-      ledger$key == ledger$key[[i]]])), collapse = ';')
-  }, '')
+    setequal(
+      setdiff(nested, binary),
+      paste('standardizer.json', c('GET /api/stdizer/protocols/{id}', 'POST /api/stdizer/protocols/{id}'))
+    )
+  )
+  ledger$overlap_issues <- vapply(
+    seq_len(nrow(ledger)),
+    function(i) {
+      paste(
+        sort(unique(ledger$issue[
+          ledger$schema == ledger$schema[[i]] &
+            ledger$key == ledger$key[[i]]
+        ])),
+        collapse = ';'
+      )
+    },
+    ''
+  )
   ledger <- ledger[order(ledger$issue, ledger$schema, ledger$key), ]
   write.csv(ledger, file.path(output, 'contract-dispositions.csv'), row.names = FALSE)
-  cat('52 distinct operations remain blocked: 26 media; 6 visible + 5 masked AMOS defects; 18 binary + 13 nested query, with 11 overlaps.\n')
+  cat(
+    '52 distinct operations remain blocked: 26 media; 6 visible + 5 masked AMOS defects; 18 binary + 13 nested query, with 11 overlaps.\n'
+  )
 })

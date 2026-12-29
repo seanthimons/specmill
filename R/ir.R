@@ -89,9 +89,7 @@ ir_semantic_problems <- function(ir) {
     }
     seen_keys <- c(seen_keys, op$key)
     seen_ids <- c(seen_ids, op$id)
-    if (
-      !identical(ir$paradigm, 'mixed') && !identical(op$paradigm, ir$paradigm)
-    ) {
+    if (!identical(ir$paradigm, 'mixed') && !identical(op$paradigm, ir$paradigm)) {
       problems <- c(
         problems,
         paste0(label, ': paradigm ', op$paradigm, ' differs from ', ir$paradigm)
@@ -237,9 +235,7 @@ ir_compatibility_records <- function(ir, compatibility) {
         record$body_media <- operation$body$media
         # Empty R list and empty named object serialize differently in wrappers;
         # retain that legacy representation when the IR encoding object is empty.
-        if (
-          length(operation$body$form_encoding) || length(record$body_encoding)
-        ) {
+        if (length(operation$body$form_encoding) || length(record$body_encoding)) {
           record$body_encoding <- operation$body$form_encoding
         }
       }

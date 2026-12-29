@@ -12,7 +12,9 @@ stage_project <- function(root) {
 # The name bound by a top-level `name <- ...` or `name = ...` expression, else NULL.
 definition_name <- function(expr) {
   if (
-    is.call(expr) && length(expr) == 3L && is.symbol(expr[[2L]]) &&
+    is.call(expr) &&
+      length(expr) == 3L &&
+      is.symbol(expr[[2L]]) &&
       (identical(expr[[1L]], as.name('<-')) || identical(expr[[1L]], as.name('=')))
   ) {
     as.character(expr[[2L]])
@@ -86,9 +88,13 @@ verify_adoption <- function(
   for (file in unique(sources)) {
     exprs <- parse(file.path(root, file), keep.source = TRUE)
     ends <- vapply(attr(exprs, 'srcref'), function(x) x[[3L]], integer(1))
-    selected <- vapply(exprs, function(expr) {
-      any(definition_name(expr) %in% names(definitions))
-    }, logical(1))
+    selected <- vapply(
+      exprs,
+      function(expr) {
+        any(definition_name(expr) %in% names(definitions))
+      },
+      logical(1)
+    )
     if (all(selected)) {
       whole_files <- c(whole_files, file)
     }
@@ -258,10 +264,13 @@ verify_adoption <- function(
       fail(name, 'File contains other code or unverified wrappers; separate it before adoption')
     }
   }
-  contracts <- contracts[intersect(names(contracts), names(Filter(
-    function(x) x$status == 'verified',
-    records
-  )))]
+  contracts <- contracts[intersect(
+    names(contracts),
+    names(Filter(
+      function(x) x$status == 'verified',
+      records
+    ))
+  )]
   list(operations = records, contracts = contracts, files = files)
 }
 
@@ -409,7 +418,9 @@ propose_mappings <- function(
     }
     # `result <- helper(...); result` (or `return(result)`)
     if (
-      length(code) == 2L && is.call(code[[1L]]) && identical(code[[1L]][[1L]], as.name('<-')) &&
+      length(code) == 2L &&
+        is.call(code[[1L]]) &&
+        identical(code[[1L]][[1L]], as.name('<-')) &&
         is.symbol(code[[1L]][[2L]]) &&
         (identical(code[[2L]], code[[1L]][[2L]]) || identical(code[[2L]], call('return', code[[1L]][[2L]])))
     ) {
@@ -452,7 +463,9 @@ propose_mappings <- function(
           'logical'
         } else if (is.integer(value)) {
           'integer'
-        } else if (is.numeric(value)) 'numeric'
+        } else if (is.numeric(value)) {
+          'numeric'
+        }
         c(if (!is.null(type)) list(type = type), list(default = value))
       } else {
         stop('Computed default for ', input)

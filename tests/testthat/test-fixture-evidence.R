@@ -78,8 +78,7 @@ fixture_evidence_acceptance <- function() {
   stopifnot(
     length(parsed$operations) == 1L,
     !length(parsed$diagnostics),
-    parsed$fixture_diagnostics[[1L]]$source_location ==
-      '#/components/parameters/Range/schema/enum',
+    parsed$fixture_diagnostics[[1L]]$source_location == '#/components/parameters/Range/schema/enum',
     !parsed$fixture_diagnostics[[1L]]$required
   )
   fails(inputs(parsed), 'type_enum_contradiction')

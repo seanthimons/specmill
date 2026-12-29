@@ -68,7 +68,7 @@ bind_tools <- function(group, envir) {
   invisible(envir)
 }
 
-`%or%` <- function(x, y) if (is.null(x)) y else x
+`%or%` <- function(x, y) x %||% y
 
 # Operation title text: a nonblank summary, else the first sentence of the
 # description's first line, else the fallback (usually the function name).

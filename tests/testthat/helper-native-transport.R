@@ -301,8 +301,7 @@ native_transport_acceptance <- function(extra_checks = NULL) {
     wire(runtime$json_open(list())) == '{}',
     wire(runtime$json_explicit_open(empty)) == '{}',
     wire(runtime$json_closed_empty(list())) == '{}',
-    wire(runtime$json_mixed(list(id = 'x', extra = 1L))) ==
-      '{"id":"x","extra":1}',
+    wire(runtime$json_mixed(list(id = 'x', extra = 1L))) == '{"id":"x","extra":1}',
     wire(runtime$json_array(list())) == '[]',
     wire(runtime$json_any(empty)) == '{}',
     wire(runtime$json_any(list())) == '[]',
@@ -312,8 +311,7 @@ native_transport_acceptance <- function(extra_checks = NULL) {
     wire(runtime$json_open()) == '',
     wire(runtime$json_map(list(a = 1L, b = 2L))) == '{"a":1,"b":2}',
     wire(runtime$json_closed(list(id = 1L))) == '{"id":1}',
-    wire(runtime$json_closed(list(id = 1L, note = NULL))) ==
-      '{"id":1,"note":null}',
+    wire(runtime$json_closed(list(id = 1L, note = NULL))) == '{"id":1,"note":null}',
     wire(runtime$json_required(list(anything = NULL))) == '{"anything":null}',
     wire(runtime$json_example(FALSE)) == 'false',
     wire(runtime$json_array(list(

@@ -343,9 +343,7 @@ inspect_client <- function(
           substring(definition$file_path, nchar(root) + 2L)
         },
         contract_declared = !is.null(contract),
-        contract_file = if (
-          !is.null(contract) && file.exists(file.path(root, test_file))
-        ) {
+        contract_file = if (!is.null(contract) && file.exists(file.path(root, test_file))) {
           test_file
         } else {
           NULL
@@ -382,8 +380,12 @@ inspect_client <- function(
   }
   manual <- setdiff(intersect(exports, names(definitions)), selected_names)
   rule_snapshot <- parameter_rule_snapshot(
-    project$parameter_rules, rule_records, history$manifest, history$held,
-    public_name_context(root, history$manifest, callbacks, definitions), inventory
+    project$parameter_rules,
+    rule_records,
+    history$manifest,
+    history$held,
+    public_name_context(root, history$manifest, callbacks, definitions),
+    inventory
   )
   list(
     operations = operations,
@@ -518,7 +520,9 @@ regeneration_report <- function(
   planned <- character()
   for (entry in plan$files) {
     file <- entry$file
-    if (identical(file, '.specmill/manifest.json')) next
+    if (identical(file, '.specmill/manifest.json')) {
+      next
+    }
     planned <- c(planned, file)
     previous <- owned[[file]]
     present <- file.exists(entry$path)
@@ -610,7 +614,10 @@ print.specmill_regeneration_report <- function(x, ...) {
   )
   for (i in which(files$category != 'unchanged')) {
     cat(
-      '  ', files$category[[i]], ': ', files$file[[i]],
+      '  ',
+      files$category[[i]],
+      ': ',
+      files$file[[i]],
       if (nzchar(files$reason[[i]])) paste0(' - ', files$reason[[i]]),
       if (isFALSE(files$prune_eligible[[i]])) ' [prune refuses: edited]',
       '\n',

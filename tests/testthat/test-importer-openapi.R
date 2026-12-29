@@ -127,10 +127,8 @@ importer_openapi_acceptance <- function() {
       ))$additional,
       FALSE
     ),
-    type(list(type = 'array', items = list(type = 'boolean')))$items$name ==
-      'boolean',
-    type(list(type = 'string', enum = list('a', 'b')))$values[[2L]]$value ==
-      'b',
+    type(list(type = 'array', items = list(type = 'boolean')))$items$name == 'boolean',
+    type(list(type = 'string', enum = list('a', 'b')))$values[[2L]]$value == 'b',
     type(list(
       oneOf = list(list(type = 'string'), list(type = 'integer'))
     ))$mode ==
@@ -279,8 +277,7 @@ importer_openapi_acceptance <- function() {
   yaml_ir <- importer(yaml_file)
   stopifnot(
     !length(validate(yaml_ir)),
-    yaml_ir$operations[[1L]]$body$type$kind ==
-      imported$operations[[1L]]$body$type$kind
+    yaml_ir$operations[[1L]]$body$type$kind == imported$operations[[1L]]$body$type$kind
   )
   contradiction <- document
   contradiction$paths[['/nodes/{id}']]$get$parameters <- c(
@@ -331,8 +328,7 @@ importer_openapi_acceptance <- function() {
   stopifnot(
     !length(validate(collision_ir)),
     length(collision_ir$operations) == 2L,
-    anyDuplicated(vapply(collision_ir$operations, `[[`, character(1), 'name')) >
-      0L,
+    anyDuplicated(vapply(collision_ir$operations, `[[`, character(1), 'name')) > 0L,
     !anyDuplicated(vapply(collision_ir$operations, `[[`, character(1), 'key'))
   )
   client_collision <- tryCatch(

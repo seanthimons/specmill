@@ -247,9 +247,7 @@ test_that('late file creation does not overwrite or remove author code on rollba
   context <- new.env(parent = asNamespace('specmill'))
   context$project_path <- function(root, relative) {
     destination <- specmill:::project_path(root, relative)
-    if (
-      identical(destination, path) && length(specmill:::recovery_journals(root))
-    ) {
+    if (identical(destination, path) && length(specmill:::recovery_journals(root))) {
       writeLines(author, path)
     }
     destination

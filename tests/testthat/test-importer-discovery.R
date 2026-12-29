@@ -91,8 +91,7 @@ discovery_importer_acceptance <- function() {
     reading$quality$type$kind == 'enum',
     isTRUE(reading$revision$type$read_only),
     source$types$Station$fields[[3L]]$type$name == 'Station',
-    operations[['POST /v1/readings:lookup']]$body$type$name ==
-      'LookupReadingsRequest'
+    operations[['POST /v1/readings:lookup']]$body$type$name == 'LookupReadingsRequest'
   )
   parsed <- specmill::read_operations(fixture)
   records <- stats::setNames(

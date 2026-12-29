@@ -57,9 +57,7 @@ query_default_target <- function(target, configured, service, pages) {
       value = pages[[page]],
       source = parameter_origin(service, op$key, c('pagination', page))
     )
-  } else if (
-    is.null(target$unavailable) && !is.null(configured$spec[['request']])
-  ) {
+  } else if (is.null(target$unavailable) && !is.null(configured$spec[['request']])) {
     mapping <- parameter_mapping(
       op,
       configured$spec,
@@ -67,9 +65,7 @@ query_default_target <- function(target, configured, service, pages) {
       target$argument,
       'mapped'
     )
-    if (
-      !identical(mapping$location, 'query') || !identical(mapping$name, p$name)
-    ) {
+    if (!identical(mapping$location, 'query') || !identical(mapping$name, p$name)) {
       target$unavailable <- 'Request mapping needs individual review'
     }
   }
@@ -176,9 +172,7 @@ unruled_query_defaults <- function(op, configured, service) {
   public <- parameter_names(op$parameters)
   for (i in seq_along(op$parameters)) {
     p <- op$parameters[[i]]
-    if (
-      p$location != 'query' || !is.null(parameter_input_record(defaults, p))
-    ) {
+    if (p$location != 'query' || !is.null(parameter_input_record(defaults, p))) {
       next
     }
     target <- list(

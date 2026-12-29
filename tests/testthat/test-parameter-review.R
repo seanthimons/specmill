@@ -224,8 +224,7 @@ test_that('review distinguishes absent, unusable, invalid and masked evidence wi
   ))
   expect_identical(subset(result$uses, name == 'limit')$default[[1L]], 20L)
   expect_true(all(
-    subset(result$uses, name %in% c('offset', 'full'))$default_state ==
-      'omitted'
+    subset(result$uses, name %in% c('offset', 'full'))$default_state == 'omitted'
   ))
   expect_error(
     specmill::generate_client(

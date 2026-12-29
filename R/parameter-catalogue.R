@@ -168,9 +168,7 @@ parameter_rule_mismatch <- function(rule, p, field = NULL) {
   ) {
     return(paste('Expected array items of type', rule$items$type))
   }
-  if (
-    !is.null(rule$required) && !identical(isTRUE(p$required), rule$required)
-  ) {
+  if (!is.null(rule$required) && !identical(isTRUE(p$required), rule$required)) {
     return('Requiredness differs from the approved rule')
   }
   if (identical(field, 'default') && isTRUE(p$required)) {

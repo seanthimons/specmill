@@ -82,8 +82,7 @@ check_importer_boundary <- function(root = '.') {
     use.names = FALSE
   )
   stopifnot(
-    length(importer_boundary_findings(quote(document$components$schemas))) ==
-      1L,
+    length(importer_boundary_findings(quote(document$components$schemas))) == 1L,
     length(importer_boundary_findings(quote(document[['definitions']]))) == 1L,
     length(importer_boundary_findings(quote(read_schema_document(path)))) == 1L,
     length(importer_boundary_findings(quote(loaded$definitions))) == 0L,

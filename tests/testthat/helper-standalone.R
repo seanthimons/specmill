@@ -19,11 +19,15 @@ standalone_library <- function(root) {
   runtime_packages <- c('httr2', 'jsonlite', 'curl')
   stopifnot(all(
     runtime_packages %in%
-      trimws(sub(' *\\(.*', '', strsplit(
-        read.dcf(file.path(root, 'DESCRIPTION'))[1L, 'Imports'],
-        ',',
-        fixed = TRUE
-      )[[1L]]))
+      trimws(sub(
+        ' *\\(.*',
+        '',
+        strsplit(
+          read.dcf(file.path(root, 'DESCRIPTION'))[1L, 'Imports'],
+          ',',
+          fixed = TRUE
+        )[[1L]]
+      ))
   ))
   dependencies <- unique(c(
     runtime_packages,

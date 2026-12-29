@@ -17,3 +17,7 @@
 ^artifacts$
 ^dev$
 ^\.directory$
+^air\.toml$
+^jarl\.toml$
+^\.pre-commit-config\.yaml$
+^\.git-blame-ignore-revs$

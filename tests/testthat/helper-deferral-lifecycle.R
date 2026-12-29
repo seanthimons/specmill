@@ -218,4 +218,3 @@ deferral_lifecycle_acceptance <- function() {
     'Deferral lifecycle: strict default, enrollment, retry, recovery passed.\n'
   )
 }
-

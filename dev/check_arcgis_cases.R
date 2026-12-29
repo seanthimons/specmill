@@ -71,16 +71,10 @@ check_arcgis_cases <- function(
         },
         requests = if (failed) {
           NA_integer_
-        } else if (is.null(paging$requests)) {
-          1L
         } else {
-          paging$requests
+          paging$requests %||% 1L
         },
-        stop_reason = if (is.null(paging$stop_reason)) {
-          'single_request'
-        } else {
-          paging$stop_reason
-        },
+        stop_reason = paging$stop_reason %||% 'single_request',
         reason = if (failed) conditionMessage(outcome) else '',
         stringsAsFactors = FALSE
       )

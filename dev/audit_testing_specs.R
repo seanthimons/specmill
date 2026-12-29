@@ -135,15 +135,11 @@ audit_testing_specs <- function(
               file = input$file,
               key = d$key,
               stage = 'parser',
-              classification = if (is.null(d$classification)) {
-                ''
-              } else {
-                d$classification
-              },
-              code = if (is.null(d$code)) '' else d$code,
+              classification = d$classification %||% '',
+              code = d$code %||% '',
               reason = d$reason,
-              source_location = if (is.null(d$source_location)) '' else d$source_location,
-              guidance = if (is.null(d$guidance)) '' else d$guidance
+              source_location = d$source_location %||% '',
+              guidance = d$guidance %||% ''
             )
           }
           for (op in parsed$operations) {
@@ -185,11 +181,7 @@ audit_testing_specs <- function(
         args = list(
           input = input,
           native = !is.null(native_root),
-          policy = if (is.null(policies[[input$file]])) {
-            list()
-          } else {
-            policies[[input$file]]
-          }
+          policy = policies[[input$file]] %||% list()
         ),
         timeout = 180
       ),
@@ -225,7 +217,9 @@ audit_testing_specs <- function(
   )
   if (report) {
     report_testing_diagnostics(
-      dplyr::bind_rows(summaries), dplyr::bind_rows(operations), output
+      dplyr::bind_rows(summaries),
+      dplyr::bind_rows(operations),
+      output
     )
     if (is.null(native_root)) report_testing_specs(prepared, output)
   }
@@ -237,12 +231,14 @@ audit_testing_specs <- function(
 
 report_testing_diagnostics <- function(schemas, operations, output) {
   lines <- c(
-    '# Build diagnostics', '',
+    '# Build diagnostics',
+    '',
     'Parser-blocked operations were not generated. Source defects require a corrected upstream schema.',
     'Missing request contracts require service-owned evidence. No schema repairs or encoding guesses were applied.',
     'Capability gaps describe generator limitations; they do not establish that a schema is invalid.',
     'Only the first parser blocker per operation is reported; correcting it may expose another.',
-    'Offline smoke passes do not establish live service compatibility.', ''
+    'Offline smoke passes do not establish live service compatibility.',
+    ''
   )
   for (field in intersect(c('conversion_error', 'parser_error', 'worker_error'), names(schemas))) {
     for (i in which(!is.na(schemas[[field]]) & nzchar(schemas[[field]]))) {
@@ -255,18 +251,27 @@ report_testing_diagnostics <- function(schemas, operations, output) {
     row <- blocked[i, ]
     classification <- if (identical(row$reason, 'Ambiguous body media type')) {
       'review_required: request media unspecified'
-    } else if (nzchar(row$classification)) row$classification else row$stage
+    } else if (nzchar(row$classification)) {
+      row$classification
+    } else {
+      row$stage
+    }
     guidance <- if (identical(row$reason, 'Ambiguous body media type')) {
       'Obtain a service-owned media declaration; do not infer JSON or an upload encoding.'
-    } else row$guidance
-    lines <- c(lines,
+    } else {
+      row$guidance
+    }
+    lines <- c(
+      lines,
       paste0('- ', row$file, ': `', row$key, '` [', classification, ']: ', row$reason),
       if (nzchar(row$source_location)) paste0('  Source: `', row$source_location, '`'),
       if (nzchar(guidance)) paste0('  ', guidance)
     )
   }
-  writeLines(c(lines, '', 'Details: [operations.csv](operations.csv), [schemas.csv](schemas.csv), [sources.csv](sources.csv).'),
-    file.path(output, 'DIAGNOSTICS.md'))
+  writeLines(
+    c(lines, '', 'Details: [operations.csv](operations.csv), [schemas.csv](schemas.csv), [sources.csv](sources.csv).'),
+    file.path(output, 'DIAGNOSTICS.md')
+  )
 }
 
 report_testing_specs <- function(

@@ -147,9 +147,7 @@ propose_service <- function(root, x, definitions) {
       writes <- c(writes, entry$key)
       next
     }
-    if (
-      !is.null(spec[['request']]) || identical(spec$implementation, 'existing')
-    ) {
+    if (!is.null(spec[['request']]) || identical(spec$implementation, 'existing')) {
       blocked[[
         entry$key
       ]] <- 'mapped or retained operations need reviewed inputs'
