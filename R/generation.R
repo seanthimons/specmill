@@ -3008,7 +3008,11 @@ generate_client <- function(
         }
       }
       if (automatic) {
-        automatic_cases[[op$id]] <- automatic_operation(op, operation_spec)
+        automatic_cases[[op$id]] <- automatic_operation(
+          op,
+          operation_spec,
+          runtime_definitions
+        )
       }
       contract <- fixed_contract(service, op)
       if (!is.null(contract)) {

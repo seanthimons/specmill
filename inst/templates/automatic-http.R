@@ -297,6 +297,7 @@
 }
 
 .specmill_http <- function(case) {
+  .specmill_callbacks(case)
   read <- .specmill_offline(case, list(.specmill_reply(case$status)))
   call <- function() {
     do.call(getExportedValue(case$package, case$wrapper), case$inputs)

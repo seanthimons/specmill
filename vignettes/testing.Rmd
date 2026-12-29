@@ -560,6 +560,16 @@ Hooks hold your client's own rules. OpenAPI says nothing about them, so their
 expected results must come from review. Declare them in the same testing file;
 generation writes one test per declaration.
 
+With `automatic_tests: true`, structural tests call the wrapper with stand-ins
+for your rules. They check stage order, how often the helper runs per page or
+batch, the final formatter's return value and any declared `result_order`.
+The stock executor runs with isolated rules. A custom dispatcher is replaced
+and listed for review. Look for the `hooks` rows with a reason in
+`plan$automatic_tests`. One reviewed rule example can cover the same rule and
+stage on several wrappers. For a skip or rejection, give the wrapper integration
+`calls: []` and the expected result or error. Declare the `sequence` so only
+rules the example reaches get credit.
+
 A **hook case** runs one hook function, or a wrapper's whole chain for a stage
 through your hook callback:
 

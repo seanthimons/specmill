@@ -69,7 +69,10 @@
 }
 
 # Exercise the wiring of callback names without invoking client business logic.
-.specmill_callbacks <- function(case, env = parent.frame()) {
+.specmill_callbacks <- function(case, env = parent.frame(), observe = NULL) {
+  if (!is.null(case$hooks)) {
+    .specmill_hook_bindings(case, env, observe)
+  }
   if (!is.null(case$limit_env)) {
     withr::local_envvar(
       stats::setNames(as.character(case$limit_value), case$limit_env),

@@ -18,17 +18,12 @@ automatic_blocker <- function(op, spec) {
   if (!is.null(spec[['request']]) || length(spec$prepare)) {
     return('Custom request or preparation needs a reviewed contract')
   }
-  if (any(lengths(spec$hooks[[op$name]]) > 0L)) {
-    return('Declare a reviewed hook integration for this wrapper')
-  }
   if (
-    length(spec$normalize_inputs) ||
-      length(spec$validate_inputs) ||
-      length(spec$result_formatter) ||
-      length(spec$result_order) ||
-      isTRUE(spec$route_guard)
+    length(spec$cache) ||
+      isTRUE(spec$async) ||
+      (!is.null(spec$route_guard) && !isFALSE(spec$route_guard))
   ) {
-    return('Review custom inputs, execution or result processing')
+    return('Review custom caching, asynchronous execution or route guards')
   }
   NULL
 }
@@ -151,7 +146,7 @@ automatic_request <- function(op, inputs) {
   expected
 }
 
-automatic_operation <- function(op, spec) {
+automatic_operation <- function(op, spec, definitions) {
   gap <- automatic_blocker(op, spec)
   if (!is.null(gap)) {
     return(list(wrapper = op$name, cases = list(automatic_gap(gap))))
@@ -189,26 +184,20 @@ automatic_operation <- function(op, spec) {
         if (length(op$paginate)) 'pagination' else 'batch'
       ))
     })
-    return(list(
-      wrapper = op$name,
-      helper = spec$helper,
-      cases = automatic_policies(op, c(cases, gaps))
-    ))
+  } else {
+    cases <- c(
+      list(
+        automatic_case('wrapper', 'request', data),
+        automatic_http(op, data)
+      ),
+      automatic_variants(op, data, minimal)
+    )
   }
+  cases <- automatic_policies(op, c(cases, gaps))
   list(
     wrapper = op$name,
     helper = spec$helper,
-    cases = automatic_policies(
-      op,
-      c(
-        list(
-          automatic_case('wrapper', 'request', data),
-          automatic_http(op, data)
-        ),
-        automatic_variants(op, data, minimal),
-        gaps
-      )
-    )
+    cases = automatic_hooks(op, spec, cases, definitions)
   )
 }
 
@@ -257,7 +246,7 @@ automatic_outputs <- function(
       helper <- provenance[[op$helper]]
       for (i in seq_along(cases)) {
         case <- cases[[i]]
-        if (case$layer == 'wrapper' || !is.null(case$reason)) {
+        if (case$layer %in% c('wrapper', 'hooks') || !is.null(case$reason)) {
           next
         }
         if (!identical(helper$baseline, 'known') || isTRUE(helper$customized)) {
@@ -368,6 +357,7 @@ automatic_outputs <- function(
     }
     templates <- c(
       'automatic.R',
+      if ('hooks' %in% runners) 'automatic-hooks.R',
       if (network) 'automatic-http.R',
       if ('sequence' %in% runners) 'automatic-sequence.R',
       if ('policy' %in% runners) 'automatic-policy.R'
@@ -387,6 +377,14 @@ automatic_outputs <- function(
       ),
       collapse = '\n\n'
     )
+    if ('hooks' %in% runners) {
+      source <- tg_deparse_expr(automatic_hook_executor()[[3L]])
+      files[[automatic_helper_file]] <- paste0(
+        files[[automatic_helper_file]],
+        '\n\n.specmill_dispatcher_body <- ',
+        r_literal(source)
+      )
+    }
     runner <- project_path(root, replay_runner_file)
     if (
       !file.exists(runner) ||
