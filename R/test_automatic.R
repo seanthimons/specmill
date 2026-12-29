@@ -39,16 +39,11 @@ automatic_inputs <- function(op, spec, mode = 'default') {
   public <- parameter_names(op$parameters)
   body <- if (!is.null(op$body)) body_argument_name(op)
   bound <- public[vapply(
-    op$parameters,
-    function(p) {
+    seq_along(public),
+    function(i) {
+      p <- op$parameters[[i]]
       !is.null(p$public_env) ||
-        any(vapply(
-          do.call(c, op$auth %or% list()),
-          function(x) {
-            identical(x$name, p$name) && identical(x$location, p$location)
-          },
-          logical(1)
-        ))
+        credential_example_name(c(p$name, public[i]), op)
     },
     logical(1)
   )]
@@ -81,6 +76,21 @@ automatic_inputs <- function(op, spec, mode = 'default') {
       ),
       error = identity
     )
+    if (
+      !inherits(values, 'error') &&
+        any(vapply(values, credential_example_value, logical(1), op = op))
+    ) {
+      # Revalidate nested synthetic fields, including form and JSON bodies.
+      values <- tryCatch(
+        operation_fixture_inputs(
+          op,
+          mode = mode,
+          public = lapply(values, automatic_mask_fields, op = op),
+          public_required = TRUE
+        ),
+        error = identity
+      )
+    }
     if (!inherits(values, 'error')) {
       attr(values, 'input_sources') <- NULL
       attr(values, 'omitted_inputs') <- NULL
@@ -182,19 +192,22 @@ automatic_operation <- function(op, spec) {
     return(list(
       wrapper = op$name,
       helper = spec$helper,
-      cases = c(cases, gaps)
+      cases = automatic_policies(op, c(cases, gaps))
     ))
   }
   list(
     wrapper = op$name,
     helper = spec$helper,
-    cases = c(
-      list(
-        automatic_case('wrapper', 'request', data),
-        automatic_http(op, data)
-      ),
-      automatic_variants(op, data, minimal),
-      gaps
+    cases = automatic_policies(
+      op,
+      c(
+        list(
+          automatic_case('wrapper', 'request', data),
+          automatic_http(op, data)
+        ),
+        automatic_variants(op, data, minimal),
+        gaps
+      )
     )
   )
 }
@@ -218,6 +231,15 @@ automatic_outputs <- function(
   ))
   provenance <- inspect_request_helpers(root, helpers, definitions)
   decoded <- runners <- character()
+  shared <- list()
+  # Clear sibling credentials too. An accidental auth requirement on a public
+  # route must never pick up a developer's session.
+  credential_vars <- unique(unlist(
+    lapply(operations, function(x) {
+      unlist(lapply(x$cases, function(item) names(item$data$env)))
+    }),
+    use.names = FALSE
+  ))
   for (record in inventory) {
     if (record$status == 'excluded') {
       next
@@ -264,8 +286,13 @@ automatic_outputs <- function(
       }
     }
     for (case in cases) {
-      test <- file <- NA_character_
-      if (is.null(case$reason)) {
+      test <- file <- shared_with <- NA_character_
+      owner <- if (!is.null(case$share)) shared[[case$share]]
+      if (!is.null(owner)) {
+        test <- owner$test
+        file <- owner$file
+        shared_with <- owner$wrapper
+      } else if (is.null(case$reason)) {
         runner <- case$run %or% case$layer
         runners <- union(runners, runner)
         file <- portable_output_path(
@@ -279,6 +306,20 @@ automatic_outputs <- function(
           case$layer,
           case$case
         )
+        if (!is.null(case$share)) {
+          shared[[case$share]] <- list(
+            file = file,
+            test = test,
+            wrapper = paste(record$service, op$wrapper)
+          )
+        }
+        if (runner != 'wrapper' && length(credential_vars)) {
+          unset <- setdiff(credential_vars, names(case$data$env))
+          case$data$env <- c(
+            case$data$env,
+            setNames(rep(NA_character_, length(unset)), unset)
+          )
+        }
         sources[[file]] <- c(
           sources[[file]],
           paste0(
@@ -301,13 +342,14 @@ automatic_outputs <- function(
         case = case$case,
         file = file,
         test = test,
+        shared_with = shared_with,
         reason = case$reason %or% NA_character_,
         stringsAsFactors = FALSE
       )
     }
   }
   if (length(sources)) {
-    network <- any(runners %in% c('http', 'sequence'))
+    network <- any(runners %in% c('http', 'sequence', 'policy'))
     replay_check_dependencies(
       root,
       c(
@@ -327,7 +369,8 @@ automatic_outputs <- function(
     templates <- c(
       'automatic.R',
       if (network) 'automatic-http.R',
-      if ('sequence' %in% runners) 'automatic-sequence.R'
+      if ('sequence' %in% runners) 'automatic-sequence.R',
+      if ('policy' %in% runners) 'automatic-policy.R'
     )
     files[[automatic_helper_file]] <- paste(
       vapply(

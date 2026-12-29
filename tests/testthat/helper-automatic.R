@@ -33,15 +33,29 @@ automatic_generate <- function(root, mode = 'apply', ...) {
   specmill::generate_client(root, config = 'specmill.yml', mode = mode, ...)
 }
 
-automatic_run <- function(root, filter = 'automatic', fail = TRUE) {
+automatic_run <- function(
+  root,
+  filter = 'automatic',
+  fail = TRUE,
+  check_env = character()
+) {
   callr::r(
-    function(root, filter, fail) {
+    function(root, filter, fail, check_env) {
+      if (length(check_env)) {
+        before <- Sys.getenv(check_env, unset = NA_character_)
+      }
       results <- testthat::test_local(
         root,
         filter = filter,
         reporter = 'silent',
         stop_on_failure = FALSE
       )
+      if (
+        length(check_env) &&
+          !identical(before, Sys.getenv(check_env, unset = NA_character_))
+      ) {
+        stop('A test changed the caller environment')
+      }
       rows <- as.data.frame(results)
       broken <- which(rows$error | rows$failed > 0 | rows$skipped)
       rows$problem <- rep('', nrow(rows))
@@ -64,7 +78,7 @@ automatic_run <- function(root, filter = 'automatic', fail = TRUE) {
       }
       rows
     },
-    list(root, filter, fail)
+    list(root, filter, fail, check_env)
   )
 }
 

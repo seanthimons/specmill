@@ -16,6 +16,17 @@
     sentinel
   }
   bindings <- stats::setNames(list(record), case$helper)
+  cached <- NULL
+  if (!is.null(case$cached)) {
+    bindings[[paste0(case$helper, '_cached')]] <- function(
+      .operation,
+      .settings,
+      ...
+    ) {
+      cached <<- list(operation = .operation, settings = .settings)
+      record(...)
+    }
+  }
   do.call(
     testthat::local_mocked_bindings,
     c(bindings, list(.package = case$package, .env = environment()))
@@ -40,6 +51,13 @@
     return(invisible(NULL))
   }
   call <- captured[[1L]]
+  if (!is.null(case$controls)) {
+    testthat::expect_identical(call$request_controls, case$controls)
+  }
+  if (isTRUE(case$check_auth)) {
+    testthat::expect_identical(call$auth, case$auth)
+  }
+  testthat::expect_identical(cached, case$cached)
   for (field in c('headers', 'cookies')) {
     if (is.null(call[[field]])) call[[field]] <- list()
   }

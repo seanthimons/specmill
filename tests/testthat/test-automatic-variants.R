@@ -86,7 +86,9 @@ test_that('same-type inputs, defaults and limited domains have distinct coverage
     ) %in%
       rows$case
   ))
-  expect_false(anyDuplicated(stats::na.omit(rows$test)) > 0L)
+  expect_false(
+    anyDuplicated(stats::na.omit(rows$test[is.na(rows$shared_with)])) > 0L
+  )
   baseline <- automatic_run(root)
   expect_setequal(baseline$test, stats::na.omit(rows$test))
   failed <- automatic_fault(

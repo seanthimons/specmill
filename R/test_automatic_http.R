@@ -137,7 +137,7 @@ automatic_form <- function(op, body) {
   }
 }
 
-automatic_wire <- function(op, request, credentials = list()) {
+automatic_wire <- function(op, request, credentials = list(), env = NULL) {
   path <- request$path
   query <- cookies <- character()
   headers <- list()
@@ -165,7 +165,7 @@ automatic_wire <- function(op, request, credentials = list()) {
     }
   }
   for (scheme in credentials) {
-    token <- 'offline-dummy'
+    token <- env[[scheme$envvar]]
     if (scheme$type == 'bearer') {
       headers[['Authorization']] <- paste('Bearer', token)
     } else if (scheme$location == 'header') {
@@ -198,7 +198,7 @@ automatic_wire <- function(op, request, credentials = list()) {
   )
 }
 
-automatic_http <- function(op, data) {
+automatic_http <- function(op, data, index = 1L) {
   gap <- function(reason) automatic_gap(reason, 'http')
   if (length(op$response_policy) || length(op$request_controls$retry_policy)) {
     return(gap('Custom response or retry policy needs reviewed replies'))
@@ -215,10 +215,13 @@ automatic_http <- function(op, data) {
     ) {
       return(gap('Use reviewed, isolated authentication cases for this scheme'))
     }
-    credentials <- op$auth[[1L]]
-    data$env <- unique(vapply(schemes, '[[', character(1), 'envvar'))
+    credentials <- op$auth[[index]]
+    vars <- unique(vapply(schemes, '[[', character(1), 'envvar'))
+    data$env <- setNames(rep(NA_character_, length(vars)), vars)
+    active <- unique(vapply(credentials, '[[', character(1), 'envvar'))
+    data$env[active] <- paste0('offline-', seq_along(active))
   }
-  data$wire <- automatic_wire(op, data$request, credentials)
+  data$wire <- automatic_wire(op, data$request, credentials, data$env)
   data$request <- NULL
   automatic_case('http', 'request', data)
 }

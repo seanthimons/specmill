@@ -107,10 +107,7 @@
     stats::setNames('false', paste0(toupper(case$prefix), '_RECORD'))
   )
   if (length(case$env)) {
-    vars <- c(
-      vars,
-      stats::setNames(rep('offline-dummy', length(case$env)), case$env)
-    )
+    vars <- c(vars, case$env)
   }
   withr::local_envvar(vars, .local_envir = env)
   controls <- list(
@@ -121,6 +118,9 @@
     preserve_errors = FALSE,
     throttle = list(capacity = 100L, fill_time_s = 0.01, realm = server$url)
   )
+  if (isTRUE(case$use_retry)) {
+    controls$max_retries <- case$retry_override
+  }
   opts <- list(
     request = controls,
     response_cache = FALSE,
@@ -139,6 +139,16 @@
   # redirects, credential files, ambient mocks, recording or async transports.
   perform <- httr2::req_perform
   reject <- function(...) stop('Unexpected offline transport', call. = FALSE)
+  if (
+    !is.null(case$package) &&
+      exists('api_oauth_read', asNamespace(case$package), inherits = FALSE)
+  ) {
+    testthat::local_mocked_bindings(
+      api_oauth_read = reject,
+      .package = case$package,
+      .env = env
+    )
+  }
   guarded <- function(req, ...) {
     if (!isTRUE(startsWith(req$url, paste0(server$url, '/')))) {
       stop('Blocked non-loopback request', call. = FALSE)
@@ -256,6 +266,9 @@
     testthat::expect_identical(got$method, want$method)
     testthat::expect_identical(got$path, want$path)
     .specmill_pairs(got$query, want$query)
+    if (!'authorization' %in% tolower(names(want$headers))) {
+      testthat::expect_null(got$headers[['HTTP_AUTHORIZATION']])
+    }
     for (name in names(want$headers)) {
       key <- paste0('HTTP_', toupper(gsub('-', '_', name, fixed = TRUE)))
       testthat::expect_identical(got$headers[[key]], want$headers[[name]])
