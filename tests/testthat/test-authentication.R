@@ -251,6 +251,24 @@ authentication_acceptance <- function() {
     response$bearer == 'Bearer fixture-bearer'
   )
   runtime$set_api_token('query/value', scheme = 'query')
+  # A slash inside an identifier must stay in that segment when the key
+  # replaces an existing query value, even with other fields present.
+  target <- 'https://example.org/items/a%2Fb%2Bc%3Ad'
+  query_key <- list(
+    type = 'apiKey',
+    scheme = 'query',
+    location = 'query',
+    name = 'access_key',
+    envvar = 'AUTHCLIENT_QUERY'
+  )
+  signed <- runtime$api_auth(
+    httr2::request(paste0(target, '?lang=en&access_key=old')),
+    list(list(query_key))
+  )
+  stopifnot(identical(
+    signed$url,
+    paste0(target, '?lang=en&access_key=query%2Fvalue')
+  ))
   stopifnot(runtime$get_query()$query == '?access_key=query%2Fvalue')
   stopifnot(
     runtime$get_query(numbers = c('a,b', 'c'))$query ==

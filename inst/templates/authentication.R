@@ -371,7 +371,14 @@ api_auth <- function(request, requirements) {
       } else if (scheme$location == 'header') {
         request <- do.call(httr2::req_headers, base::c(base::list(request, .redact = scheme$name), stats::setNames(base::list(token), scheme$name)))
       } else if (scheme$location == 'query') {
+        # Rebuilding a query can turn an encoded slash into a path separator.
+        # Keep the original target and take only the updated query from httr2.
+        target <- sub('[?].*$', '', request$url)
         request <- do.call(httr2::req_url_query, base::c(base::list(request), stats::setNames(base::list(token), scheme$name)))
+        request <- httr2::req_url(
+          request,
+          paste0(target, sub('^[^?]*', '', request$url))
+        )
       } else {
         cookie <- paste0(utils::URLencode(scheme$name, reserved = TRUE), '=', utils::URLencode(token, reserved = TRUE))
         prior <- request$headers[['Cookie']]
