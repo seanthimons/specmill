@@ -40,9 +40,29 @@ automatic_run <- function(root, filter = 'automatic', fail = TRUE) {
         root,
         filter = filter,
         reporter = 'silent',
-        stop_on_failure = fail
+        stop_on_failure = FALSE
       )
-      as.data.frame(results)
+      rows <- as.data.frame(results)
+      broken <- which(rows$error | rows$failed > 0 | rows$skipped)
+      rows$problem <- rep('', nrow(rows))
+      for (i in broken) {
+        details <- Filter(
+          function(x) !inherits(x, 'expectation_success'),
+          results[[i]]$results
+        )
+        rows$problem[i] <- paste(
+          vapply(details, '[[', character(1), 'message'),
+          collapse = ' '
+        )
+      }
+      if (fail && length(broken)) {
+        show <- head(broken, 5L)
+        stop(
+          paste(rows$test[show], rows$problem[show], collapse = '\n'),
+          call. = FALSE
+        )
+      }
+      rows
     },
     list(root, filter, fail)
   )

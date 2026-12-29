@@ -101,6 +101,10 @@ eligible public wrappers. The \code{automatic_tests} result lists the service,
 route, wrapper, layer, case, file, test name and reason for missing cases.
 Generation never runs tests. Automatic cases are separate from reviewed
 fixed contracts, hook cases and recordings.
+The wrapper tests replace the request helper. With a known, unmodified
+helper the HTTP tests also exercise real serialization and decoding on
+loopback. Declare testthat, withr, callr and httpuv in client Suggests.
+Run these tests with \code{testthat::test_local()} in the client package.
 }
 
 \section{Portable generated output}{

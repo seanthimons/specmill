@@ -42,7 +42,16 @@ automatic_inputs <- function(op, spec, mode = 'default') {
   body <- if (!is.null(op$body)) body_argument_name(op)
   bound <- public[vapply(
     op$parameters,
-    function(p) !is.null(p$public_env),
+    function(p) {
+      !is.null(p$public_env) ||
+        any(vapply(
+          do.call(c, op$auth %or% list()),
+          function(x) {
+            identical(x$name, p$name) && identical(x$location, p$location)
+          },
+          logical(1)
+        ))
+    },
     logical(1)
   )]
   examples <- c(spec$docs$examples, list(list()))
@@ -143,16 +152,33 @@ automatic_operation <- function(op, spec) {
   )
   list(
     wrapper = op$name,
-    cases = list(automatic_case('wrapper', 'request', data))
+    helper = spec$helper,
+    cases = list(
+      automatic_case('wrapper', 'request', data),
+      automatic_http(op, data)
+    )
   )
 }
 
 automatic_helper_file <- 'tests/testthat/helper-specmill-automatic.R'
 
-automatic_outputs <- function(root, inventory, operations, package, previous) {
+automatic_outputs <- function(
+  root,
+  inventory,
+  operations,
+  package,
+  previous,
+  definitions
+) {
   files <- list()
   rows <- list()
   sources <- list()
+  helpers <- unique(unlist(
+    lapply(operations, '[[', 'helper'),
+    use.names = FALSE
+  ))
+  provenance <- inspect_request_helpers(root, helpers, definitions)
+  decoded <- character()
   for (record in inventory) {
     if (record$status == 'excluded') {
       next
@@ -165,6 +191,34 @@ automatic_outputs <- function(root, inventory, operations, package, previous) {
         record$reason,
         record$guidance
       )))
+    }
+    if (!is.null(op$helper)) {
+      helper <- provenance[[op$helper]]
+      for (i in seq_along(cases)) {
+        case <- cases[[i]]
+        if (case$layer != 'http' || !is.null(case$reason)) {
+          next
+        }
+        if (!identical(helper$baseline, 'known') || isTRUE(helper$customized)) {
+          cases[[i]] <- automatic_gap(
+            'Check the custom transport against a reviewed fixture',
+            'http'
+          )
+          next
+        }
+        cases[[i]]$data$status <- 200L
+        if (!op$helper %in% decoded) {
+          decoded <- c(decoded, op$helper)
+          for (variant in c('empty', 'error')) {
+            case$data$status <- if (variant == 'empty') 204L else 404L
+            cases[[length(cases) + 1L]] <- automatic_case(
+              'http',
+              variant,
+              case$data
+            )
+          }
+        }
+      }
     }
     for (case in cases) {
       test <- file <- NA_character_
@@ -208,7 +262,14 @@ automatic_outputs <- function(root, inventory, operations, package, previous) {
     }
   }
   if (length(sources)) {
-    replay_check_dependencies(root, c('testthat', 'withr'))
+    replay_check_dependencies(
+      root,
+      c(
+        'testthat',
+        'withr',
+        if (length(decoded)) c('callr', 'httpuv', 'httr2', 'jsonlite')
+      )
+    )
     header <- paste(
       '# Generated with specmill; do not edit by hand.',
       '# Automatic offline cases.',
@@ -217,11 +278,22 @@ automatic_outputs <- function(root, inventory, operations, package, previous) {
     for (file in names(sources)) {
       files[[file]] <- paste(c(header, sources[[file]]), collapse = '\n\n')
     }
-    files[[automatic_helper_file]] <- file_text(system.file(
-      'templates/automatic.R',
-      package = 'specmill',
-      mustWork = TRUE
-    ))
+    templates <- c('automatic.R', if (length(decoded)) 'automatic-http.R')
+    files[[automatic_helper_file]] <- paste(
+      vapply(
+        templates,
+        function(file) {
+          file_text(system.file(
+            'templates',
+            file,
+            package = 'specmill',
+            mustWork = TRUE
+          ))
+        },
+        character(1)
+      ),
+      collapse = '\n\n'
+    )
     runner <- project_path(root, replay_runner_file)
     if (
       !file.exists(runner) ||

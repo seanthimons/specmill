@@ -1,6 +1,9 @@
 # Generated with specmill; do not edit by hand.
 # Each case calls the public export. Only the request boundary is replaced.
 .specmill_wrapper <- function(case) {
+  withr::local_options(list(httr2_mock = function(...) {
+    stop('Unexpected HTTP in a wrapper case')
+  }))
   captured <- list()
   sentinel <- new.env(parent = emptyenv())
   record <- function(...) {
@@ -18,6 +21,9 @@
   ))
   result <- do.call(getExportedValue(case$package, case$wrapper), case$inputs)
   testthat::expect_length(captured, 1L)
+  if (length(captured) != 1L) {
+    return(invisible(NULL))
+  }
   call <- captured[[1L]]
   for (field in c('headers', 'cookies')) {
     if (is.null(call[[field]])) call[[field]] <- list()
