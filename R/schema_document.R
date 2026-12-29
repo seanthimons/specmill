@@ -88,7 +88,7 @@ read_schema_document <- function(path, resolve_references = TRUE) {
     if (identical(x, NA_integer_)) {
       return(-2147483648)
     }
-    if (is.numeric(x) && any(!is.finite(x))) {
+    if (is.numeric(x) && !all(is.finite(x))) {
       stop('Non-finite YAML number in ', path, call. = FALSE)
     }
     if (!is.list(x)) {
@@ -100,9 +100,7 @@ read_schema_document <- function(path, resolve_references = TRUE) {
         keys,
         function(key) {
           key <- normalize(key)
-          if (
-            is.character(key) && length(key) == 1L && is.null(attributes(key))
-          ) {
+          if (is.character(key) && length(key) == 1L && is.null(attributes(key))) {
             return(key)
           }
           if (

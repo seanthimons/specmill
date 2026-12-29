@@ -39,9 +39,7 @@ check_sitrep_name <- function(root, package, operations, previous) {
       next
     }
     text <- readLines(file, warn = FALSE)
-    if (
-      !any(grepl(name, text, fixed = TRUE) | grepl(private, text, fixed = TRUE))
-    ) {
+    if (!any(grepl(name, text, fixed = TRUE) | grepl(private, text, fixed = TRUE))) {
       next
     }
     for (expr in parse(file, keep.source = FALSE)) {
@@ -245,7 +243,7 @@ render_sitrep <- function(
     }
   )
   # Only reviewed identifiers can be shown, never free-form labels or URLs.
-  if (any(!grepl('^[A-Za-z0-9_.-]+$', names(services)))) {
+  if (!all(grepl('^[A-Za-z0-9_.-]+$', names(services)))) {
     stop(
       'sitrep requires simple service IDs using letters, digits, dot, dash or underscore'
     )

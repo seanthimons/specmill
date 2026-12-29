@@ -29,7 +29,7 @@ check_empty_query <- function(p, value) {
   if (is.list(value) && identical(p$schema$type, 'array')) {
     value <- unlist(value, use.names = FALSE)
   }
-  if (is.character(value) && any(!nzchar(value))) {
+  if (is.character(value) && !all(nzchar(value))) {
     stop('Empty query parameter: ', p$name, call. = FALSE)
   }
 }
@@ -177,13 +177,12 @@ parameter_default_diagnostics <- function(
       } else {
         p$source_location %or% '#'
       },
-      configuration_setting = if (!is.null(rule)) {
-        rule
-      } else if (origin == 'configuration') {
-        paste0('parameters["', p$location, ' ', p$name, '"].default')
-      } else {
-        NULL
-      },
+      configuration_setting = rule %||%
+        if (origin == 'configuration') {
+          paste0('parameters["', p$location, ' ', p$name, '"].default')
+        } else {
+          NULL
+        },
       reason = paste0(
         'Invalid ',
         origin,

@@ -156,8 +156,7 @@ commands_acceptance <- function() {
   stopifnot(identical(before, hashes()))
   writeLines('note <- "test_that(fake)"', test_path)
   stopifnot(
-    specmill::test_gap_report(root, gap_policy)$gaps$refresh$reason ==
-      'empty_test_file'
+    specmill::test_gap_report(root, gap_policy)$gaps$refresh$reason == 'empty_test_file'
   )
   writeLines(service[-length(service)], file.path(root, 'catalogue.yml'))
   before <- hashes()

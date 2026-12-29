@@ -159,8 +159,7 @@ pagination_companion_acceptance <- function() {
     expected$pagination$position <- i - 1L
     expected$pagination$size <- 2
     stopifnot(
-      sent[[i]]$bytes ==
-        as.character(jsonlite::toJSON(expected, auto_unbox = TRUE)),
+      sent[[i]]$bytes == as.character(jsonlite::toJSON(expected, auto_unbox = TRUE)),
       sent[[i]]$auth == 'Bearer local-policy'
     )
   }

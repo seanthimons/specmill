@@ -135,9 +135,7 @@ prior_rule_rows <- function(history, op, api) {
     return(rows)
   }
   routes <- history$routes[[parameter_route_key(op, api)]]
-  if (
-    length(unique(vapply(routes, `[[`, character(1), 'operation_id'))) <= 1L
-  ) {
+  if (length(unique(vapply(routes, `[[`, character(1), 'operation_id'))) <= 1L) {
     return(routes)
   }
   Filter(

@@ -157,8 +157,7 @@ batching_companion_acceptance <- function() {
       stopifnot(
         identical(vapply(calls, `[[`, character(1), 'body'), expected),
         all(
-          vapply(calls, `[[`, character(1), 'authorization') ==
-            'Bearer fixture-only'
+          vapply(calls, `[[`, character(1), 'authorization') == 'Bearer fixture-only'
         ),
         all(vapply(calls, `[[`, character(1), 'query') == '?filter=fixed')
       )

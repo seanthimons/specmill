@@ -88,13 +88,7 @@ download_testing_specs <- function(specs, root) {
         }
       )
       if (is.list(document) && !is.null(names(document))) {
-        version <- if (!is.null(document$openapi)) {
-          document$openapi
-        } else if (!is.null(document$swagger)) {
-          document$swagger
-        } else {
-          ''
-        }
+        version <- document$openapi %||% document$swagger %||% ''
       }
       if (queue$tier[[i]] != 'json-schema' && is.list(document)) {
         targets <- unique(sub('#.*$', '', refs(document)))

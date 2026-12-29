@@ -153,8 +153,7 @@ public_input_validation_acceptance <- function() {
         }
         if (location == 'json') {
           stopifnot(
-            wire(result) ==
-              switch(kind, string = '"abc"', array = '[1,2]', expected)
+            wire(result) == switch(kind, string = '"abc"', array = '[1,2]', expected)
           )
         }
         if (location == 'form') {

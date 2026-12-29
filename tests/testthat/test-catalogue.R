@@ -388,8 +388,7 @@ catalogue_acceptance <- function() {
   fails(specmill::generate_client(validation = FALSE, root, spec, 'apply'))
   stopifnot(
     length(unsupported$diagnostics) == 1L,
-    unsupported$diagnostics[[1L]]$reason ==
-      'Unsupported parameter serialization',
+    unsupported$diagnostics[[1L]]$reason == 'Unsupported parameter serialization',
     identical(before, tools::md5sum(file.path(root, 'R/create_item.R')))
   )
   fails(specmill::apply_files(

@@ -20,7 +20,7 @@ apply_proving_ground_policy <- function(root, comptox_root, apply = FALSE) {
     start <- which(startsWith(before, paste0('  ', field, ':')))
     start <- start[start > section]
     stopifnot(length(start) == 1L)
-    boundaries <- which(grepl('^(  [A-Za-z_]+:|[^ #])', before))
+    boundaries <- grep('^(  [A-Za-z_]+:|[^ #])', before)
     end <- min(c(boundaries[boundaries > start], length(before) + 1L))
     replacement <- strsplit(
       yaml::as.yaml(stats::setNames(list(as.list(value)), field)),

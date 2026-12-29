@@ -291,10 +291,12 @@ request_controls_acceptance <- function() {
   stopifnot(counts()[['GET /timeout']] == 1L)
   # Inf removes the limit: the same slow endpoint now answers (#110).
   options(controlsclient.request = list(base_url = origin, timeout = Inf))
-  stopifnot(is.null(withr::with_envvar(
-    c(CONTROLSCLIENT_DRY_RUN = 'true'),
-    request('/timeout')
-  )$options$timeout_ms))
+  stopifnot(is.null(
+    withr::with_envvar(
+      c(CONTROLSCLIENT_DRY_RUN = 'true'),
+      request('/timeout')
+    )$options$timeout_ms
+  ))
   request('/timeout')
   stopifnot(counts()[['GET /timeout']] == 2L)
   # Intercept only httr2's wait; HTTP and retry decisions remain real.
@@ -395,9 +397,7 @@ request_controls_acceptance <- function() {
   for (status in c(408L, 429L, 500L, 501L, 502L, 503L, 504L, 505L, 404L)) {
     path <- paste0('/policy-', status, '-native')
     error(request(path), paste('HTTP', status))
-    expected_attempts <- if (
-      status %in% c(408L, 429L, 500L, 502L, 503L, 504L)
-    ) {
+    expected_attempts <- if (status %in% c(408L, 429L, 500L, 502L, 503L, 504L)) {
       3L
     } else {
       1L

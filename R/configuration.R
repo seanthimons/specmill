@@ -313,13 +313,14 @@ load_project <- function(
   }
   if (!is.null(project$sitrep)) {
     validate_sitrep(project$sitrep)
-    if (is.null(package) || !grepl('^[A-Za-z][A-Za-z0-9.]*$', package) ||
-        endsWith(package, '.')) {
+    if (is.null(package) || !grepl('^[A-Za-z][A-Za-z0-9.]*$', package) || endsWith(package, '.')) {
       stop('sitrep requires a valid package name')
     }
     description <- file.path(root, 'DESCRIPTION')
-    if (file.exists(description) &&
-        !identical(package, unname(read.dcf(description)[1L, 'Package']))) {
+    if (
+      file.exists(description) &&
+        !identical(package, unname(read.dcf(description)[1L, 'Package']))
+    ) {
       stop('sitrep package name conflicts with DESCRIPTION')
     }
   }
@@ -636,9 +637,7 @@ load_project <- function(
     }
     if ('prepare' %in% names(service)) {
       name <- config_string(service$prepare, 'prepare callback')
-      if (
-        !exists(name, envir = callbacks, mode = 'function', inherits = FALSE)
-      ) {
+      if (!exists(name, envir = callbacks, mode = 'function', inherits = FALSE)) {
         stop('Unresolved callback: ', name)
       }
       prepare <- get(name, envir = callbacks, inherits = FALSE)
@@ -799,9 +798,7 @@ load_project <- function(
   }
   # An include-free `unclaimed` service skips operations that another service
   # on the same server selects through include or operations.
-  servers <- if (
-    any(vapply(services, function(x) isTRUE(x$policy$unclaimed), logical(1)))
-  ) {
+  servers <- if (any(vapply(services, function(x) isTRUE(x$policy$unclaimed), logical(1)))) {
     lapply(services, function(x) {
       urls <- unique(unlist(
         lapply(x$files, importer_servers),

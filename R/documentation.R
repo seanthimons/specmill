@@ -61,7 +61,7 @@ validate_documentation <- function(docs) {
   forbidden <- setdiff(builtins, c('family', 'keywords', 'seealso', 'aliases'))
   if (
     any(names(docs$tags) %in% forbidden) ||
-      any(!grepl('^[A-Za-z][A-Za-z0-9]*$', names(docs$tags)))
+      !all(grepl('^[A-Za-z][A-Za-z0-9]*$', names(docs$tags)))
   ) {
     stop('Unsafe documentation tag')
   }
@@ -403,8 +403,11 @@ document_output <- function(root, desired, remove = character()) {
     path <- project_path(stage, name)
     dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
     original <- project_path(root, name)
-    content <- if (endsWith(name, '.R') && file.exists(original) &&
-        has_protected_lifecycle(original)) file_text(original) else desired[[name]]
+    content <- if (endsWith(name, '.R') && file.exists(original) && has_protected_lifecycle(original)) {
+      file_text(original)
+    } else {
+      desired[[name]]
+    }
     writeLines(enc2utf8(content), path, useBytes = TRUE)
   }
   script <- file.path(stage, 'document.R')

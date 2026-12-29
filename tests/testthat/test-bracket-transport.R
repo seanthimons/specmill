@@ -14,26 +14,40 @@ bracket_transport_acceptance <- function() {
       openapi = '3.0.3',
       info = list(title = 'Query arrays', version = '1'),
       paths = list(
-        '/search' = list(get = list(
-          operationId = 'search',
-          parameters = list(parameter),
-          responses = list('200' = list(description = 'OK'))
-        )),
-        '/invalid' = list(get = list(
-          operationId = 'invalid',
-          parameters = list(modifyList(parameter, list(
-            style = 'deepObject',
-            schema = list(type = 'array', items = list(type = 'string'))
-          ))),
-          responses = list('200' = list(description = 'OK'))
-        )),
-        '/union' = list(get = list(
-          operationId = 'union',
-          parameters = list(modifyList(parameter, list(schema = list(
-            oneOf = list(list(type = 'array', items = list(type = 'string')))
-          )))),
-          responses = list('200' = list(description = 'OK'))
-        ))
+        '/search' = list(
+          get = list(
+            operationId = 'search',
+            parameters = list(parameter),
+            responses = list('200' = list(description = 'OK'))
+          )
+        ),
+        '/invalid' = list(
+          get = list(
+            operationId = 'invalid',
+            parameters = list(modifyList(
+              parameter,
+              list(
+                style = 'deepObject',
+                schema = list(type = 'array', items = list(type = 'string'))
+              )
+            )),
+            responses = list('200' = list(description = 'OK'))
+          )
+        ),
+        '/union' = list(
+          get = list(
+            operationId = 'union',
+            parameters = list(modifyList(
+              parameter,
+              list(
+                schema = list(
+                  oneOf = list(list(type = 'array', items = list(type = 'string')))
+                )
+              )
+            )),
+            responses = list('200' = list(description = 'OK'))
+          )
+        )
       )
     )
     jsonlite::write_json(document, schema, auto_unbox = TRUE, null = 'null')
@@ -55,10 +69,12 @@ bracket_transport_acceptance <- function() {
       !length(parsed$diagnostics)
     )
     eval(
-      parse(text = specmill::render_operation(
-        parsed$operations$invalid,
-        list(helper = 'api_request')
-      )),
+      parse(
+        text = specmill::render_operation(
+          parsed$operations$invalid,
+          list(helper = 'api_request')
+        )
+      ),
       runtime
     )
     result <- runtime$invalid(c('red/blue%[]', 'green sky'))
@@ -79,35 +95,45 @@ bracket_transport_acceptance <- function() {
 
     legacy <- tempfile(fileext = '.json')
     on.exit(unlink(legacy), add = TRUE)
-    jsonlite::write_json(list(
-      swagger = '2.0',
-      info = list(title = 'Legacy query arrays', version = '1'),
-      paths = list('/legacy' = list(get = list(
-        operationId = 'legacy',
-        parameters = list(list(
-          name = 'term',
-          'in' = 'query',
-          required = TRUE,
-          type = 'array',
-          items = list(type = 'string'),
-          collectionFormat = 'ssv'
-        )),
-        responses = list('200' = list(description = 'OK'))
-      )))
-    ), legacy, auto_unbox = TRUE, null = 'null')
+    jsonlite::write_json(
+      list(
+        swagger = '2.0',
+        info = list(title = 'Legacy query arrays', version = '1'),
+        paths = list(
+          '/legacy' = list(
+            get = list(
+              operationId = 'legacy',
+              parameters = list(list(
+                name = 'term',
+                'in' = 'query',
+                required = TRUE,
+                type = 'array',
+                items = list(type = 'string'),
+                collectionFormat = 'ssv'
+              )),
+              responses = list('200' = list(description = 'OK'))
+            )
+          )
+        )
+      ),
+      legacy,
+      auto_unbox = TRUE,
+      null = 'null'
+    )
     legacy_operation <- specmill::read_operations(
       legacy,
       list(query_array_style = 'brackets')
     )$operations$legacy
     eval(
-      parse(text = specmill::render_operation(
-        legacy_operation,
-        list(helper = 'api_request')
-      )),
+      parse(
+        text = specmill::render_operation(
+          legacy_operation,
+          list(helper = 'api_request')
+        )
+      ),
       runtime
     )
-    stopifnot(runtime$legacy(c('red blue', 'green'))$query ==
-      '?term%5B%5D=red%20blue&term%5B%5D=green')
+    stopifnot(runtime$legacy(c('red blue', 'green'))$query == '?term%5B%5D=red%20blue&term%5B%5D=green')
 
     config_document <- document
     config_document$paths <- config_document$paths['/search']

@@ -28,11 +28,7 @@ response_cache_acceptance <- function() {
             return(json(counts))
           }
           path <- req$PATH_INFO
-          counts[[path]] <<- (if (is.null(counts[[path]])) {
-            0L
-          } else {
-            counts[[path]]
-          }) +
+          counts[[path]] <<- (counts[[path]] %||% 0L) +
             1L
           if (path == '/fail') {
             return(json(list(message = 'unavailable'), 503L))
@@ -428,8 +424,7 @@ response_cache_acceptance <- function() {
   # The skipped read still works, without the cache.
   uncached <- load_client(root)
   stopifnot(
-    with_key('alpha', uncached$list_items(q = 'a'))$n + 1L ==
-      with_key('alpha', uncached$list_items(q = 'a'))$n
+    with_key('alpha', uncached$list_items(q = 'a'))$n + 1L == with_key('alpha', uncached$list_items(q = 'a'))$n
   )
   invalid <- function(setting, pattern) {
     project$defaults$response_cache <- setting
@@ -503,8 +498,7 @@ response_cache_acceptance <- function() {
   }
   graph <- load_client(graph_root)
   stopifnot(
-    calls(graph_lines('query'), 'api_request_cached') ==
-      length(graph_service$operations),
+    calls(graph_lines('query'), 'api_request_cached') == length(graph_service$operations),
     calls(graph_lines('query'), 'api_request') == 0L,
     calls(graph_lines('mutation'), 'api_request_cached') == 0L,
     calls(graph_lines('mutation'), 'api_request') == 2L,

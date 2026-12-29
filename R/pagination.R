@@ -145,9 +145,7 @@ paginated <- function(
     }
   } else if (is.null(start)) {
     stop('page/offset mode requires start')
-  } else if (
-    mode == 'offset' && (is.null(size_parameter) || is.null(page_size))
-  ) {
+  } else if (mode == 'offset' && (is.null(size_parameter) || is.null(page_size))) {
     stop('offset mode requires size_parameter and page_size')
   } else if (is.null(size_parameter) != is.null(page_size)) {
     stop('Supply size_parameter and page_size together')
@@ -156,9 +154,7 @@ paginated <- function(
     list(parameter),
     if (!is.null(size_parameter)) list(size_parameter)
   )) {
-    if (
-      !is.character(name) || !length(name) || anyNA(name) || !all(nzchar(name))
-    ) {
+    if (!is.character(name) || !length(name) || anyNA(name) || !all(nzchar(name))) {
       stop('pagination argument path must contain nonempty names')
     }
     if (!name[[1L]] %in% names(formals(fn)) && !'...' %in% names(formals(fn))) {
@@ -247,7 +243,7 @@ paginated <- function(
   if (!is.null(size_parameter)) {
     args <- set_path(args, size_parameter, page_size)
   }
-  item_limit <- if (is.null(max_items)) Inf else max_items
+  item_limit <- max_items %||% Inf
   pages <- list()
   count <- 0
   requests <- 0

@@ -43,9 +43,7 @@ render_hook_case <- function(service, id, case, callback, aliases = NULL) {
         hook_quote(expect$error),
         ')'
       ),
-      if (
-        !is.null(case$chain) && identical(expect$error, 'client_hook_error')
-      ) {
+      if (!is.null(case$chain) && identical(expect$error, 'client_hook_error')) {
         c(
           paste0(
             '  testthat::expect_identical(error$function_name, ',

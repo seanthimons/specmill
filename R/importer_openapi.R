@@ -1181,10 +1181,13 @@ openapi_read_records <- function(files, view) {
             # Preserve uncertainty before normalizing flags and dropping
             # reserved headers. A diagnostic request cannot assume omission
             # is safe just because a wrapper has no corresponding formal.
-            uncertain_inputs <- any(vapply(params, function(p) {
-              'required' %in% names(p) &&
-                !identical(p$required, TRUE) && !identical(p$required, FALSE)
-            }, logical(1)))
+            uncertain_inputs <- any(vapply(
+              params,
+              function(p) {
+                'required' %in% names(p) && !identical(p$required, TRUE) && !identical(p$required, FALSE)
+              },
+              logical(1)
+            ))
             if (!identical(version, '2.0')) {
               reserved <- vapply(
                 params,
@@ -1196,9 +1199,13 @@ openapi_read_records <- function(files, view) {
                 },
                 logical(1)
               )
-              if (any(vapply(
-                params[reserved], function(p) isTRUE(p$required), logical(1)
-              ))) {
+              if (
+                any(vapply(
+                  params[reserved],
+                  function(p) isTRUE(p$required),
+                  logical(1)
+                ))
+              ) {
                 uncertain_inputs <- TRUE
               }
               params <- params[!reserved]
@@ -1589,9 +1596,7 @@ openapi_read_records <- function(files, view) {
               if (!location %in% c('path', 'query', 'header', 'cookie')) {
                 unsupported('Unsupported parameter location')
               }
-              if (
-                !is.character(p$name) || length(p$name) != 1L || !nzchar(p$name)
-              ) {
+              if (!is.character(p$name) || length(p$name) != 1L || !nzchar(p$name)) {
                 stop('Invalid parameter name')
               }
               schema <- p$schema %or% p
@@ -1814,9 +1819,7 @@ openapi_read_records <- function(files, view) {
               )
             }
             candidate <- op$operationId
-            if (
-              is.null(candidate) || !identical(make.names(candidate), candidate)
-            ) {
+            if (is.null(candidate) || !identical(make.names(candidate), candidate)) {
               candidate <- make.names(paste(
                 method,
                 gsub('[^A-Za-z0-9]+', '_', path),
@@ -2349,9 +2352,7 @@ resolve_schema_ref <- function(
       paste0("^", primary_path),
       ""
     )
-  } else if (
-    grepl(paste0("^", gsub("/", "\\\\/", secondary_path)), schema_ref)
-  ) {
+  } else if (grepl(paste0("^", gsub("/", "\\\\/", secondary_path)), schema_ref)) {
     schema_name <- stringr::str_replace(
       schema_ref,
       paste0("^", secondary_path),
@@ -2452,15 +2453,11 @@ resolve_schema_ref <- function(
 # Native implementation retained for the compatibility context: detect_schema_version.
 detect_schema_version <- function(schema) {
   # Check swagger field first (Swagger 2.0)
-  if (
-    !is.null(schema$swagger) && grepl("^2\\.", as.character(schema$swagger))
-  ) {
+  if (!is.null(schema$swagger) && grepl("^2\\.", as.character(schema$swagger))) {
     return(list(version = as.character(schema$swagger), type = "swagger"))
   }
   # Check openapi field (OpenAPI 3.x)
-  if (
-    !is.null(schema$openapi) && grepl("^3\\.", as.character(schema$openapi))
-  ) {
+  if (!is.null(schema$openapi) && grepl("^3\\.", as.character(schema$openapi))) {
     return(list(version = as.character(schema$openapi), type = "openapi"))
   }
   # Unknown version
@@ -2563,9 +2560,7 @@ extract_swagger2_body_schema <- function(parameters, definitions) {
         items[["$ref"]],
         definitions
       )
-      if (
-        !is.null(resolved_items) && !is.null(resolved_items[["properties"]])
-      ) {
+      if (!is.null(resolved_items) && !is.null(resolved_items[["properties"]])) {
         required_fields <- resolved_items[["required"]] %||% character(0)
         metadata <- purrr::imap(
           resolved_items[["properties"]],
@@ -3533,9 +3528,7 @@ openapi_to_spec <- function(
       }
 
       # Get body schema type for more specific code generation
-      body_schema_type <- if (
-        method %in% c("post", "put", "patch") && has_body
-      ) {
+      body_schema_type <- if (method %in% c("post", "put", "patch") && has_body) {
         if (identical(schema_version$type, "swagger")) {
           # Use the type from body_props which was already extracted
           body_props$type %||% "unknown"
@@ -3650,9 +3643,7 @@ openapi_to_spec <- function(
         # - "path": GET with path parameters (appends to URL)
         # - "query_only": GET without path parameters (static endpoint, params via query string)
         # NOTE: method is already uppercased at this point, so compare with uppercase
-        request_type = if (
-          toupper(method) %in% c("POST", "PUT", "PATCH") && has_body
-        ) {
+        request_type = if (toupper(method) %in% c("POST", "PUT", "PATCH") && has_body) {
           "json"
         } else if (length(path_names) > 0) {
           "path"
@@ -3662,13 +3653,12 @@ openapi_to_spec <- function(
         # NEW: Body schema full information
         body_schema_full = list(body_props),
         # NEW: Body item type for array schemas
-        body_item_type = if (!is.null(body_props$item_type)) {
-          body_props$item_type
-        } else if (!is.null(body_props$item_schema)) {
-          body_props$item_schema$ref_type
-        } else {
-          NA
-        },
+        body_item_type = body_props$item_type %||%
+          if (!is.null(body_props$item_schema)) {
+            body_props$item_schema$ref_type
+          } else {
+            NA
+          },
         # Pagination detection (Phase 19)
         pagination_strategy = pagination_info$strategy,
         pagination_metadata = list(pagination_info)
@@ -4351,9 +4341,7 @@ supported_body <- function(
     )
   }
   if (is.list(body$properties)) {
-    if (
-      is.null(names(body$properties)) || !all(nzchar(names(body$properties)))
-    ) {
+    if (is.null(names(body$properties)) || !all(nzchar(names(body$properties)))) {
       fail('invalid_properties', 'Invalid body properties', 'schema_defect')
     }
     body$properties <- stats::setNames(
@@ -4513,9 +4501,7 @@ effective_server <- function(
               if (!is.character(value) || length(value) != 1L || is.na(value)) {
                 stop('Unresolved server variable default')
               }
-              if (
-                !is.null(variable$enum) && !value %in% unlist(variable$enum)
-              ) {
+              if (!is.null(variable$enum) && !value %in% unlist(variable$enum)) {
                 stop('Server variable default is outside its enum')
               }
               url <- gsub(paste0('{', name, '}'), value, url, fixed = TRUE)
@@ -4918,9 +4904,7 @@ opaque_body_document <- function(
     ]]$schema
     reference <- source$reference %or% if (is.list(original)) original[['$ref']]
     # Repeated direct references share the same verified target in this document.
-    cache_key <- if (
-      is.list(original) && !is.null(original[['$ref']]) && !is.null(source)
-    ) {
+    cache_key <- if (is.list(original) && !is.null(original[['$ref']]) && !is.null(source)) {
       paste(source$reference, source$sha256)
     }
     findings <- findings_cache[[cache_key %or% '']] %or%
@@ -4928,9 +4912,7 @@ opaque_body_document <- function(
     if (!is.null(cache_key)) {
       findings_cache[[cache_key]] <- findings
     }
-    if (
-      length(setdiff(findings, c('recursive_reference', 'dynamic_reference')))
-    ) {
+    if (length(setdiff(findings, c('recursive_reference', 'dynamic_reference')))) {
       next
     }
     if (
@@ -5385,9 +5367,7 @@ openapi_configuration_source <- function(schema) {
         extension <- 'json'
       }
       schema_file <- paste0('schema/openapi.', extension)
-      schema_text <- if (
-        !is.null(attr(document, 'specmill_reference_dependencies'))
-      ) {
+      schema_text <- if (!is.null(attr(document, 'specmill_reference_dependencies'))) {
         plain <- function(x) {
           if (!is.list(x)) {
             return(x)
@@ -5508,9 +5488,7 @@ parameter_shape <- function(
     if (is.list(schema$additionalProperties)) {
       children <- c(children, list(schema$additionalProperties))
     }
-    if (
-      any(vapply(children, function(s) length(s) && !scalar(s), logical(1)))
-    ) {
+    if (any(vapply(children, function(s) length(s) && !scalar(s), logical(1)))) {
       fail('nested_parameter', 'Unsupported nested parameter object')
     }
   } else if (!scalar(schema)) {
@@ -5791,9 +5769,7 @@ form_encoding <- function(schema, encoding, media, at) {
       ) {
         fail('Binary form fields require multipart/form-data')
       }
-      if (
-        identical(field$type, 'object') || identical(field$items$type, 'object')
-      ) {
+      if (identical(field$type, 'object') || identical(field$items$type, 'object')) {
         fail('Nested URL-encoded form fields are unsupported')
       }
       if (!is.null(enc$contentType)) {

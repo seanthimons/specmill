@@ -78,13 +78,12 @@ paginated_links <- function(
       tolower(parsed$scheme),
       tolower(parsed$hostname),
       as.character(
-        if (!is.null(parsed$port)) {
-          parsed$port
-        } else if (parsed$scheme == 'https') {
-          443
-        } else {
-          80
-        }
+        parsed$port %||%
+          if (parsed$scheme == 'https') {
+            443
+          } else {
+            80
+          }
       )
     )
   }
@@ -119,9 +118,7 @@ paginated_links <- function(
     req <- httr2::req_options(req, followlocation = FALSE)
     # Even caller-supplied error policies cannot make a redirect acceptable.
     response <- httr2::req_perform(req)
-    if (
-      httr2::resp_status(response) >= 300 && httr2::resp_status(response) < 400
-    ) {
+    if (httr2::resp_status(response) >= 300 && httr2::resp_status(response) < 400) {
       security_abort('Pagination redirect refused')
     }
     httr2::resp_check_status(response)

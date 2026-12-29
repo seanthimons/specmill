@@ -189,7 +189,7 @@ parameter_proposal <- function(rows, basis, evidence) {
     (rule$type == 'array' && rule$items$type %in% parameter_scalar_types)
   flags <- c(
     if (generic) 'generic name',
-    if (any(!is.na(used$incompatible_rule))) 'incompatible rule',
+    if (!all(is.na(used$incompatible_rule))) 'incompatible rule',
     if (any(used$match == 'exception')) 'local exception',
     if (is.null(rule$scope$group)) 'multiple groups',
     if (length(unique(paste(rows$type, rows$item_type))) > 1L) {

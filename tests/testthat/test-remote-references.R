@@ -248,8 +248,7 @@ remote_references_acceptance <- function() {
   stopifnot(
     length(plain$operations) == 1L,
     all(
-      vapply(plain$diagnostics, `[[`, character(1), 'code') ==
-        'external_reference'
+      vapply(plain$diagnostics, `[[`, character(1), 'code') == 'external_reference'
     )
   )
 

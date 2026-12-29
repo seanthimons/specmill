@@ -64,8 +64,7 @@ mapped_schema_acceptance <- function() {
       length(native$operations) == as.integer(!unsupported),
       length(native$unsupported_operations) == as.integer(unsupported),
       length(native$diagnostics) == as.integer(unsupported),
-      native$inventory[[1L]]$status ==
-        if (unsupported) 'unsupported' else 'selected'
+      native$inventory[[1L]]$status == if (unsupported) 'unsupported' else 'selected'
     )
     result <- specmill::generate_client(
       validation = FALSE,

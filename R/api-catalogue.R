@@ -171,9 +171,7 @@ configure_apis <- function(
     }
     prior <- if (length(matches) == 1L) matches[[1L]] else list()
     # Content identity also retains an explicit override after a file rename.
-    if (
-      !reviewed_format && is.null(override) && nzchar(prior[['format']] %or% '')
-    ) {
+    if (!reviewed_format && is.null(override) && nzchar(prior[['format']] %or% '')) {
       override <- prior[['format']]
       source <- importer_catalogue_source(paths[[i]], relative[[i]], override)
     }

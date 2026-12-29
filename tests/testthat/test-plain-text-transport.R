@@ -240,8 +240,7 @@ plain_text_acceptance <- function() {
     second <- runtime$send_corrected(ids[1:2])
     stopifnot(identical(first, second))
     check_wire(first[[1L]], paste(ids[1:2], collapse = '\n'))
-    example <- grep("^#' send_corrected\\(",
-      readLines(file.path(root, 'R', 'send_corrected.R')), value = TRUE)
+    example <- grep("^#' send_corrected\\(", readLines(file.path(root, 'R', 'send_corrected.R')), value = TRUE)
     stopifnot(length(example) == 1L, grepl('query = c(', example, fixed = TRUE))
     example_result <- eval(parse(text = sub("^#' ", '', example)), runtime)
     check_wire(example_result[[1L]], 'DTXSID7020182\nDTXSID9020112')
@@ -350,8 +349,7 @@ plain_text_acceptance <- function() {
     }
     jsonlite::write_json(document, schema, auto_unbox = TRUE)
     stopifnot(
-      specmill::read_operations(schema)$operations$send_scalar$body_media ==
-        'text/plain'
+      specmill::read_operations(schema)$operations$send_scalar$body_media == 'text/plain'
     )
     # Unsupported text schemas and lines with JSON remain parser diagnostics.
     for (shape in list(
@@ -379,9 +377,13 @@ plain_text_acceptance <- function() {
     stopifnot(length(parsed$diagnostics) > 0L)
     correction <- service$operations[['POST /corrected']]$body_media_correction
     strict <- specmill::read_operations(schema, list(body_media = 'text/plain'))
-    stopifnot(any(vapply(strict$diagnostics, function(x) {
-      identical(x$key, 'POST /corrected') && identical(x$code, 'body_media_type')
-    }, logical(1))))
+    stopifnot(any(vapply(
+      strict$diagnostics,
+      function(x) {
+        identical(x$key, 'POST /corrected') && identical(x$code, 'body_media_type')
+      },
+      logical(1)
+    )))
     for (policy in list(
       list(body_media_corrections = list('POST /scalar' = correction)),
       list(body_media_corrections = list('POST /lines' = correction)),

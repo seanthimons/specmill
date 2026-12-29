@@ -103,10 +103,12 @@ prune_acceptance <- function() {
   )
   writeLines(original, other)
   # Apply removes the file and ownership; the next run is a no-op.
-  stopifnot(!inherits(
-    prune_run(root, 'apply', prune = 'demo GET /other'),
-    'error'
-  ))
+  stopifnot(
+    !inherits(
+      prune_run(root, 'apply', prune = 'demo GET /other'),
+      'error'
+    )
+  )
   stopifnot(
     !file.exists(other),
     !'R/demo_other.R' %in% prune_owned(root),
@@ -130,10 +132,12 @@ prune_acceptance <- function() {
     inherits(prune_run(root, 'apply', prune = 'all', confirm = 'y'), 'error'),
     all(file.exists(file.path(root, owned)))
   )
-  stopifnot(!inherits(
-    prune_run(root, 'apply', prune = 'all', confirm = TRUE),
-    'error'
-  ))
+  stopifnot(
+    !inherits(
+      prune_run(root, 'apply', prune = 'all', confirm = TRUE),
+      'error'
+    )
+  )
   stopifnot(
     !any(file.exists(file.path(root, owned))),
     file.exists(file.path(root, 'R/helper.R')),
@@ -173,10 +177,14 @@ prune_documentation_acceptance <- function() {
     file.exists(file.path(root, 'man/get_item.Rd')),
     'export(get_item)' %in% namespace()
   )
-  id <- unique(grep('/items/\\{item_id\\}$', unlist(lapply(
+  id <- unique(grep(
+    '/items/\\{item_id\\}$',
+    unlist(lapply(
       jsonlite::read_json(file.path(root, '.specmill/manifest.json'))$files,
       function(x) unlist(x$operations)
-    )), value = TRUE))
+    )),
+    value = TRUE
+  ))
   stopifnot(length(id) == 1L)
   defer <- list(enroll = stats::setNames('retired', id))
   suppressMessages(run('apply', deferrals = defer))
@@ -225,10 +233,12 @@ prune_retired_service_acceptance <- function() {
   stopifnot(!inherits(prune_run(root, 'apply', deferrals = defer), 'error'))
   stopifnot(file.exists(other), 'R/demo_other.R' %in% prune_owned(root))
   # The deferral ID resolves to the single retired owner of the route.
-  stopifnot(!inherits(
-    prune_run(root, 'apply', prune = 'new GET /other'),
-    'error'
-  ))
+  stopifnot(
+    !inherits(
+      prune_run(root, 'apply', prune = 'new GET /other'),
+      'error'
+    )
+  )
   stopifnot(
     !file.exists(other),
     !'R/demo_other.R' %in% prune_owned(root),
@@ -239,10 +249,12 @@ prune_retired_service_acceptance <- function() {
   stopifnot(!inherits(prune_run(root, 'apply'), 'error'))
   prune_services(root, 'keep')
   stopifnot(file.exists(other))
-  stopifnot(!inherits(
-    prune_run(root, 'apply', prune = 'old GET /other'),
-    'error'
-  ))
+  stopifnot(
+    !inherits(
+      prune_run(root, 'apply', prune = 'old GET /other'),
+      'error'
+    )
+  )
   stopifnot(!file.exists(other), file.exists(file.path(root, 'R/demo_good.R')))
   cat('prune retired service ok\n')
 }
@@ -277,4 +289,3 @@ prune_path_acceptance <- function() {
   stopifnot(identical(prune_owned(root), owned))
   cat('prune path ok\n')
 }
-

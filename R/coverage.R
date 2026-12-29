@@ -59,9 +59,7 @@ coverage_report <- function(
   badges <- list()
   gaps <- list()
   delta <- function(current, previous) {
-    if (
-      is.null(previous) || is.na(previous) || abs(current - previous) < 1e-9
-    ) {
+    if (is.null(previous) || is.na(previous) || abs(current - previous) < 1e-9) {
       return('')
     }
     if (abs(current - round(current)) < 1e-9) {

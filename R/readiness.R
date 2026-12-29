@@ -48,11 +48,7 @@ read_audit_policy <- function(path) {
 }
 
 `%audit||%` <- function(x, y) {
-  if (is.null(x)) {
-    y
-  } else {
-    x
-  }
+  x %||% y
 }
 
 audit_schema <- "unit_test_readiness_audit/v1"

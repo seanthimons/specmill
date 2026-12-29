@@ -82,7 +82,7 @@ arcgis_importer_acceptance <- function() {
   port_file <- file.path(workspace, 'port')
   server <- callr::r_bg(
     function(port_file) {
-      `%or_test%` <- function(x, y) if (is.null(x)) y else x
+      `%or_test%` <- function(x, y) x %||% y
       port <- httpuv::randomPort()
       history <- list()
       json <- function(value) {
@@ -359,8 +359,7 @@ arcgis_importer_acceptance <- function() {
       logical(1)
     )),
     ir$sources[[1L]]$auth_schemes$arcgis_token$kind == 'session_token',
-    ir$sources[[1L]]$auth_schemes$arcgis_token$token_url ==
-      capture$document$authInfo$tokenServicesUrl,
+    ir$sources[[1L]]$auth_schemes$arcgis_token$token_url == capture$document$authInfo$tokenServicesUrl,
     identical(
       ir$sources[[
         1L

@@ -98,9 +98,7 @@ sitrep_route_problem <- function(op, policy = list()) {
   if (length(op$security) && all(lengths(op$security) > 0L)) {
     return('Authentication required')
   }
-  if (
-    any(vapply(policy$parameters, function(p) isTRUE(p$exclude), logical(1)))
-  ) {
+  if (any(vapply(policy$parameters, function(p) isTRUE(p$exclude), logical(1)))) {
     return('Excluded input requires review')
   }
   if (

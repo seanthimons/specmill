@@ -152,8 +152,7 @@ typed_errors_acceptance <- function() {
       problem('{"detail":"down"}', 503L, error_hint = 'Check status.'),
       'HTTP 503 application/problem+json response: down Check status.'
     ),
-    nchar(problem(paste0('{"detail":"', strrep('x', 900L), '"}'))) ==
-      nchar(bare) + 2L + 500L,
+    nchar(problem(paste0('{"detail":"', strrep('x', 900L), '"}'))) == nchar(bare) + 2L + 500L,
     inherits(
       capture(decoder(httr2::response(
         401L,

@@ -92,13 +92,11 @@ diagnostics_acceptance <- function() {
     )
   }
   stopifnot(
-    by_key(parsed$inventory, 'DELETE /excluded')$classification ==
-      'policy_exclusion',
+    by_key(parsed$inventory, 'DELETE /excluded')$classification == 'policy_exclusion',
     by_key(parsed$inventory, 'POST /ready')$classification == 'ready',
     by_key(parsed$diagnostics, 'POST /invalid')$source_location ==
       '#/paths/~1invalid/post/requestBody/content/application~1json/schema/type',
-    by_key(parsed$diagnostics, 'POST /recursive')$source_location ==
-      '#/components/schemas/Node/properties/child',
+    by_key(parsed$diagnostics, 'POST /recursive')$source_location == '#/components/schemas/Node/properties/child',
     by_key(parsed$inventory, 'POST /items')$classification == 'ready'
   )
   # Distinguish version and parameter contexts using the same absent item schema.
@@ -145,10 +143,8 @@ diagnostics_acceptance <- function() {
   swagger_plan <- specmill::read_operations(swagger_file)
   stopifnot(
     by_key(swagger_plan$inventory, 'POST /body')$classification == 'ready',
-    by_key(swagger_plan$diagnostics, 'GET /query')$classification ==
-      'schema_defect',
-    by_key(swagger_plan$diagnostics, 'POST /file')$classification ==
-      'capability_gap'
+    by_key(swagger_plan$diagnostics, 'GET /query')$classification == 'schema_defect',
+    by_key(swagger_plan$diagnostics, 'POST /file')$classification == 'capability_gap'
   )
   # Missing items also means unconstrained in 3.1, but not in 3.0.
   newer <- document
@@ -182,8 +178,7 @@ diagnostics_acceptance <- function() {
   ]]$schema$additionalProperties <- 'bad'
   jsonlite::write_json(newer, swagger_file, auto_unbox = TRUE)
   stopifnot(
-    specmill::read_operations(swagger_file)$diagnostics[[1L]]$code ==
-      'invalid_additional_properties'
+    specmill::read_operations(swagger_file)$diagnostics[[1L]]$code == 'invalid_additional_properties'
   )
   # A normal initialization/plan must preserve the same evidence without writes.
   client <- file.path(root, 'client')
@@ -223,8 +218,7 @@ diagnostics_acceptance <- function() {
     identical(before, snapshot()),
     length(plan$operations) == 3L,
     length(plan$diagnostics) == length(expected),
-    by_key(plan$excluded, 'DELETE /excluded')$classification ==
-      'policy_exclusion'
+    by_key(plan$excluded, 'DELETE /excluded')$classification == 'policy_exclusion'
   )
   for (key in names(expected)) {
     stopifnot(identical(

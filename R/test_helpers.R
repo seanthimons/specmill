@@ -1,9 +1,5 @@
 `%tg||%` <- function(x, y) {
-  if (is.null(x)) {
-    y
-  } else {
-    x
-  }
+  x %||% y
 }
 
 tg_norm_path <- function(path) {

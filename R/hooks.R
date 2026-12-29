@@ -122,9 +122,7 @@ validate_hooks <- function(config, wrappers, hooks, callback = 'run_hook') {
           hook_count <- hook_count + 1
 
           # Check if hook function exists
-          if (
-            !exists(hook_fn, envir = hooks, mode = "function", inherits = FALSE)
-          ) {
+          if (!exists(hook_fn, envir = hooks, mode = "function", inherits = FALSE)) {
             errors <- c(
               errors,
               paste0(
@@ -191,11 +189,7 @@ validate_hooks <- function(config, wrappers, hooks, callback = 'run_hook') {
     if (!is.null(fn_config$parameter_overrides) && isTRUE(wrapper$found)) {
       for (schema_name in names(fn_config$parameter_overrides)) {
         override <- fn_config$parameter_overrides[[schema_name]]
-        public_name <- if (is.null(override$name)) {
-          make.names(schema_name)
-        } else {
-          override$name
-        }
+        public_name <- override$name %||% make.names(schema_name)
         if (isTRUE(override$exclude)) {
           if (public_name %in% wrapper$formals) {
             errors <- c(
@@ -241,8 +235,7 @@ validate_hooks <- function(config, wrappers, hooks, callback = 'run_hook') {
         function(call) {
           identical(call_name(call), '<-') &&
             is.symbol(call[[2L]]) &&
-            length(find_hook_call(list(call[[3L]]), fn_name, 'pre_request')) >
-              0L
+            length(find_hook_call(list(call[[3L]]), fn_name, 'pre_request')) > 0L
         },
         wrapper$calls
       )

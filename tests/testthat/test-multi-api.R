@@ -149,7 +149,8 @@ multi_api_acceptance <- function() {
       stopifnot(
         length(lines) > 0L,
         setequal(report$checks$service, c('renamed_multitest', 'second_items')),
-        all(report$checks$target == 'override'), all(report$checks$outcome == 'skipped'),
+        all(report$checks$target == 'override'),
+        all(report$checks$outcome == 'skipped'),
         identical(report$credentials$variable, c('MULTITEST_RENAMED_KEY', 'MULTITEST_SECOND_KEY'))
       )
     },
@@ -170,8 +171,10 @@ multi_api_acceptance <- function() {
   runtime$set_api_token('fixture-two', scheme = 'second.key')
   withr::local_options(list(multitest.dry_run = NULL, multitest.run_verbose = NULL))
   runtime$multitest_dry_run(TRUE)
-  stopifnot(inherits(runtime$renamed_send(list('a')), 'httr2_request'),
-            inherits(runtime$second_send(list('b')), 'httr2_request'))
+  stopifnot(
+    inherits(runtime$renamed_send(list('a')), 'httr2_request'),
+    inherits(runtime$second_send(list('b')), 'httr2_request')
+  )
   runtime$multitest_dry_run(FALSE)
   first <- runtime$renamed_send(list('a', 'b'))
   second <- runtime$second_send(list('c'))

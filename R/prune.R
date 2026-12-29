@@ -108,11 +108,7 @@ purge_client <- function(root, mode, confirm) {
   # The client's own R/zzz.R may call the lifecycle helpers, so they stay
   # until that file is gone.
   helpers <- 'R/client_lifecycle.R'
-  if (
-    helpers %in% owned &&
-      file.exists(project_path(root, helpers)) &&
-      file.exists(project_path(root, 'R/zzz.R'))
-  ) {
+  if (helpers %in% owned && file.exists(project_path(root, helpers)) && file.exists(project_path(root, 'R/zzz.R'))) {
     owned <- setdiff(owned, helpers)
     cli::cli_alert_info(
       'Keeping {.file {helpers}}: {.file R/zzz.R} may use it. Delete {.file R/zzz.R} first to remove both.'

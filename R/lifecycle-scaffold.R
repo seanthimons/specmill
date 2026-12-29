@@ -103,9 +103,7 @@ configure_lifecycle <- function(root, mode = c('plan', 'apply')) {
       # Manifest-owned, so a hand-edited helper file is refused here.
       apply_files(root, files[1L], mode = 'apply')
     }
-    if (
-      actions[[2L]] == 'create' && !file.exists(project_path(root, 'R/zzz.R'))
-    ) {
+    if (actions[[2L]] == 'create' && !file.exists(project_path(root, 'R/zzz.R'))) {
       # Written outside the manifest: the client owns it from the first byte.
       writeLines(files[[2L]], project_path(root, 'R/zzz.R'))
     }

@@ -301,9 +301,7 @@ apply_files <- function(
   } else {
     list(version = 1L, files = list())
   }
-  if (
-    !identical(as.integer(manifest$version), 1L) || !is.list(manifest$files)
-  ) {
+  if (!identical(as.integer(manifest$version), 1L) || !is.list(manifest$files)) {
     stop('Invalid ownership manifest')
   }
   before <- lapply(paths, output_hash)
@@ -348,7 +346,8 @@ apply_files <- function(
       has_protected_lifecycle(path)
     # Restored desired bytes can reconcile an existing owner's stale hash.
     adoptable[[i]] <<- !create_only &&
-      (verified || (same && !is.null(previous))) && !protected
+      (verified || (same && !is.null(previous))) &&
+      !protected
     action <- if (same) {
       'unchanged'
     } else if (protected) {
@@ -591,9 +590,11 @@ apply_files <- function(
     destination <- project_path(root, scaffold)
     dir.create(dirname(destination), recursive = TRUE, showWarnings = FALSE)
     # A hard link publishes the verified bytes without a check-then-copy race.
-    if (!identical(output_hash(staged), text_hash(desired[[scaffold]])) ||
+    if (
+      !identical(output_hash(staged), text_hash(desired[[scaffold]])) ||
         file.exists(destination) ||
-        !suppressWarnings(file.link(staged, destination))) {
+        !suppressWarnings(file.link(staged, destination))
+    ) {
       stop('Cannot create client-owned scaffold without replacement: ', scaffold)
     }
   }

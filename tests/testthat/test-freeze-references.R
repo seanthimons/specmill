@@ -93,8 +93,7 @@ freeze_references_acceptance <- function() {
 
   # Invalid input, failed downloads and unparseable content change nothing.
   stopifnot(
-    specmill::read_operations(schema)$diagnostics[[1L]]$code ==
-      'external_reference'
+    specmill::read_operations(schema)$diagnostics[[1L]]$code == 'external_reference'
   )
   fails(paste0(url, '#/x'))
   fails(paste0(url, '?v=1'))

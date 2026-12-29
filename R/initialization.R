@@ -131,9 +131,7 @@ initialize_client <- function(
   existing <- file.exists(description)
   if (existing) {
     metadata <- read.dcf(description)[1L, ]
-    if (
-      !is.null(package) && !identical(package, unname(metadata[['Package']]))
-    ) {
+    if (!is.null(package) && !identical(package, unname(metadata[['Package']]))) {
       stop('Package metadata conflicts with DESCRIPTION')
     }
     package <- unname(metadata[['Package']])
@@ -230,7 +228,11 @@ initialize_client <- function(
     origin = origin
   )
   proposal <- configure_probe_review(
-    proposal, package, root, base_url_override, approve_probes
+    proposal,
+    package,
+    root,
+    base_url_override,
+    approve_probes
   )
   if (
     any(vapply(

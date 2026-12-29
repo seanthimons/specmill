@@ -115,9 +115,7 @@ configuration_proposal <- function(
       if (!nzchar(group)) {
         group <- 'group'
       }
-      if (
-        grepl('^[0-9]|^(con|prn|aux|nul|com[0-9]|lpt[0-9]|api_request|api_sitrep|sitrep_checks)$', group)
-      ) {
+      if (grepl('^[0-9]|^(con|prn|aux|nul|com[0-9]|lpt[0-9]|api_request|api_sitrep|sitrep_checks)$', group)) {
         group <- paste0('group_', group)
       }
       prefix <- group
@@ -557,9 +555,7 @@ configure_client <- function(
   if (!is.null(origin) && is.data.frame(schema)) {
     stop('Record origins for multiple APIs as schemas.origin in each API file')
   }
-  if (
-    !is.null(origin) && !isTRUE(importer_initialization_source(schema)$origin)
-  ) {
+  if (!is.null(origin) && !isTRUE(importer_initialization_source(schema)$origin)) {
     stop('origin applies only to OpenAPI and Swagger schemas')
   }
   naming <- match.arg(naming)

@@ -21,9 +21,13 @@ review_source_contracts <- function(root, output = 'dev/audits/source-contracts'
     length(audit$plan$operations) == 332L,
     length(audit$plan$excluded) == 205L
   )
-  excluded <- vapply(audit$plan$excluded, function(x) {
-    paste(x$service, x$method, x$path)
-  }, character(1))
+  excluded <- vapply(
+    audit$plan$excluded,
+    function(x) {
+      paste(x$service, x$method, x$path)
+    },
+    character(1)
+  )
   parsed_sources <- list()
   ledger <- lapply(seq_len(nrow(rows)), function(i) {
     row <- rows[i, ]
@@ -33,33 +37,43 @@ review_source_contracts <- function(root, output = 'dev/audits/source-contracts'
     stopifnot(!is.null(op))
     if (is.null(parsed_sources[[row$api]])) {
       parsed_sources[[row$api]] <- specmill::read_operations(
-        file, list(methods = c('GET', 'POST'))
+        file,
+        list(methods = c('GET', 'POST'))
       )
     }
     parsed <- parsed_sources[[row$api]]
     records <- Filter(function(x) x$key == paste(row$method, row$path), parsed$inventory)
     stopifnot(length(records) == 1L)
     record <- records[[1L]]
-    group <- if (row$api == 'amos') 'amos' else if (
-      grepl('GET request body', row$review)
-    ) 'get_body' else 'binary_query'
-    review <- switch(group,
+    group <- if (row$api == 'amos') {
+      'amos'
+    } else if (grepl('GET request body', row$review)) {
+      'get_body'
+    } else {
+      'binary_query'
+    }
+    review <- switch(
+      group,
       amos = 'Invalid Swagger type; service-owned replacement contract required',
       get_body = 'GET body requires service-owned method, media type and input contract',
       binary_query = 'Binary query requires service-owned field encoding and location'
     )
     data.frame(
-      api = row$api, method = row$method, path = row$path,
-      historical = row$historical, group = group,
+      api = row$api,
+      method = row$method,
+      path = row$path,
+      historical = row$historical,
+      group = group,
       schema = paste0('schema/', row$api, '.json'),
       sha256 = digest::digest(file = file, algo = 'sha256'),
       pointer = record$source_location,
-      disposition = 'unresolved', review_diagnostic = review,
-      parser_status = record$status, parser_reason = record$reason,
+      disposition = 'unresolved',
+      review_diagnostic = review,
+      parser_status = record$status,
+      parser_reason = record$reason,
       active_blocker = key(row) %in% key(audit$diagnostics),
       policy_excluded = paste(row$service, row$method, row$path) %in% excluded,
-      evidence = switch(group, amos = 'AMOS.md', get_body = 'GET-BODIES.md',
-        binary_query = 'BINARY-QUERY.md'),
+      evidence = switch(group, amos = 'AMOS.md', get_body = 'GET-BODIES.md', binary_query = 'BINARY-QUERY.md'),
       owner = if (group == 'amos' && grepl('/add_', row$path)) '#9' else '#8',
       stringsAsFactors = FALSE
     )

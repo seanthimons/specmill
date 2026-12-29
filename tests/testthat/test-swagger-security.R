@@ -7,18 +7,30 @@ swagger_security_acceptance <- function() {
   document <- list(
     swagger = '2.0',
     info = list(title = 'Swagger security', version = '1'),
-    schemes = list('https'), host = 'example.org', basePath = '/api',
-    securityDefinitions = list(key = list(
-      type = 'apiKey', name = 'key', 'in' = 'query'
-    )),
+    schemes = list('https'),
+    host = 'example.org',
+    basePath = '/api',
+    securityDefinitions = list(
+      key = list(
+        type = 'apiKey',
+        name = 'key',
+        'in' = 'query'
+      )
+    ),
     paths = list(
       '/public' = list(get = list(operationId = 'get_public')),
-      '/private' = list(get = list(
-        operationId = 'get_private', security = requirement
-      )),
-      '/anonymous' = list(get = list(
-        operationId = 'get_anonymous', security = list()
-      ))
+      '/private' = list(
+        get = list(
+          operationId = 'get_private',
+          security = requirement
+        )
+      ),
+      '/anonymous' = list(
+        get = list(
+          operationId = 'get_anonymous',
+          security = list()
+        )
+      )
     )
   )
   jsonlite::write_json(document, schema, auto_unbox = TRUE)
@@ -36,7 +48,10 @@ swagger_security_acceptance <- function() {
 
   root <- file.path(workspace, 'client')
   specmill::initialize_client(
-    root, schema, package = 'swaggerauth', title = 'Swagger Auth Client',
+    root,
+    schema,
+    package = 'swaggerauth',
+    title = 'Swagger Auth Client',
     author = list(given = 'Test', family = 'User', email = 'test@example.org'),
     license = 'MIT + file LICENSE'
   )

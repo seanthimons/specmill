@@ -30,7 +30,7 @@ validate_naming_options <- function(naming, naming_options) {
         (is.null(names(naming_options)) ||
           anyNA(names(naming_options)) ||
           anyDuplicated(names(naming_options)) ||
-          any(!nzchar(names(naming_options)))))
+          !all(nzchar(names(naming_options)))))
   ) {
     stop('naming_options must be a named list')
   }
@@ -73,7 +73,7 @@ validate_naming_options <- function(naming, naming_options) {
   }
   drop <- naming_options$drop_segments %or% 'api'
   drop <- as.character(unlist(drop))
-  if (anyNA(drop) || any(!nzchar(drop))) {
+  if (anyNA(drop) || !all(nzchar(drop))) {
     stop('naming_options$drop_segments must be non-empty strings')
   }
   suffix <- as.list(naming_options$collision_suffix %or% list())

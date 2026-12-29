@@ -29,11 +29,7 @@ result_order_acceptance <- function() {
           if (path == '/bodies') {
             return(json(bodies))
           }
-          counts[[path]] <<- (if (is.null(counts[[path]])) {
-            0L
-          } else {
-            counts[[path]]
-          }) +
+          counts[[path]] <<- (counts[[path]] %||% 0L) +
             1L
           flip <- function(x) {
             if ((counts[[path]] %/% 2L) %% 2L == 1L) rev(x) else x

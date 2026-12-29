@@ -91,7 +91,7 @@ parameter_diagnostics_acceptance <- function() {
         )
       )
     )
-    version <- if (is.null(case$version)) '3.0.3' else case$version
+    version <- case$version %||% '3.0.3'
     document[[if (version == '2.0') 'swagger' else 'openapi']] <- version
     jsonlite::write_json(document, file, auto_unbox = TRUE)
     result <- specmill::read_operations(file)

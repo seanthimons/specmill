@@ -191,14 +191,12 @@ ir_compatibility_acceptance <- function() {
     }
     if (kind == 'header') {
       stopifnot(
-        imported$operations[[1L]]$responses[[1L]]$headers$Unused$lossy[[1L]] ==
-          'unresolved_reference'
+        imported$operations[[1L]]$responses[[1L]]$headers$Unused$lossy[[1L]] == 'unresolved_reference'
       )
     }
     if (kind == 'response') {
       stopifnot(
-        imported$operations[[1L]]$responses[[2L]]$type$lossy[[1L]] ==
-          'unresolved_reference'
+        imported$operations[[1L]]$responses[[2L]]$type$lossy[[1L]] == 'unresolved_reference'
       )
     }
   }

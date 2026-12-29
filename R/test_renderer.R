@@ -41,9 +41,7 @@ render_contract <- function(operation, spec, contract) {
     operation$id
   ))
   stopifnot(identical(make.names(spec$package), spec$package))
-  if (
-    !is.null(operation$paginate) && !identical(contract$inputs$all_pages, FALSE)
-  ) {
+  if (!is.null(operation$paginate) && !identical(contract$inputs$all_pages, FALSE)) {
     stop(
       'A single-call contract for the paginated operation ',
       operation$name,

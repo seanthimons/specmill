@@ -57,11 +57,7 @@ request_body_media <- function(
     }
     return(correction$to)
   }
-  selected <- if (is.null(preferred)) {
-    intersect(supported, available)[1L]
-  } else {
-    preferred
-  }
+  selected <- preferred %||% intersect(supported, available)[1L]
   if (
     length(selected) != 1L ||
       is.na(selected) ||
@@ -187,9 +183,7 @@ form_fixture <- function(schema, allow_empty = TRUE) {
     if (identical(field$format, 'binary')) {
       value[name] <- list(as.raw(c(0, 255)))
     }
-    if (
-      identical(field$type, 'array') && identical(field$items$format, 'binary')
-    ) {
+    if (identical(field$type, 'array') && identical(field$items$format, 'binary')) {
       value[name] <- list(rep(
         list(as.raw(c(0, 255))),
         max(1L, length(value[[name]]))

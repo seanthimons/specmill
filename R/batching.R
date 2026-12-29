@@ -64,7 +64,7 @@ batched <- function(fn, items, size, ..., policy = list()) {
       stop(name, ' must be a function')
     }
   }
-  on_error <- if (is.null(policy$on_error)) 'stop' else policy$on_error
+  on_error <- policy$on_error %||% 'stop'
   if (
     length(on_error) != 1L ||
       is.na(on_error) ||

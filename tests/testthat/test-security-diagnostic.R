@@ -1,5 +1,3 @@
-`%||%` <- function(x, y) if (is.null(x)) y else x
-
 security_diagnostic_acceptance <- function() {
   workspace <- tempfile('security-diagnostic-')
   dir.create(workspace)

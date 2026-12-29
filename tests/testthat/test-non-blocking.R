@@ -41,11 +41,7 @@ non_blocking_acceptance <- function() {
             return(json(counts))
           }
           path <- req$PATH_INFO
-          counts[[path]] <<- (if (is.null(counts[[path]])) {
-            0L
-          } else {
-            counts[[path]]
-          }) +
+          counts[[path]] <<- (counts[[path]] %||% 0L) +
             1L
           if (path == '/fail') {
             return(json(list(message = 'unavailable'), 503L))

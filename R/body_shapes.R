@@ -337,7 +337,7 @@ body_value <- function(value, schema) {
       if (is.null(keys)) {
         keys <- character()
       }
-      if (anyNA(keys) || anyDuplicated(keys) || any(!nzchar(keys))) {
+      if (anyNA(keys) || anyDuplicated(keys) || !all(nzchar(keys))) {
         stop('Invalid object names')
       }
       if (!all(unlist(schema$required) %in% keys)) {
@@ -400,8 +400,7 @@ body_value <- function(value, schema) {
     if (
       numeric_value &&
         !is.null(schema$multipleOf) &&
-        abs(value / schema$multipleOf - round(value / schema$multipleOf)) >
-          sqrt(.Machine$double.eps)
+        abs(value / schema$multipleOf - round(value / schema$multipleOf)) > sqrt(.Machine$double.eps)
     ) {
       stop('Invalid multipleOf')
     }

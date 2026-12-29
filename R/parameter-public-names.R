@@ -142,9 +142,7 @@ apply_public_names <- function(configured, targets, service, previous) {
       if (row$status == 'inherited') {
         row$status <- 'proposed'
       }
-      if (
-        !is.null(row$unsupported) && row$status %in% c('proposed', 'exception')
-      ) {
+      if (!is.null(row$unsupported) && row$status %in% c('proposed', 'exception')) {
         row$status <- 'unsupported'
         row$reason <- row$unsupported
         row$blocked <- TRUE
@@ -360,9 +358,7 @@ public_name_comparison <- function(row, context) {
   } else {
     'breaking'
   }
-  migration <- if (
-    impact == 'breaking' && !is.null(old) && !is.null(proposed)
-  ) {
+  migration <- if (impact == 'breaking' && !is.null(old) && !is.null(proposed)) {
     paste0(
       found$name,
       '(',

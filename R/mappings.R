@@ -644,9 +644,7 @@ validate_settings <- function(
       if (identical(pagination$parameter, pagination$size_parameter)) {
         stop('Pagination offset and size parameters must differ')
       }
-    } else if (
-      !is.null(pagination$size_parameter) || !is.null(pagination$page_size)
-    ) {
+    } else if (!is.null(pagination$size_parameter) || !is.null(pagination$page_size)) {
       stop('pagination.size_parameter and page_size require offset mode')
     }
     if (!is.null(pagination[['parameter']])) {
@@ -810,9 +808,7 @@ validate_settings <- function(
         }
       }
       for (bound in intersect(c('minimum', 'maximum'), names(parameter))) {
-        if (
-          !is.numeric(parameter[[bound]]) || length(parameter[[bound]]) != 1L
-        ) {
+        if (!is.numeric(parameter[[bound]]) || length(parameter[[bound]]) != 1L) {
           stop(bound, ' must be a single number')
         }
       }
@@ -887,9 +883,7 @@ validate_settings <- function(
         stop('route_guard method and path must name distinct arguments')
       }
     }
-    if (
-      !identical(guard, FALSE) && identical(settings$implementation, 'existing')
-    ) {
+    if (!identical(guard, FALSE) && identical(settings$implementation, 'existing')) {
       stop('route_guard requires a generated implementation')
     }
   }
@@ -1142,15 +1136,11 @@ configure_operation <- function(operation, service, bindings = NULL) {
     # and the key cannot see a resolved server.
     blocker <- if (!is.null(settings[['request']])) {
       'an explicit request mapping'
-    } else if (
-      !is.null(settings$route_guard) && !identical(settings$route_guard, FALSE)
-    ) {
+    } else if (!is.null(settings$route_guard) && !identical(settings$route_guard, FALSE)) {
       'route_guard'
     } else if (isTRUE(settings$preserve_visibility)) {
       'preserve_visibility'
-    } else if (
-      isTRUE(service$operations[[operation$key]]$batch$concurrency > 1)
-    ) {
+    } else if (isTRUE(service$operations[[operation$key]]$batch$concurrency > 1)) {
       # An inherited ceiling yields to the cache instead (see generation).
       'batch.concurrency'
     } else if (!is.null(operation$server_resolver)) {
@@ -1194,7 +1184,9 @@ configure_operation <- function(operation, service, bindings = NULL) {
   # Selectors always use the original declarations.
   if (length(service$parameter_rules) || length(bindings)) {
     previous <- prior_rule_rows(
-      bindings, operation, service$policy$api %or% service$package %or% 'default'
+      bindings,
+      operation,
+      service$policy$api %or% service$package %or% 'default'
     )
     targets <- parameter_rule_targets(operation, declared, service, 'public_name')
     if (length(targets) || length(previous)) {
@@ -1344,9 +1336,7 @@ request_binding <- function(
     ))
   }
   path <- unlist(binding$from, use.names = FALSE)
-  if (
-    path[[1L]] == 'params' && length(path) > 1L && !path[[2L]] %in% parameters
-  ) {
+  if (path[[1L]] == 'params' && length(path) > 1L && !path[[2L]] %in% parameters) {
     stop('Request references missing public parameter: ', path[[2L]])
   }
   if (path[[1L]] == 'hook_state' && !has_hook) {
