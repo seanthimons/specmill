@@ -89,16 +89,24 @@ test_that('a duplicate send and loss of slash escaping fail their own assertions
     'automatic autotrial get_item wrapper request',
     'captured'
   )
-  unescaped <- automatic_fault(
-    root,
-    'api_request.R',
-    'utils::URLencode(wire_text(path_params[[name]]), reserved = TRUE)',
-    "base::gsub('%2F', '/', utils::URLencode(wire_text(path_params[[name]]), reserved = TRUE), fixed = TRUE)"
-  )
-  expect_detection(
-    unescaped,
-    'automatic autotrial get_item http escape item_id',
-    'got$path'
-  )
+  encode <- 'utils::URLencode(value, reserved = TRUE, repeated = TRUE)'
+  for (fault in list(c('%2F', '/'), c('%252F', '%2F'))) {
+    unescaped <- automatic_fault(
+      root,
+      'api_request.R',
+      encode,
+      sprintf(
+        "base::gsub('%s', '%s', %s, fixed = TRUE)",
+        fault[1],
+        fault[2],
+        encode
+      )
+    )
+    expect_detection(
+      unescaped,
+      'automatic autotrial get_item http escape item_id',
+      'got$path'
+    )
+  }
   expect_no_error(automatic_generate(root, 'check'))
 })

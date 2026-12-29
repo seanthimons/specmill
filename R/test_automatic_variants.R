@@ -1,6 +1,6 @@
 # One public input changes per case. Try a small set of candidates, never a
 # product of possible inputs. Use the schema to reject unsafe candidates.
-automatic_candidates <- function(schema, value, depth = 0L) {
+automatic_candidates <- function(schema, value, depth = 0L, path = FALSE) {
   if (length(schema$enum)) {
     return(utils::head(as.list(schema$enum), 16L))
   }
@@ -62,14 +62,24 @@ automatic_candidates <- function(schema, value, depth = 0L) {
         sub('[0-9]$', digit, value)
       }))
     }
-    return(list('a b/+&%', 'other', 'x', '0', ''))
+    # Distinguish a literal percent escape from a slash in the same segment.
+    values <- list('a b/+&%', 'other', 'x', '0', '')
+    if (path) {
+      values <- c(list('a b/+&%2F'), values)
+    }
+    return(values)
   }
   list()
 }
 
 automatic_alternative <- function(p, value) {
   schema <- p$validation_schema %or% p$schema
-  for (candidate in automatic_candidates(p$schema, value)) {
+  candidates <- automatic_candidates(
+    p$schema,
+    value,
+    path = identical(p$location, 'path')
+  )
+  for (candidate in candidates) {
     if (is.null(candidate) || isTRUE(all.equal(value, candidate))) {
       next
     }

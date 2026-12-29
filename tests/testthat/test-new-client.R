@@ -277,6 +277,11 @@ new_client_acceptance <- function() {
     paste0(base_url, '/items/a%2Fb?language=en%20us')
   )
   testthat::expect_identical(result$query, '?language=en%20us')
+  testthat::expect_identical(runtime$get_item('a%2Fb')$path, '/items/a%252Fb')
+  testthat::expect_identical(
+    runtime$get_item('a/b%2Fc')$path,
+    '/items/a%2Fb%252Fc'
+  )
   result <- runtime$create_item(list(
     title = 'A "quote"',
     count = 0L,

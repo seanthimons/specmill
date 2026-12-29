@@ -28,6 +28,7 @@ other checks on the same operation.
 | Fixed language at English | `get_item wrapper vary language` | Query language |
 | Helper removed query fields | `get_item http request`, `list_items http request` | Query pairs at the server |
 | Encoded slash changed to a path separator | `get_item http escape item_id` | Escaped path at the server |
+| Literal `%2F` collapsed into an encoded slash (#391) | `get_item http escape item_id` | Distinct `%252F` and `%2F` in one path segment |
 | Duplicate helper invocation | `get_item wrapper request` | Exactly one captured call |
 | Returned NULL after sending | `get_item wrapper request` | Returned sentinel |
 | Paging stopped after one page | `pages pagination pages` | Request count |
