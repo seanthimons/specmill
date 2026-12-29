@@ -147,6 +147,13 @@ test_that('unsupported and deferred routes remain visible in the automatic plan'
   expect_equal(nrow(missing), 1L)
   expect_true(is.na(missing$test))
   expect_match(missing$reason, 'unsupported')
+  report <- specmill::testing_report(root)$services$demo
+  expect_equal(report$summary$selected, 3L)
+  expect_equal(report$summary$automatic_eligible, 2L)
+  expect_equal(
+    subset(report$routes, route == 'GET /bad')$support,
+    'unsupported'
+  )
   applied <- suppressMessages(automatic_generate(
     root,
     deferrals = list(
@@ -156,4 +163,10 @@ test_that('unsupported and deferred routes remain visible in the automatic plan'
   held <- subset(applied$automatic_tests, route == 'GET /bad')
   expect_match(held$reason, 'deferred')
   expect_true(is.na(held$test))
+  report <- specmill::testing_report(root)$services$demo
+  expect_equal(report$summary$selected, 3L)
+  blocked <- subset(report$routes, route == 'GET /bad')
+  expect_equal(blocked$support, 'deferred')
+  expect_match(blocked$reason, 'Missing response description')
+  expect_false(blocked$automatic_eligible)
 })

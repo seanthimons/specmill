@@ -16,14 +16,15 @@ write_github_outputs <- function(values) {
 #'
 #' Adapt the shared generator to existing wrapper/test command flags and locate a client root from a maintenance script.
 #'
-#' Unlike generate_client(), generation_command() defaults to apply. For stubs use --plan or --check; for tests use --dry-run, --check, or --generate. --help prints usage. Test check/apply requires fixed contracts for every selected operation. Summary values are written to GITHUB_OUTPUT when set. script_root() walks upward from the matching script to DESCRIPTION.
+#' Unlike generate_client(), generation_command() defaults to apply. For stubs use --plan or --check; for tests use --dry-run, --check, or --generate. --help prints usage. The fixed-contract --check and --generate modes require contracts for every selected operation. With kind = "tests", --check-automatic checks supplied results against the current offline plan without running tests or editing the client. Summary values are written to GITHUB_OUTPUT when set. script_root() walks upward from the matching script to DESCRIPTION.
 #'
 #' @param root Explicit existing client root directory.
 #' @param args Character vector of command flags. Use explicit values when calling from a sourced interactive script.
 #' @param kind `stubs` reconciles wrappers and documentation; `tests` reconciles fixed contract tests. Both default to apply.
 #' @param config Project YAML path relative to root, or client hook configuration for hook validation.
 #' @param callbacks Explicit environment containing named development callbacks.
-#' @return generation_command() invisibly returns the generation result, or NULL for help, and propagates errors. script_root() returns a normalized absolute package root or errors if it cannot locate the script/package.
+#' @param results For `--check-automatic`, the result of running testthat in the client, as accepted by [testing_report()].
+#' @return generation_command() invisibly returns the generation result, a [testing_report()] for `--check-automatic`, or NULL for help, and propagates errors. script_root() returns a normalized absolute package root or errors if it cannot locate the script/package.
 #' @seealso [Step-by-step guide](https://seanthimons.github.io/specmill/articles/maintenance.html).
 #' @export
 generation_command <- function(
@@ -31,18 +32,54 @@ generation_command <- function(
   args = character(),
   kind = c('stubs', 'tests'),
   config = 'specmill.yml',
-  callbacks = new.env(parent = emptyenv())
+  callbacks = new.env(parent = emptyenv()),
+  results = NULL
 ) {
   kind <- match.arg(kind)
   if (any(args %in% c('--help', '-h'))) {
     cat(
       if (kind == 'tests') {
-        'Generate fixed offline contracts: --generate (default), --check, --dry-run.\n'
+        paste0(
+          'Generate fixed offline contracts: --generate (default), --check, --dry-run.\n',
+          'Check automatic offline cases: --check-automatic with results supplied from R.\n'
+        )
       } else {
         'Generate wrappers and documentation: apply (default), --check, --plan.\n'
       }
     )
     return(invisible(NULL))
+  }
+  if (kind == 'tests' && identical(args, '--check-automatic')) {
+    report <- tryCatch(
+      testing_report(root, config, callbacks, results, check_automatic = TRUE),
+      error = function(error) {
+        write_github_outputs(c(check_status = 'fail'))
+        stop(error)
+      }
+    )
+    total <- function(field) {
+      sum(vapply(report$services, function(s) s$summary[[field]], numeric(1)))
+    }
+    values <- c(
+      selected = total('selected'),
+      eligible = total('automatic_eligible'),
+      cases_passed = total('automatic_passed'),
+      review = total('automatic_review')
+    )
+    write_github_outputs(c(check_status = 'pass', values))
+    cat(
+      'Automatic offline tests passed. ',
+      values[['cases_passed']],
+      ' cases, ',
+      values[['eligible']],
+      ' eligible of ',
+      values[['selected']],
+      ' selected, ',
+      values[['review']],
+      ' for review.\n',
+      sep = ''
+    )
+    return(invisible(report))
   }
   modes <- intersect(
     args,

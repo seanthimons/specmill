@@ -1809,7 +1809,8 @@ trim_line_ends <- function(code) {
 #'   Set `automatic_tests: true` in project YAML to generate offline tests for
 #'   eligible public wrappers. The `automatic_tests` result lists the service,
 #'   route, wrapper, layer, case, file, test name and reason for missing cases.
-#'   Generation never runs tests. Automatic cases are separate from reviewed
+#'   It reports test presence and freshness. Pass results to [testing_report()]
+#'   to check execution. Generation keeps automatic cases separate from reviewed
 #'   fixed contracts, hook cases and recordings.
 #'   The wrapper tests replace the request helper. With a known, unmodified
 #'   helper the HTTP tests also exercise real serialization and decoding on
@@ -3781,7 +3782,7 @@ generate_client <- function(
       parameter_rules = rule_snapshot$report,
       public_renames = rule_snapshot$public_renames,
       deferrals = deferral_report,
-      automatic_tests = automatic_report,
+      automatic_tests = automatic_file_status(root, automatic_report, desired),
       excluded = Filter(
         function(x) {
           x$status == 'excluded' && x$reason != 'Not in service include'

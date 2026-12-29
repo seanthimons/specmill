@@ -10,7 +10,8 @@ generation_command(
   args = character(),
   kind = c("stubs", "tests"),
   config = "specmill.yml",
-  callbacks = new.env(parent = emptyenv())
+  callbacks = new.env(parent = emptyenv()),
+  results = NULL
 )
 
 script_root(script)
@@ -26,16 +27,18 @@ script_root(script)
 
 \item{callbacks}{Explicit environment containing named development callbacks.}
 
+\item{results}{For \code{--check-automatic}, the result of running testthat in the client, as accepted by \code{\link[=testing_report]{testing_report()}}.}
+
 \item{script}{Maintenance script basename, located from source frames or the Rscript command line.}
 }
 \value{
-generation_command() invisibly returns the generation result, or NULL for help, and propagates errors. script_root() returns a normalized absolute package root or errors if it cannot locate the script/package.
+generation_command() invisibly returns the generation result, a \code{\link[=testing_report]{testing_report()}} for \code{--check-automatic}, or NULL for help, and propagates errors. script_root() returns a normalized absolute package root or errors if it cannot locate the script/package.
 }
 \description{
 Adapt the shared generator to existing wrapper/test command flags and locate a client root from a maintenance script.
 }
 \details{
-Unlike generate_client(), generation_command() defaults to apply. For stubs use --plan or --check; for tests use --dry-run, --check, or --generate. --help prints usage. Test check/apply requires fixed contracts for every selected operation. Summary values are written to GITHUB_OUTPUT when set. script_root() walks upward from the matching script to DESCRIPTION.
+Unlike generate_client(), generation_command() defaults to apply. For stubs use --plan or --check; for tests use --dry-run, --check, or --generate. --help prints usage. The fixed-contract --check and --generate modes require contracts for every selected operation. With kind = "tests", --check-automatic checks supplied results against the current offline plan without running tests or editing the client. Summary values are written to GITHUB_OUTPUT when set. script_root() walks upward from the matching script to DESCRIPTION.
 }
 \seealso{
 \href{https://seanthimons.github.io/specmill/articles/maintenance.html}{Step-by-step guide}.

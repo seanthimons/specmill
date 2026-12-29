@@ -509,6 +509,8 @@ specmill::review_recordings(root)
 
 `testing_report()` reports each verification layer separately, per service:
 
+- automatic wrapper, HTTP and configured behavior cases when enabled,
+  with the owning test identified for shared checks,
 - reviewed helper contracts and their test files;
 - cassette scenarios, their tests, recordings and signatures;
 - routes replayed from their own recording versus routes represented by
@@ -530,6 +532,43 @@ results <- testthat::test_local(root, reporter = 'silent', stop_on_failure = FAL
 report <- specmill::testing_report(root, results = results)
 report$services$testedclient$summary
 ```
+
+### Require the offline suite in CI
+
+For an enabled client, run these commands in the client checkout. Run any
+other package tests separately when they require their own environment.
+
+```{r automatic-coverage, eval=FALSE}
+results <- testthat::test_local(
+  '.', filter = '^automatic-', reporter = 'summary', stop_on_failure = FALSE
+)
+report <- specmill::testing_report('.', results = results, check_automatic = TRUE)
+lapply(report$services, function(x) x$summary)
+```
+
+Use results from the same revision and run. The check reads the plan and
+test files. It never executes the tests itself. A data frame must include
+`file`, `test`, `failed`, `error` and `skipped`. Keep the `passed` count when
+available. A filename alone cannot identify which test ran. The maintenance
+equivalent is `specmill::generation_command('.', '--check-automatic', 'tests',
+results = results)`. It also writes counts to `GITHUB_OUTPUT` when set.
+The fixed-contract `--check` still requires reviewed contracts.
+
+Omit `check_automatic` to inspect a failing run. Each service's `automatic`
+table lists the route, wrapper, layer, case, test name and file. Inspect
+`test_present`, `test_current`, `file_current` and `execution` separately.
+A required case fails the gate if it is missing, stale, skipped, unrun or
+failing. The gate rejects stale service files and an empty suite too.
+Run a generation plan before replacing stale output or merging local changes.
+
+Compare `selected`, `automatic_eligible` and `automatic_wrappers_passed` in
+`summary`. The last count measures the direct wrapper request case.
+`automatic_required` and `automatic_passed` count all direct cases, including
+HTTP and behavior tests. A shared test counts only for the wrapper that ran
+it. Review `reason` for unsupported operations and unresolved examples.
+They stay visible without counting as passing cases. The `routes` table also
+lists exclusions and deferrals. Non-endpoint exports appear separately in
+`report$manual_exports`. Automatic passes never increase `contracts_declared`.
 
 When a scenario is recorded, a `<scenario>.provenance` file beside the cassette
 keeps digests (never values) of what the recording depends on:
