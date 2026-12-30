@@ -294,6 +294,36 @@ parameter_fixture_sourced <- function(p, override) {
   stop('No valid fixture: supply a reviewed override', call. = FALSE)
 }
 
+# Some Swagger 2 descriptions give x-example in its serialized CSV form.
+# A comma can belong to a string item, so prefer a valid single item. Never
+# reinterpret a caller's override, a trailing delimiter or a different encoding.
+parameter_example_fixture <- function(p) {
+  value <- p$example$example
+  tryCatch(
+    parameter_fixture_sourced(p, value),
+    error = function(error) {
+      if (
+        !identical(p$collection_format, 'csv') ||
+          !identical(p$schema$items$type, 'string') ||
+          !is.null(p$schema$example) ||
+          !identical(p$schema[['x-example']], value) ||
+          !is.character(value) ||
+          length(value) != 1L ||
+          is.na(value) ||
+          !grepl(',', value, fixed = TRUE) ||
+          endsWith(value, ',')
+      ) {
+        stop(error)
+      }
+      items <- strsplit(value, ',', fixed = TRUE)[[1L]]
+      if (!all(nzchar(items))) {
+        stop(error)
+      }
+      parameter_fixture_sourced(p, items)
+    }
+  )
+}
+
 minimal_fixture_schema <- function(schema) {
   if (length(schema$properties)) {
     schema$properties <- lapply(
@@ -401,7 +431,7 @@ operation_fixture_inputs <- function(
                 parameter_fixture_sourced(p, overrides[[op$name]][[p$name]])
               } else if ('example' %in% names(p$example)) {
                 utils::modifyList(
-                  parameter_fixture_sourced(p, p$example$example),
+                  parameter_example_fixture(p),
                   list(source = 'parameter_example')
                 )
               } else {

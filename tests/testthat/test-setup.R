@@ -69,7 +69,8 @@ setup_acceptance <- function() {
   dir.create(multi)
   dir.create(file.path(multi, 'input'))
   file.copy(schema, file.path(multi, 'input/catalogue.json'))
-  yaml::write_yaml(
+  # Schema validation reads YAML 1.2, where "yes" is a string.
+  yaml12::write_yaml(
     jsonlite::read_json(schema),
     file.path(multi, 'input/second.yml')
   )
@@ -93,6 +94,18 @@ setup_acceptance <- function() {
       readLines(file.path(multi, 'specmill.yml')),
       readLines(file.path(multi_clone, 'specmill.yml'))
     )
+  )
+  plan <- specmill::generate_client(
+    multi_clone,
+    config = 'specmill.yml',
+    mode = 'apply'
+  )
+  cases <- plan$automatic_tests
+  direct <- cases$layer == 'wrapper' & cases$case == 'request'
+  stopifnot(
+    sum(direct) == 8L,
+    setequal(cases$policy_file, c('apis/first.yml', 'apis/second.yml')),
+    all(cases$test[direct] %in% automatic_run(multi_clone)$test)
   )
   # Scripted setup fails without reading stdin or writing files.
   stopifnot(inherits(
@@ -128,6 +141,9 @@ setup_acceptance <- function() {
   stopifnot(is.null(interactive_setup(cancelled, 'n')), !dir.exists(cancelled))
   interactive_setup(cancelled, 'y')
   stopifnot(
+    specmill::load_project(cancelled)$automatic_tests,
+    specmill::load_project(multi_clone)$automatic_tests,
+    file.exists(file.path(root, 'tests/testthat.R')),
     file.exists(file.path(cancelled, 'dev/init.R')),
     file.exists(file.path(cancelled, 'dev/generate.R')),
     file.exists(file.path(cancelled, 'R/zzz.R')),

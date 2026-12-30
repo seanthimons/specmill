@@ -38,6 +38,7 @@ multi_api_proposal <- function(
   services <- character()
   authentication <- setNames(list(), character())
   operations <- probe_inputs <- list()
+  openapi <- FALSE
   diagnostics <- list()
   for (i in seq_len(nrow(apis))) {
     api <- apis$api[[i]]
@@ -59,6 +60,7 @@ multi_api_proposal <- function(
       naming_options = naming_options,
       api = api
     )
+    openapi <- openapi || proposal$openapi
     probe_inputs[[api]] <- proposal$probe_inputs[[1L]]
     probe_inputs[[api]]$override <- apis$base_url[[i]]
     # One lookup checks a format override and names the protocol companions.
@@ -216,6 +218,7 @@ multi_api_proposal <- function(
   )
   list(
     files = files,
+    openapi = openapi,
     helpers = helpers,
     probe_inputs = probe_inputs,
     operations = operations,
@@ -235,7 +238,8 @@ initialize_apis <- function(
   name_case,
   companions = character(),
   naming_options = NULL,
-  approve_probes = character()
+  approve_probes = character(),
+  automatic_tests = NULL
 ) {
   if (file.exists(file.path(root, 'DESCRIPTION'))) {
     stop('Multi-API initialization requires a new package directory')
@@ -251,6 +255,7 @@ initialize_apis <- function(
     naming_options = naming_options
   )
   proposal <- configure_probe_review(proposal, package, root, NULL, approve_probes)
+  proposal <- setup_review(root, proposal, automatic_tests)
   first <- apis[apis$include, , drop = FALSE][1L, ]
   stage <- tempfile('multi-api-initialization-')
   on.exit(unlink(stage, recursive = TRUE), add = TRUE)
@@ -265,7 +270,8 @@ initialize_apis <- function(
     naming,
     group_by,
     name_case,
-    companions
+    companions,
+    automatic_tests = FALSE
   )
   metadata <- c(
     'DESCRIPTION',
@@ -302,7 +308,12 @@ initialize_apis <- function(
         name_case = name_case,
         companions = companions,
         naming_options = naming_options,
-        approve_probes = approve_probes
+        approve_probes = approve_probes,
+        automatic_tests = if (proposal$openapi) {
+          proposal$automatic_tests
+        } else {
+          automatic_tests
+        }
       )
     )
   )
@@ -321,6 +332,5 @@ initialize_apis <- function(
     )
   }
   result <- apply_files(root, files, mode = 'apply')
-  attr(result, 'configuration') <- proposal
-  result
+  setup_result(result, proposal)
 }

@@ -119,10 +119,11 @@ testing_report_acceptance <- function() {
     'yaml',
     sep = ', '
   )
-  stopifnot(identical(
-    unname(description[1L, 'Suggests']),
-    'later, promises, testthat, vcr (>= 2.0.0), withr, yaml'
-  ))
+  suggests <- client_test_suggests(description)
+  description[1L, 'Suggests'] <- paste(
+    setdiff(suggests, 'yaml'),
+    collapse = ', '
+  )
   write.dcf(description, file.path(root, 'DESCRIPTION'))
   specmill::configure_hooks(root, mode = 'apply')
   hook_file <- file.path(root, 'R/hooks_report.R')

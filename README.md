@@ -1,7 +1,7 @@
 # specmill <img src="man/figures/logo.png" align="right" width="160" alt="specmill hex logo" />
 
 Generate and maintain R API clients from local OpenAPI schemas and reviewed YAML
-policy. specmill creates wrappers, documentation, and request contract tests while
+policy. specmill creates wrappers, documentation, and offline tests while
 your package keeps control of HTTP, authentication, and response handling.
 Your package's users do not need specmill installed.
 
@@ -20,6 +20,39 @@ Check `packageVersion('specmill')` after starting a fresh R session.
 
 For an existing project with a toolkit lock, use its own installer to get the
 reviewed version.
+
+## Try all four catalogue endpoints offline
+
+Install the client test dependencies once with
+`install.packages(c('testthat', 'callr', 'httpuv', 'withr', 'httr2', 'curl'))`.
+Use testthat 3.2.0 or newer. This example needs no API account.
+
+```r
+root <- tempfile('catalogue-')
+schema <- system.file('catalogue/schema.json', package = 'specmill', mustWork = TRUE)
+created <- specmill::initialize_client(
+  root, schema, package = 'catalogueclient', title = 'Catalogue API Client',
+  author = list(given = 'Example', family = 'Maintainer', email = 'you@example.org'),
+  license = 'MIT + file LICENSE', base_url = 'https://api.example.org'
+)
+attr(created, 'configuration')$blockers
+specmill::generate_client(root, config = 'specmill.yml', mode = 'plan')
+specmill::generate_client(root, config = 'specmill.yml', mode = 'apply')
+results <- testthat::test_local(root, filter = '^automatic-', reporter = 'silent')
+report <- specmill::testing_report(root, results = results, check_automatic = TRUE)
+report$services$catalogueclient$routes[, c('wrapper', 'automatic_passed')]
+```
+
+New OpenAPI and Swagger clients get `automatic_tests: true` in `specmill.yml`.
+Generation supplies the runner and tests. Every eligible wrapper gets its own
+call check. Local HTTP checks send synthetic requests to a loopback server.
+Nothing contacts the upstream API or records traffic. The coverage check needs
+current passing results for every required case. Review unsupported routes and
+add independent examples for service behavior that the schema cannot establish.
+
+Existing clients keep their current policy until you opt in. See
+[testing and migration](https://seanthimons.github.io/specmill/articles/testing.html)
+for a preview, the test dependencies and the `automatic_tests: false` opt-out.
 
 ## Choose your starting point
 
@@ -376,7 +409,7 @@ flowchart TD
   RV --> AP(["generate_client(mode = 'apply')"])
   RV -->|"one operation fails validation"| DF(["deferrals = list(enroll = ...)"])
   DF --> PL
-  AP --> WR["Writes wrappers, declared contract tests, enabled docs and .specmill/manifest.json"]
+  AP --> WR["Writes wrappers, configured tests, enabled docs and .specmill/manifest.json"]
   WR --> CK(["generate_client(mode = 'check')"])
   CK --> TS([Run the package tests])
   TS --> CM([Commit policy, schemas, generated output and manifest])
@@ -449,7 +482,7 @@ example above for the full form of `generate_client()`.
 | `propose_mappings()` | Existing package | Proposes mappings for existing functions; never writes the project |
 | `verify_adoption()` | Existing package | Compares proposed wrappers with the originals on a temporary copy |
 | `generate_client(mode = 'plan')` | Loop | Reports files, validation, and diagnostics without writing |
-| `generate_client(mode = 'apply')` | Loop | Writes wrappers, declared contract tests, enabled docs, and the manifest |
+| `generate_client(mode = 'apply')` | Loop | Writes wrappers, configured tests, enabled docs, and the manifest |
 | `generate_client(mode = 'check')` | Loop | Fails if generated output is stale, protected, or blocked by diagnostics |
 | `generate_client(mode = 'apply', deferrals = ...)` | Loop | Enrolls or clears a deferred contract revision; recorded on apply only |
 | `generate_client(mode = 'apply', prune = ...)` | Loop | Opt-in removal of a retired operation's owned outputs, or of all owned output with `'all'` (asks first); plan shows it without writing |

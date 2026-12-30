@@ -217,6 +217,7 @@ load_project <- function(
     project,
     c(
       'config_version',
+      'automatic_tests',
       'services',
       'package',
       'formatter',
@@ -232,6 +233,14 @@ load_project <- function(
     ),
     'project'
   )
+  if (
+    'automatic_tests' %in%
+      names(project) &&
+      !isTRUE(project$automatic_tests) &&
+      !isFALSE(project$automatic_tests)
+  ) {
+    stop('project automatic_tests must be true or false')
+  }
   project_selection <- project$selection %or% list()
   config_fields(project_selection, c('methods', 'exclude'), 'project selection')
   project_methods <- if ('methods' %in% names(project_selection)) {
@@ -705,6 +714,7 @@ load_project <- function(
     }
     list(
       id = id,
+      policy_file = file,
       parameter_rules = parameter_rules_for_service(
         parameter_rules,
         entry$api %or% package %or% 'default',
@@ -1024,6 +1034,7 @@ load_project <- function(
     root = root,
     package = package,
     formatter = project$formatter,
+    automatic_tests = isTRUE(project$automatic_tests),
     authentication = project$authentication,
     sitrep = project$sitrep,
     validation = schema_validation_policy(project$validation %or% TRUE)

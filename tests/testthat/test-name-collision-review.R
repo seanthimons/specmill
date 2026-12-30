@@ -59,6 +59,16 @@ name_collision_review_acceptance <- function() {
     c('OPTIONS /reaction/map_DL', 'OPTIONS /reaction/batchsearch')
   ))
 
+  stopifnot(
+    all(
+      vapply(collisions, `[[`, character(1), 'file') == 'apis/default_api.yml'
+    ),
+    all(vapply(collisions, `[[`, character(1), 'field') == 'names'),
+    setequal(
+      vapply(collisions, `[[`, character(1), 'suggestion'),
+      c('reaction_map_dl', 'reaction_batchsearch')
+    )
+  )
   service <- file.path(root, 'apis/default_api.yml')
   message <- collision_error(specmill::generate_client(
     validation = FALSE,

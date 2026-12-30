@@ -94,6 +94,20 @@ references and collisions. Migrate client-owned callers separately.
 See \code{\link[=inspect_parameters]{inspect_parameters()}} and the \href{https://seanthimons.github.io/specmill/articles/maintenance.html#share-parameter-descriptions}{catalogue guide}.
 }
 
+\section{Automatic offline tests}{
+
+Set \code{automatic_tests: true} in project YAML to generate offline tests for
+eligible public wrappers. The \code{automatic_tests} result lists the service,
+route, wrapper, layer, case, file, test name and reason for missing cases.
+It reports test presence and freshness. Pass results to \code{\link[=testing_report]{testing_report()}}
+to check execution. Generation keeps automatic cases separate from reviewed
+fixed contracts, hook cases and recordings.
+The wrapper tests replace the request helper. With a known, unmodified
+helper the HTTP tests also exercise real serialization and decoding on
+loopback. Declare testthat, withr, callr and httpuv in client Suggests.
+Run these tests with \code{testthat::test_local()} in the client package.
+}
+
 \section{Portable generated output}{
 
 Generated R, Rd and contract-test filenames are limited to 100 bytes including

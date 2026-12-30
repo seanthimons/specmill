@@ -28,8 +28,7 @@ get_items(kind, pageNumber = 1L, all_pages = TRUE, max_pages = 100L)
 ```
 
 `pageNumber` is the API's own page argument. `all_pages` and `max_pages` are
-added by the wrapper and control the paging. A wrapper without `all_pages` makes
-one request, as it always did.
+added by the wrapper and control the paging. A wrapper without `all_pages` does no automatic paging.
 
 ## The basic call
 
@@ -135,14 +134,24 @@ as a missing credential, are raised before the first request.
 A dry run (the client's dry-run option) prepares the first page's request and
 returns it without sending anything.
 
-## Paging and many inputs do not combine
+## Paging over multiple inputs
 
-A wrapper either pages or takes a vector of inputs; it does not do both. To page
-through several kinds, loop yourself:
+If the wrapper also supports [batching](batched-wrappers.html), it finishes
+paging each input or chunk before starting the next. The results keep input
+order, then page order within each input. For example, a wrapper configured
+to fan out over `kind` can request up to three pages for each of two inputs.
 
 ```{r loop}
-results <- lapply(c('books', 'films'), get_items)
+get_items(c('books', 'films'), max_pages = 3L)
+get_items(c('books', 'films'), all_pages = FALSE) # one page of each
 ```
+
+Each input starts at the same initial page. The combined result does not carry
+a single pagination record. With `batch.on_error: drop`, check the `failed`
+attribute for dropped inputs unless the maintainer disabled batch metadata.
+Use separate calls if you need individual paging records. A wrapper that
+accepts only one kind still needs a loop such as
+`lapply(c('books', 'films'), get_items)`.
 
 ## For maintainers
 

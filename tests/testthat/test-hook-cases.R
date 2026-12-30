@@ -68,6 +68,10 @@ hook_cases_acceptance <- function() {
     'yaml',
     sep = ', '
   )
+  description[1L, 'Suggests'] <- paste(
+    setdiff(client_test_suggests(description), 'yaml'),
+    collapse = ', '
+  )
   write.dcf(description, file.path(root, 'DESCRIPTION'))
   specmill::configure_hooks(root, mode = 'apply')
   writeLines(
@@ -297,7 +301,9 @@ hook_cases_acceptance <- function() {
       function(root) {
         result <- testthat::test_local(
           root,
-          filter = 'hook',
+          # Match only the twelve reviewed cases. The service itself is
+          # named hookcases, including in the automatic suite filename.
+          filter = '^hook-',
           load_package = 'installed',
           reporter = 'silent',
           stop_on_failure = FALSE
@@ -480,7 +486,10 @@ hook_cases_acceptance <- function() {
   # An integration that sets environment needs withr, which is reported.
   declared <- read.dcf(file.path(root, 'DESCRIPTION'))
   without <- declared
-  without[1L, 'Suggests'] <- 'testthat, vcr, yaml'
+  without[1L, 'Suggests'] <- paste(
+    setdiff(trimws(strsplit(declared[1L, 'Suggests'], ',')[[1L]]), 'withr'),
+    collapse = ', '
+  )
   write.dcf(without, file.path(root, 'DESCRIPTION'))
   fails(
     c(

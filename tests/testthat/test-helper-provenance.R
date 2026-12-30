@@ -60,6 +60,20 @@ helper_provenance_acceptance <- function() {
   )
   writeLines(old, path)
   stopifnot(inspect()$upstream_changed, !inspect()$customized)
+  wire_checks <- function() {
+    cases <- automatic_generate(root, 'plan')$automatic_tests
+    sum(cases$layer == 'http' & cases$case == 'request' & !is.na(cases$test))
+  }
+  stopifnot(wire_checks() == 4L)
+  # An author can take the proposed template verbatim. The stored baseline
+  # still reflects the initial scaffold, even though this helper is stock.
+  before_template <- tools::md5sum(provenance)
+  writeLines(known$comparison$proposed, path)
+  stopifnot(
+    inspect()$customized,
+    wire_checks() == 4L,
+    identical(tools::md5sum(provenance), before_template)
+  )
   customize <- function(code) {
     sub(
       '  } else if (!base::is.null(body)) {',
@@ -88,9 +102,11 @@ helper_provenance_acceptance <- function() {
   )
   # Manual adoption preserves the extension; comparisons remain read-only.
   writeLines(customize(comparison$comparison$proposed), path)
-  stopifnot(identical(inspect(), inspect()))
+  stopifnot(identical(inspect(), inspect()), wire_checks() == 0L)
+  writeLines(comparison$comparison$proposed, path)
   unlink(provenance)
-  stopifnot(inspect()$baseline == 'unknown')
+  stopifnot(inspect()$baseline == 'unknown', wire_checks() == 0L)
+  writeLines(customize(comparison$comparison$proposed), path)
   env <- new.env(parent = baseenv())
   sys.source(path, env)
   Sys.setenv(HELPERPROBE_DRY_RUN = 'true')

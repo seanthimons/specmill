@@ -7,9 +7,12 @@ testing_results <- function(results) {
   if (is.null(results)) {
     return(character())
   }
-  frame <- as.data.frame(results)
+  frame <- results
   if (!all(c('file', 'failed', 'error', 'skipped') %in% names(frame))) {
     stop('results need file, failed, error and skipped columns')
+  }
+  if (anyNA(frame[c('file', 'failed', 'error', 'skipped')])) {
+    stop('results need non-missing file, failed, error and skipped values')
   }
   files <- basename(as.character(frame$file))
   vapply(
@@ -46,6 +49,10 @@ report_service <- function(
   by_key <- stats::setNames(entries, vapply(entries, `[[`, character(1), 'key'))
   inventory <- x$inventory
   keys <- unique(vapply(inventory, `[[`, character(1), 'key'))
+  records <- stats::setNames(
+    inventory,
+    vapply(inventory, `[[`, character(1), 'key')
+  )
   selected <- unique(vapply(
     Filter(function(r) r$status != 'excluded', inventory),
     `[[`,
@@ -218,9 +225,14 @@ report_service <- function(
         service = id,
         route = key,
         selection = if (key %in% selected) 'selected' else 'excluded',
+        reason = records[[key]]$reason %or% NA_character_,
         support = if (!key %in% selected) {
           NA_character_
-        } else if (is.null(entry)) {
+        } else if (identical(records[[key]]$status, 'deferred')) {
+          'deferred'
+        } else if (
+          is.null(entry) || identical(records[[key]]$status, 'unsupported')
+        ) {
           'unsupported'
         } else {
           'supported'
@@ -259,7 +271,7 @@ report_service <- function(
   summary <- list(
     schema_operations = length(keys),
     selected = length(selected),
-    selected_unsupported = sum(!selected %in% names(by_key)),
+    selected_unsupported = sum(routes$support %in% 'unsupported'),
     contracts_declared = length(contracts),
     contract_tests_present = sum(vapply(
       contracts,
@@ -325,12 +337,20 @@ report_service <- function(
 #' Report helper contracts, cassette scenarios, represented routes, hook tests, gaps and exclusions separately for each service, with optional test results and the scenarios affected by changes since they were recorded. No file is changed.
 #'
 #' @details Declarations, generated test files and execution are distinct: a test is passed, failed or skipped only when `results` name its file. A route counts as replayed only when its own scenario test passed. A recording's provenance file holds digests of its operation schema and referenced components (own and represented routes), operation policy, request helper with companions and hook callback, hook chains and functions, and scenario declaration with resolved inputs; a digest that differs from the current one is listed in `changed` and asks for review. A recording without a provenance file, such as one made before provenance existed, is `unknown` and also asks for review; delete the cassette and record again to clear it. `test_current` is `FALSE` when the generated test is older than its inputs; regenerate before recording. While a represented route is deferred, its scenario can show as changed until the deferral ends. The report never re-records and never treats a recording as current service acceptance. Digests use deparsed function sources, so an R upgrade can change them. An invalid testing declaration stops the report.
+#' @section Automatic cases:
+#'   With `automatic_tests: true`, the report compares the current test files
+#'   with a read-only generation plan. It matches both the file and test name.
+#'   Use results from this checkout and run. A missing name leaves the case
+#'   unrun. A shared policy test counts once, on its executing wrapper.
+#'   Review rows have reasons and remain outside the passing count.
+#'   Selected, eligible and passing wrappers have separate counts.
 #' @param root Explicit existing client root directory.
 #' @param config Project YAML path relative to root.
 #' @param callbacks Explicit environment containing named development callbacks.
-#' @param results Optional testthat results, or a data frame with `file`, `failed`, `error` and `skipped` columns. Without it every generated test is reported as \code{not run}.
+#' @param results Optional testthat results, or a data frame with `file`, `failed`, `error` and `skipped` columns. Automatic cases also require the `test` column. Without results every generated test is reported as \code{not run}.
 #' @param check_responses When `TRUE`, also check recorded responses with \code{\link{review_recordings}}.
-#' @return A list with `services`, keyed by service ID. Each holds `summary` (counts per layer, with schema and selected denominators kept apart), `routes` (one row per route: selection, support, wrapper, contract, gap, replay status, own scenarios, whether the route has its own recording and, if not, why), `contracts`, `scenarios` (inputs, test, recording, signature, provenance status, changed components, response check, execution and review need), `hook_tests` and `hooks_without_cases`.
+#' @param check_automatic If `TRUE`, require an enabled suite and passing results for every required automatic case. Missing or stale files, skips, failures and unrun cases fail the check. This does not run tests.
+#' @return A list with `automatic_tests` (enabled), `manual_exports` (non-endpoint exports), and `services`, keyed by service ID. Each holds `summary` (counts per layer, with schema and selected denominators kept apart), `routes` (one row per route: selection, support, wrapper, contract, gap, replay status, own scenarios, whether the route has its own recording and, if not, why), `contracts`, `scenarios` (inputs, test, recording, signature, provenance status, changed components, response check, execution and review need), `hook_tests`, `hooks_without_cases` and `automatic` (individual case identity, eligibility, test presence, freshness, execution and review reasons).
 #' @seealso \code{\link{inspect_client}}, \code{\link{review_recordings}}, [Step-by-step guide](https://seanthimons.github.io/specmill/articles/testing.html).
 #' @export
 testing_report <- function(
@@ -338,10 +358,23 @@ testing_report <- function(
   config = 'specmill.yml',
   callbacks = new.env(parent = emptyenv()),
   results = NULL,
-  check_responses = FALSE
+  check_responses = FALSE,
+  check_automatic = FALSE
 ) {
   loaded <- testing_project(root, config, callbacks)
+  if (!is.null(results)) {
+    results <- as.data.frame(results)
+  }
   execution <- testing_results(results)
+  plan <- if (loaded$automatic_tests) {
+    generate_client(
+      loaded$root,
+      config = config,
+      callbacks = callbacks,
+      mode = 'plan',
+      artifacts = 'tests'
+    )
+  }
   responses <- if (isTRUE(check_responses)) {
     review_recordings(loaded$root, config, callbacks)
   } else {
@@ -349,7 +382,13 @@ testing_report <- function(
   }
   documents <- provenance_documents()
   services <- lapply(loaded$services, function(x) {
-    report_service(
+    if (!is.null(plan)) {
+      x$inventory <- Filter(
+        function(row) row$service == x$service$id,
+        plan$inventory
+      )
+    }
+    service <- report_service(
       loaded$root,
       x,
       loaded$definitions,
@@ -357,11 +396,25 @@ testing_report <- function(
       responses,
       documents
     )
+    report_automatic(service, plan, results)
   })
   names(services) <- vapply(
     loaded$services,
     function(x) x$service$id,
     character(1)
   )
-  list(services = services)
+  wrappers <- unlist(lapply(loaded$services, function(x) names(x$entries)))
+  exports <- tg_parse_namespace_exports(loaded$root)
+  report <- list(
+    services = services,
+    automatic_tests = loaded$automatic_tests,
+    manual_exports = setdiff(
+      intersect(exports, names(loaded$definitions)),
+      wrappers
+    )
+  )
+  if (check_automatic) {
+    check_automatic_report(report)
+  }
+  report
 }

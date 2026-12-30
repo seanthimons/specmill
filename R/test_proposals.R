@@ -31,6 +31,7 @@ testing_project <- function(root, config, callbacks) {
   })
   list(
     root = project$root,
+    automatic_tests = project$automatic_tests,
     services = services,
     definitions = client_definitions(project$root)
   )

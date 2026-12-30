@@ -270,11 +270,8 @@ scenario_replay_acceptance <- function() {
   }
 
   # Test dependencies are reported, never added to the client DESCRIPTION.
-  stopifnot(identical(
-    unname(read.dcf(file.path(root, 'DESCRIPTION'))[1L, 'Suggests']),
-    'later, promises, testthat, vcr (>= 2.0.0), withr, yaml'
-  ))
   description <- read.dcf(file.path(root, 'DESCRIPTION'))
+  suggests <- client_test_suggests(description)
   description[1L, 'Suggests'] <- 'testthat'
   write.dcf(description, file.path(root, 'DESCRIPTION'))
   missing <- tryCatch(generate(), error = conditionMessage)
@@ -282,12 +279,7 @@ scenario_replay_acceptance <- function() {
     grepl('Declared tests need these packages', missing, fixed = TRUE),
     endsWith(missing, ': vcr, withr, yaml')
   )
-  description <- read.dcf(file.path(root, 'DESCRIPTION'))
-  description[1L, 'Suggests'] <- paste(
-    description[1L, 'Suggests'],
-    'vcr, withr, yaml',
-    sep = ', '
-  )
+  description[1L, 'Suggests'] <- paste(suggests, collapse = ', ')
   write.dcf(description, file.path(root, 'DESCRIPTION'))
   generate()
   test_file <- file.path(

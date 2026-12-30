@@ -369,9 +369,11 @@ replay_outputs <- function(
 ) {
   files <- list()
   owners <- list()
+  runner_owner <- unlist(previous[[replay_runner_file]]$operations)
+  keep_runner <- 'specmill test runner' %in% runner_owner
   if (
     !any(vapply(services, function(x) !is.null(x$testing), logical(1))) &&
-      is.null(previous[[replay_runner_file]])
+      !keep_runner
   ) {
     return(list(files = files, owners = owners))
   }
@@ -594,7 +596,7 @@ replay_outputs <- function(
   package <- services[[1L]]$package
   runner <- project_path(root, replay_runner_file)
   if (
-    (length(files) || !is.null(previous[[replay_runner_file]])) &&
+    (length(files) || keep_runner) &&
       (!file.exists(runner) ||
         owned_output(runner, previous[[replay_runner_file]]))
   ) {

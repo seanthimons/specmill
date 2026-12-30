@@ -104,9 +104,12 @@ options(comptoxr_native.ct_request.batching = list(on_error = 'drop'))  # keep g
 
 ## Wrappers that return many pages
 
-A different kind of wrapper fetches every page of one result. It has `all_pages`
-and `max_pages` arguments and is described in [Fetch every page of a
-result](paged-wrappers.html). A wrapper does one or the other, never both.
+When a batch wrapper also has `all_pages` and `max_pages` arguments, it can
+[fetch pages for each input or chunk](paged-wrappers.html#paging-over-multiple-inputs).
+Each one starts at the initial page and gets its own page limit. Set
+`all_pages = FALSE` for one page per input or chunk. The client finishes each
+one in order before moving on. Parallel batches (`batch.concurrency`) require
+an unpaged wrapper.
 
 ## If you need more control
 

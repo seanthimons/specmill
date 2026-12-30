@@ -184,7 +184,9 @@ api_request <- function(method, path, path_params, query, body, headers = base::
     if (base::length(body) > batch$max_items) base::stop('Batch exceeds max_items (', batch$max_items, '); split the input into smaller requests')
   }
   for (name in base::names(path_params)) {
-    path <- base::gsub(base::paste0('{', name, '}'), utils::URLencode(wire_text(path_params[[name]]), reserved = TRUE), path, fixed = TRUE)
+    value <- base::enc2utf8(wire_text(path_params[[name]]))
+    encoded <- utils::URLencode(value, reserved = TRUE, repeated = TRUE)
+    path <- base::gsub(base::paste0('{', name, '}'), encoded, path, fixed = TRUE)
   }
   request <- httr2::request(base_url)
   request <- httr2::req_method(request, method)

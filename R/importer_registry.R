@@ -310,7 +310,9 @@ importer_configuration_source <- function(path) {
   if (is.function(selected$importer$configuration)) {
     return(selected$importer$configuration(path))
   }
-  openapi_configuration_source(path)
+  source <- openapi_configuration_source(path)
+  source$openapi <- TRUE
+  source
 }
 
 importer_initialization_source <- function(path) {

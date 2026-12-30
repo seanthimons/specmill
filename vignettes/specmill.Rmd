@@ -13,7 +13,7 @@ knitr::opts_chunk$set(collapse = TRUE, comment = '#>', message = FALSE)
 ```
 
 specmill turns local API schemas and reviewed YAML policy into R wrappers,
-documentation, and request contract tests. It is a **development dependency**:
+documentation, and offline tests. It is a **development dependency**:
 people installing your generated package do not need specmill. Your package owns
 HTTP requests, authentication, response parsing, and runtime hooks.
 
@@ -30,7 +30,7 @@ commit in your project installer when reproducible generation matters:
 ```{r install, eval=FALSE}
 install.packages('remotes')
 remotes::install_github('seanthimons/specmill@*release')
-install.packages(c('httr2', 'curl', 'testthat', 'devtools'))
+install.packages(c('httr2', 'curl', 'testthat', 'callr', 'httpuv', 'withr', 'devtools'))
 ```
 
 For unreleased changes, install `seanthimons/specmill@main` instead.
@@ -95,7 +95,8 @@ proposal <- specmill::configure_client(
   base_url = 'https://api.example.org'
 )
 proposal$changes
-proposal$diagnostics
+proposal$blockers
+proposal$optional
 proposal$probe_candidates
 stopifnot(!dir.exists(root))
 ```
@@ -119,6 +120,7 @@ created <- specmill::initialize_client(
   base_url = 'https://api.example.org',
   name_case = 'snake_case'
 )
+attr(created, 'configuration')$next_steps
 list.files(root, recursive = TRUE, all.files = TRUE)
 ```
 
@@ -133,7 +135,7 @@ Initialization writes immediately and refuses existing-file conflicts. It create
 | `R/api_options.R` | Client-owned `<package>_run_verbose()` and `<package>_dry_run()` setters for package-scoped session options |
 | `schema/openapi.json` | Local schema copy; YAML inputs keep `.yaml` or `.yml` |
 | `.specmill/helpers/api_request.json` | Initial transport source and settings for later helper comparisons |
-| `specmill.yml` | Project version and selected service files |
+| `specmill.yml` | Project version, automatic tests and selected service files |
 | `apis/<tag>.yml` (or `apis/default.yml` here) | Exact operation selection, editable names, helper, and generation policy |
 | `dev/init.R` | Sourceable scaffold recipe for a fresh destination, with the initial metadata and local schema paths |
 | `dev/generate.R` | Sourceable maintenance command for plan, apply and check |
@@ -155,9 +157,26 @@ editable `names` map in service YAML remains authoritative. Inspect
 unsupported-operation findings. `configure_client()` previews the same
 configuration without initializing a package or overwriting existing YAML.
 
-It does not create a Git repository, README, test runner, or pkgdown site for
-the client. Those are ordinary package maintenance tasks. Do not rerun
-initialization to update a client; edit policy and regenerate instead.
+New OpenAPI and Swagger projects enable `automatic_tests: true` in
+`specmill.yml`. The first apply creates the runner and tests. To opt out,
+pass `automatic_tests = FALSE` when initializing or change the YAML value
+to `false` before applying. Existing projects keep their setting.
+
+The catalogue needs no edits. For another schema, first inspect
+`proposal$blockers`. If two routes share an operation ID, review the proposed
+alternatives and set distinct values under `names` in the indicated YAML file.
+You can preview `naming = 'path', name_case = 'snake_case'` before choosing
+the public names. Missing tags simply use the default group. Review the target
+and any credential mappings before real use. Live checks remain optional.
+
+If a schema lists the same query key as a parameter and a credential, review
+which operations actually require it. A public operation can share a name
+with a protected one's input. Setup leaves that decision to you. See
+[Adapt inconsistent authentication metadata](configuration.html#adapt-inconsistent-authentication-metadata)
+for a YAML example that removes a duplicate argument without editing wrappers.
+
+Create a Git repository, README or pkgdown site as needed. To update this
+client later, edit its policy and regenerate.
 
 The development scripts are excluded from the built package and require
 specmill in the maintainer's R library. They are client-owned; regeneration
@@ -195,17 +214,17 @@ select methods, exclude paths, name functions, and improve their help and exampl
 
 ## 5. Preview changes before applying them
 
-Generation normally validates each schema locally against its official
-OpenAPI JSON Schema. This tutorial explicitly bypasses that check for its
-bundled fixture; use the default gate for real schemas.
+Generation validates the bundled schema locally against its official
+OpenAPI JSON Schema.
 
 ```{r plan}
-plan <- specmill::generate_client(root, config = 'specmill.yml', mode = 'plan', validation = FALSE)
+plan <- specmill::generate_client(root, config = 'specmill.yml', mode = 'plan')
 data.frame(
   file = vapply(plan$files, `[[`, character(1), 'file'),
   action = vapply(plan$files, `[[`, character(1), 'action')
 )
 stopifnot(length(plan$operations) == 4L, !length(plan$diagnostics))
+subset(plan$automatic_tests, !is.na(reason), c(policy_file, route, layer, reason))
 ```
 
 `plan` parses and stages candidate output without changing the client. Review
@@ -225,8 +244,8 @@ it; specmill does not coerce or drop it. Set a valid default, or
 ## 6. Apply, then check reproducibility
 
 ```{r apply}
-applied <- specmill::generate_client(root, config = 'specmill.yml', mode = 'apply', validation = FALSE)
-checked <- specmill::generate_client(root, config = 'specmill.yml', mode = 'check', validation = FALSE)
+applied <- specmill::generate_client(root, config = 'specmill.yml', mode = 'apply')
+checked <- specmill::generate_client(root, config = 'specmill.yml', mode = 'check')
 stopifnot(all(vapply(
   checked$files, function(x) x$action %in% c('unchanged', 'retained'), logical(1)
 )))
@@ -241,39 +260,28 @@ every selected schema operation is supported; inspect diagnostics too.
 Edit YAML policy or your client helper to change behavior. Editing a generated
 wrapper makes its recorded hash differ and protects it from replacement.
 
-## 7. Verify a wrapper without sending HTTP
+## 7. Run all four wrappers offline
 
-For this small demonstration, source the helper, the shared validators and one
-wrapper into a private environment, then replace the helper there with a
-recorder. The generated client source has no runtime dependency on specmill.
+The generated testthat suite calls each public function. It checks helper
+arguments and returned values, then exercises the stock transport against a
+temporary loopback server. No real account, endpoint or recording is involved.
+Use testthat 3.2.0 or later. The client runs the tests without specmill.
 
 ```{r offline-call}
-runtime <- new.env(parent = baseenv())
-sys.source(file.path(root, 'R/api_request.R'), runtime)
-sys.source(file.path(root, 'R/api_validation.R'), runtime)
-sys.source(file.path(root, 'R/get_item.R'), runtime)
-captured <- NULL
-runtime$api_request <- function(...) {
-  captured <<- list(...)
-  list(id = 'item-1')
-}
-result <- runtime$get_item(item_id = 'item-1', language = 'en')
+results <- testthat::test_local(root, filter = '^automatic-', reporter = 'silent')
+report <- specmill::testing_report(root, results = results, check_automatic = TRUE)
+service <- report$services$catalogueclient
+service$routes[, c('wrapper', 'automatic_eligible', 'automatic_passed')]
 stopifnot(
-  identical(result, list(id = 'item-1')),
-  identical(captured, list(
-    method = 'GET', path = '/items/{item_id}',
-    path_params = list(item_id = 'item-1'), query = list(language = 'en'), body = NULL,
-        request_controls = list(timeout = 30L, max_retries = 0L, retry_writes = FALSE, throttle = list(capacity = 5L, fill_time_s = 1L)),
-        server = list(diagnostic = 'Relative server URL requires a recorded origin or explicit base URL override')
-  ))
+  service$summary$automatic_wrappers_passed == 4L,
+  service$summary$contracts_declared == 0L
 )
-result
 ```
 
-This checks the wrapper-to-helper contract. Follow [Write and run contract
-tests](testing.html) to persist fixed expectations in the package and run them
-with testthat. Transport tests are separate: they verify the final URL, headers,
-serialized body, and response handling.
+Use the same check in CI after regeneration. It rejects missing, stale, failed,
+skipped or unexecuted required cases. Review `service$automatic` for cases
+needing judgment. [Testing](testing.html) shows how to add reviewed contracts
+for behavior such as business rules or the meaning of a response.
 
 ## 8. Install and use your client
 
@@ -335,8 +343,8 @@ Commit the schema, YAML policy, client helper, generated source/help/tests,
 `.specmill/manifest.json`, and `.specmill/helpers/` together. Keep the manifest tracked: it establishes which
 output can be updated safely. Keep credentials outside tracked files. If
 Gitleaks reports the manifest's SHA-256 digests, use the
-[narrow manifest rule](maintenance.html#scan-the-manifest-for-secrets). Add a
-package test runner as shown in the testing guide.
+[narrow manifest rule](maintenance.html#scan-the-manifest-for-secrets). Keep the generated runner
+and test files under version control.
 
 When a schema or policy changes, repeat **plan -> review -> apply -> check ->
 tests**. See [Routine maintenance and CI](maintenance.html) for thin commands,

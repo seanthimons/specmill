@@ -25,7 +25,11 @@ tg_validate_generated_text <- function(text, file = "<memory>") {
   scenario <- "# Cassette scenario test; replays a reviewed recording."
   hook_case <- "# Hook case test; checks a reviewed hook rule."
   header <- tg_text_header_lines(text)
-  if (hook_case %in% header) {
+  if ('# Automatic offline cases.' %in% header) {
+    if (!grepl('[.]specmill_[a-z_]+[(]', text)) {
+      errors <- c(errors, 'missing automatic case helper')
+    }
+  } else if (hook_case %in% header) {
     # Direct hook cases call client hooks; they neither mock nor replay.
     if (mocked || grepl("\\breplay_cassette\\s*\\(", text, perl = TRUE)) {
       errors <- c(errors, "hook case mocks bindings or replays a cassette")

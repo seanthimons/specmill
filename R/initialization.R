@@ -41,6 +41,11 @@
 #' @param license Explicit license string for a new package. \code{MIT + file LICENSE} also creates an MIT license metadata file.
 #' @param base_url Optional absolute HTTP(S) override for all operations in the new client-owned transport. Overrides schema servers; a runtime option can override it.
 #' @param origin Optional reviewed absolute HTTP(S) URL the OpenAPI or Swagger schema was downloaded from, such as `https://example.org/api/docs/openapi.json`. Relative root, path and operation servers resolve against it (RFC 3986), keeping their precedence, so operations with their own relative servers keep their own paths. It is written to each service YAML as `schemas.origin` and recorded in `dev/init.R`; the schema copy is unchanged. Unlike `base_url`, it does not override schema servers. Without it, relative servers keep their server diagnostics.
+#' @param automatic_tests Generate offline testthat cases on the next generation.
+#'   The default (`NULL`) enables them for new OpenAPI and Swagger clients,
+#'   including multi-API clients with these sources. Existing projects retain
+#'   their setting, including an absent key. Use `FALSE` to opt out or `TRUE`
+#'   to preview adoption. See the [testing guide](https://seanthimons.github.io/specmill/articles/testing.html).
 #' @param approve_probes Character vector of eligible `approval` values from
 #'   [configure_client()] with the same schema, grouping and base URL settings.
 #'   Defaults to no probes. Initialization records the selections for replay and
@@ -50,7 +55,7 @@
 #' @param companions Optional selection of `batching`, `pagination`, `arcgis`, `discovery`, `graphql` and/or `cache`. ArcGIS captures, Google API Discovery documents and GraphQL introspection results automatically include their protocol callbacks, and the first two include pagination. Batching and pagination emit reusable, exported helper-prefixed companions; arcgis, discovery and graphql add internal protocol callbacks. cache adds the response cache functions that the `response_cache` setting needs and puts cachem and rlang in new-client Imports; an existing DESCRIPTION must declare them. Their client-owned baseline is recorded. Empty by default. Pagination adds digest to new-client Imports; an existing DESCRIPTION must declare it.
 #' @param naming_options Options for naming = 'path': prefix, drop_segments, strip_stem, collision_suffix, by_param. See configure_client.
 #' @param name_case Case convention for proposed names. Choices are as-is, snake_case, camelCase, PascalCase, SCREAMING_SNAKE_CASE, and dot.case. See configure_client.
-#' @return A list of applied file records, each containing file, path, and action. The configuration attribute contains proposed files, operation assignments, diagnostics and `probe_candidates`. Stops before application for invalid metadata, tag filename collisions, or conflicting scaffold paths.
+#' @return A list of applied file records, each containing file, path, and action. The configuration attribute contains proposed files, operation assignments, diagnostics, `blockers`, `optional` notices, `next_steps`, `automatic_tests` and `probe_candidates`. Stops before application for invalid metadata, tag filename collisions, or conflicting scaffold paths.
 #' @note Service YAML includes explicit operation allowlists and editable names, including unsupported operations. Name collisions and unsupported transports require review before wrapper generation; initialization does not resolve them. Inspect attr(result, 'configuration')$diagnostics, or preview with configure_client() before initialization.
 #' @seealso `configure_hooks` for optional client-owned pre/post execution. `configure_lifecycle` for optional `.onLoad()` and `.onAttach()` stubs; this function does not write them. [Step-by-step guide](https://seanthimons.github.io/specmill/articles/specmill.html).
 #' @export
@@ -75,7 +80,8 @@ initialize_client <- function(
   companions = character(),
   naming_options = NULL,
   origin = NULL,
-  approve_probes = character()
+  approve_probes = character(),
+  automatic_tests = NULL
 ) {
   companions <- validate_companions(companions)
   if (!is.null(origin) && !valid_server_url(origin)) {
@@ -99,7 +105,8 @@ initialize_client <- function(
       match.arg(name_case),
       companions,
       validate_naming_options(match.arg(naming), naming_options),
-      approve_probes
+      approve_probes,
+      automatic_tests
     ))
   }
   schema <- normalizePath(schema, winslash = '/', mustWork = TRUE)
@@ -171,9 +178,9 @@ initialize_client <- function(
         ),
         collapse = ', '
       ),
-      # Cassette scenario tests need these (vcr 2 for local cassettes); hooks
+      # Offline tests use callr and httpuv. Scenarios need vcr 2. Hooks
       # move yaml to Imports. The async request option needs later and promises.
-      Suggests = 'later, promises, testthat, vcr (>= 2.0.0), withr, yaml'
+      Suggests = 'callr, httpuv, later, promises, testthat (>= 3.2.0), vcr (>= 2.0.0), withr, yaml'
     )
   }
   if (!grepl('^[A-Za-z][A-Za-z0-9.]*$', package) || endsWith(package, '.')) {
@@ -232,6 +239,7 @@ initialize_client <- function(
   proposal <- configure_probe_review(
     proposal, package, root, base_url_override, approve_probes
   )
+  proposal <- setup_review(root, proposal, automatic_tests)
   if (
     any(vapply(
       proposal$diagnostics,
@@ -284,7 +292,12 @@ initialize_client <- function(
           group_by = group_by,
           name_case = name_case,
           companions = companions,
-          naming_options = naming_options
+          naming_options = naming_options,
+          automatic_tests = if (proposal$openapi) {
+            proposal$automatic_tests
+          } else {
+            automatic_tests
+          }
         )
       )
     )
@@ -318,6 +331,5 @@ initialize_client <- function(
     stop('Cannot create client root')
   }
   result <- apply_files(root, output, mode = 'apply')
-  attr(result, 'configuration') <- proposal
-  result
+  setup_result(result, proposal)
 }
