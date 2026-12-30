@@ -1,3 +1,54 @@
+## specmill 0.5.18 (2026-12-30)
+
+#### New features
+
+- generate offline tests by default for new clients (#384)
+  ([c148076](https://github.com/seanthimons/specmill/tree/c1480767f629100eba0938d427e9f4d8b5754c8b))
+- report individual offline results and enforce coverage in CI (#383)
+  ([8b292ef](https://github.com/seanthimons/specmill/tree/8b292eff314a64e2318c4eaf9fddf65dfb02e6c7))
+- verify hook order and public results with isolated rules (#381)
+  ([3d2b80f](https://github.com/seanthimons/specmill/tree/3d2b80f0daa4f85d0a409eed50257ab24d737f39))
+- verify authentication retries and isolated response caching (#380)
+  ([3971187](https://github.com/seanthimons/specmill/tree/39711870cc75d185bd982a487b546ab05268d70b))
+- verify paging and batch sequences on each configured wrapper (#379)
+  ([6a82c29](https://github.com/seanthimons/specmill/tree/6a82c29bc02e6207910d7d7a606ad8d0112edd86))
+- vary public inputs and verify failures before transport (#378)
+  ([8f9bbc6](https://github.com/seanthimons/specmill/tree/8f9bbc67a24be9f9411756f139c20caf698430fa))
+- exercise client HTTP requests against a guarded loopback server (#377)
+  ([7c38d7c](https://github.com/seanthimons/specmill/tree/7c38d7c59a5a9b470fb2f69f793ebfa808ab9f60))
+- generate offline contracts for individual public wrappers (#376)
+  ([00a6761](https://github.com/seanthimons/specmill/tree/00a67617f44e8994294aa666a25b6e2eb77058e9))
+
+#### Bug fixes
+
+- retain HTTP checks after adopting the current helper template (#392)
+  ([f92cbc1](https://github.com/seanthimons/specmill/tree/f92cbc1fb17d7b1347567e45adaae8059dec8662))
+- treat percent escapes in path IDs as literal data (#391)
+  ([1071dc1](https://github.com/seanthimons/specmill/tree/1071dc1c40e334c28a5bca250387aad5530bf4ff))
+- preserve encoded route segments when adding query keys (#390)
+  ([fe6701a](https://github.com/seanthimons/specmill/tree/fe6701a0d981948a489c09f39b9831bd779d6ee5))
+- accept validated Swagger CSV array examples (#386)
+  ([c089278](https://github.com/seanthimons/specmill/tree/c089278e11499a9b8725f92a5e7b8fed411c1abf))
+
+#### Tests
+
+- certify generated clients offline and measure setup effort (#385)
+  ([a80b0c3](https://github.com/seanthimons/specmill/tree/a80b0c3559462eac31926ff99f9a5a02e115a8a6))
+- verify offline dependencies across wrapped DESCRIPTION fields (#389)
+  ([1fe38e3](https://github.com/seanthimons/specmill/tree/1fe38e3073d737fec4be5c6577ceedbbed863b4e))
+- require specific behavioral failures for seeded client defects (#382)
+  ([a7a62cf](https://github.com/seanthimons/specmill/tree/a7a62cf2d47a9f73e87f9234df6ed33ced0fd663))
+
+#### Docs
+
+- describe sequential paging within batches (#387)
+  ([2fdabfa](https://github.com/seanthimons/specmill/tree/2fdabfaf31a8aa5fe086576ef03766e3c93c78d0))
+- benchmark first-run client setup and offline testing (#375)
+  ([f8b2ee6](https://github.com/seanthimons/specmill/tree/f8b2ee6b78092838fd130c3d7d8255dd4cdab379))
+
+Full set of changes:
+[`v0.5.17...v0.5.18`](https://github.com/seanthimons/specmill/compare/v0.5.17...v0.5.18)
+
 ## specmill 0.5.17 (2026-12-24)
 
 Full set of changes:
