@@ -972,8 +972,10 @@ preview build, pass `absent_overrides = 'warn'`:
 specmill::generate_client(root, config = 'specmill.yml', mode = 'plan', absent_overrides = 'warn')
 ```
 
-Keys for absent operations then raise a warning that lists them and are
-otherwise ignored, while the YAML itself stays strict. If every
+The warning lists skipped operation keys. If an operation remains but the
+schema drops a parameter listed in `exclude_parameters`, the warning names the
+route and missing parameter. Matching exclusions still apply. An attempt to
+exclude a path parameter still fails. The YAML is unchanged. If every
 `selection.include` key of a service is absent, that service selects nothing.
 Wrappers already generated for dropped operations stay in place until you prune
 them.

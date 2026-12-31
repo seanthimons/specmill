@@ -1915,8 +1915,10 @@ operations:
 ```
 
 Quote names containing brackets; unquoted `[files[], request]` is not valid
-YAML. Only query, header, and cookie parameters can be excluded, and each name
-must exist on the operation. The setting is per operation, not a default; other
+YAML. Only query, header, and cookie parameters can be excluded. Each name
+must exist on the operation by default. With `absent_overrides = 'warn'`,
+`generate_client()` warns about missing names and excludes only the matches.
+Location restrictions still apply. The setting is per operation, so other
 operations keep their diagnostics, and real uploads declared as a multipart
 request body are unaffected. The operation's inventory record lists
 `excluded_parameters`. The direct reader accepts

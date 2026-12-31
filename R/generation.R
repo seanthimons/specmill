@@ -1831,7 +1831,11 @@ trim_line_ends <- function(code) {
 #' @param deferrals Optional list with `enroll` (a named character vector of one-line reasons keyed by operation identity, \verb{<service id> <METHOD> <path>}) and `clear` (operation identities to retry). Enrollment is recorded on apply only; plan and check never write it. See the maintenance vignette.
 #' @param prune Optional, opt-in removal of owned output; the default preserves it. Operation identities (\verb{<service id> <METHOD> <path>}) remove that operation's R file, tests and help page (within the selected `artifacts`), regenerate `NAMESPACE` when documentation is generated, and drop its ownership records; the identity may name a service since removed from the configuration, and an enrolled deferral identity also matches the retired owner of the same route. An operation that is still generated, owns no output, or shares a file with other operations is refused. `"all"` removes every manifest-owned, unmodified output after an \verb{Are you sure? [y/N]} prompt. Edited and unowned files are never deleted. Plan and check never write. See the maintenance vignette.
 #' @param confirm Only for `prune = "all"`: `TRUE` skips the prompt (needed in non-interactive sessions), `FALSE` cancels, `NULL` (default) asks interactively and aborts when not interactive.
-#' @param absent_overrides `"error"` (default) stops when `names`, `operations`, `selection.include` or `routes` keys name an operation missing from the schema. `"warn"` lists those keys in a warning and skips them, for running a configuration against an older or staging schema without editing its YAML. See the maintenance vignette.
+#' @param absent_overrides `"error"` (default) rejects absent operations in
+#'   `names`, `operations`, `selection.include` or `routes` and absent names in
+#'   `exclude_parameters`. With `"warn"`, only the missing entries are skipped
+#'   with a warning. Matching exclusions still apply and invalid parameter
+#'   locations still fail. See the maintenance vignette.
 #' @section Shared parameter policy:
 #'   `parameter_rules` reports the applicable catalogue fields, effective
 #'   sources, exceptions, incompatible inputs and changes since wrapper apply.

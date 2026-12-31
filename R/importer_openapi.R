@@ -1258,9 +1258,12 @@ openapi_read_records <- function(files, view) {
                 function(p) as.character(p[['in']]),
                 character(1)
               )
-              unmatched <- setdiff(
+              present <- vapply(params[drop], `[[`, character(1), 'name')
+              unmatched <- unmatched_exclusions(
+                key,
                 excluded,
-                vapply(params[drop], `[[`, character(1), 'name')
+                present,
+                view$absent_override_mode
               )
               if (length(unmatched)) {
                 exclusion_errors <- c(
@@ -1276,6 +1279,11 @@ openapi_read_records <- function(files, view) {
                     ': only query, header, and cookie parameters can be excluded'
                   )
                 )
+              }
+              if (identical(view$absent_override_mode, 'warn')) {
+                excluded <- excluded[excluded %in% present]
+                inventory[[length(inventory)]]$excluded_parameters <-
+                  if (length(excluded)) excluded
               }
               excluded_inputs <- lapply(which(drop), function(index) {
                 p <- params[[index]]

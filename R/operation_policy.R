@@ -192,6 +192,23 @@ operation_policy_name <- function(candidate, key, policy) {
   name
 }
 
+# Only an absent name can be skipped. Each importer still checks the location
+# and contract of every parameter it actually matched.
+unmatched_exclusions <- function(key, excluded, present, mode) {
+  absent <- setdiff(excluded, present)
+  if (length(absent) && identical(mode, 'warn')) {
+    warning(
+      'Skipping exclude_parameters absent from the schema for ',
+      key,
+      ': ',
+      paste(absent, collapse = ', '),
+      call. = FALSE
+    )
+    return(character())
+  }
+  absent
+}
+
 # Client-facing override and namespace checks follow native request parsing.
 # Importers do not enforce wrapper-name uniqueness: IR identity is key/id.
 finish_operation_policy <- function(records, policy) {
