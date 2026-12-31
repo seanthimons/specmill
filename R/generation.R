@@ -746,6 +746,19 @@ render_operation <- function(operation, spec) {
   }
   parameter_capture <- tail(lines, 1L)
   lines <- head(lines, -1L)
+  # Test omission before original-parameter capture can force a promise or a
+  # normalizer can assign to the formal. Supplied values are still checked
+  # after normalization, including an explicit NULL.
+  missing_guard <- function(name, message) {
+    paste0(
+      '  if (base::missing(',
+      name,
+      ')) base::stop(',
+      r_literal(message),
+      ')'
+    )
+  }
+  missing_checks <- character()
   for (i in seq_along(params)) {
     if (isTRUE(params[[i]]$missing_as_null)) {
       lines <- c(
@@ -801,13 +814,20 @@ render_operation <- function(operation, spec) {
         !isTRUE(operation$explicit_inputs) &&
         !formal_names[[i]] %in% deferred
     ) {
+      message <- paste('Required input:', input_names[[i]])
+      if (is.null(env) && formal_names[[i]] %in% names(normalizers)) {
+        missing_checks <- c(
+          missing_checks,
+          missing_guard(formal_names[[i]], message)
+        )
+      }
       lines <- c(
         lines,
         paste0(
           '  if (base::is.null(',
           formal_names[[i]],
           ')) base::stop(',
-          r_literal(paste('Required input:', input_names[[i]])),
+          r_literal(message),
           ')'
         )
       )
@@ -841,15 +861,9 @@ render_operation <- function(operation, spec) {
   lines <- c(lines, parameter_checks(checked, formal_names))
   if (!is.null(body_name)) {
     if (operation$body_required) {
-      lines <- c(
-        lines,
-        paste0(
-          '  if (base::missing(',
-          body_name,
-          ')) base::stop(',
-          r_literal(paste('Required', body_name)),
-          ')'
-        )
+      missing_checks <- c(
+        missing_checks,
+        missing_guard(body_name, paste('Required', body_name))
       )
     }
     checks <- if (identical(operation$body_media, 'application/octet-stream')) {
@@ -887,6 +901,7 @@ render_operation <- function(operation, spec) {
       )
     }
   }
+  lines <- append(lines, missing_checks, after = 2L)
   lines <- c(lines, parameter_capture)
   if (!is.null(pg)) {
     lines <- c(

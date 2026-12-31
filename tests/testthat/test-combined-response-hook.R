@@ -114,6 +114,8 @@ combined_response_hook_acceptance <- function() {
     list(data.frame(dtxsid = 'SAME'))
   }
   options(combineclient.events = character())
+  expect_error(runtime$get_item(), 'Required input: id')
+  expect_length(requests, 0L)
   raw <- c(' A ', 'B', ' A ', '', NA_character_)
   value <- runtime$get_item(raw)
   stopifnot(nrow(value) == 1L)

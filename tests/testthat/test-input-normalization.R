@@ -259,3 +259,57 @@ test_that('input values are normalized before client generation', {
   input_normalization_acceptance()
   succeed()
 })
+
+test_that('required arguments are checked before normalization', {
+  skip_if_not_installed('withr')
+  skip_if_not_installed('callr')
+  skip_if_not_installed('httpuv')
+  skip_if_not_installed('httr2')
+  work <- withr::local_tempdir()
+  root <- file.path(work, 'autotrial')
+  schema <- file.path(work, 'catalogue.json')
+  doc <- jsonlite::read_json(system.file(
+    'catalogue/schema.json',
+    package = 'specmill',
+    mustWork = TRUE
+  ))
+  doc$paths[['/items']]$get$parameters[[1L]]$required <- TRUE
+  jsonlite::write_json(doc, schema, auto_unbox = TRUE)
+  automatic_client(root, schema)
+  writeLines(
+    c(
+      'calls <- 0L',
+      'clean <- function(value) {',
+      '  calls <<- calls + 1L',
+      '  value',
+      '}'
+    ),
+    file.path(root, 'R/clean.R')
+  )
+  service <- file.path(root, 'apis/default.yml')
+  config <- yaml::read_yaml(service, handlers = list(seq = identity))
+  config$operations <- list(
+    'POST /items' = list(normalize_inputs = list(body = 'clean')),
+    'GET /items/{item_id}' = list(
+      parameters = list('path item_id' = list(name = 'id')),
+      normalize_inputs = list(id = 'clean')
+    ),
+    'GET /items' = list(normalize_inputs = list(page = 'clean'))
+  )
+  yaml::write_yaml(config, service)
+  plan <- automatic_generate(root)
+  client <- new.env(parent = baseenv())
+  for (path in list.files(file.path(root, 'R'), full.names = TRUE)) {
+    sys.source(path, client)
+  }
+  expect_error(client$create_item(), 'Required body')
+  expect_error(client$get_item(), 'Required input: item_id')
+  expect_error(client$list_items(), 'Required input: page')
+  expect_identical(client$calls, 0L)
+  tests <- subset(
+    plan$automatic_tests,
+    layer == 'wrapper' & case == 'required body'
+  )
+  expect_equal(nrow(tests), 1L)
+  expect_true(tests$test %in% automatic_run(root)$test)
+})

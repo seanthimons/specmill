@@ -2939,9 +2939,13 @@ operations:
       fan_out: id
 ```
 
-Each function receives one input value and returns its replacement. Functions run
-once per wrapper call, in mapping order, before required/type/body checks,
-parameter capture, hooks, and iteration. They resolve in the client wrapper's
+The wrapper checks for an omitted required body or required native argument
+with a normalizer before calling any normalizer. An environment-bound argument
+can still use its configured fallback. Each function receives one supplied
+value and returns its replacement. Functions run once per wrapper call in
+mapping order. The wrapper checks the normalized values for requiredness,
+type and body constraints before sending a request.
+Functions resolve in the client wrapper's
 enclosing environment. The generated client does not depend on specmill at runtime.
 For example, `clean_identifiers` may deduplicate identifiers, remove blank or missing
 values, and reject an empty result with a client-specific error. The normalized
