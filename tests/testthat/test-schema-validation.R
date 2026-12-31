@@ -270,6 +270,30 @@ schema_validation_acceptance <- function() {
       c('#/info/contact/email', '#/info/contact/url')
     )
   )
+  # OAS 3.1 checks termsOfService and license.url with format "uri";
+  # Swagger 2.0 checks only license.url.
+  for (version in c('2.0', '3.1.0')) {
+    document <- make_schema(version = version)
+    document$info$termsOfService <- ''
+    document$info$license <- list(name = 'MIT', url = '')
+    jsonlite::write_json(document, schema, auto_unbox = TRUE)
+    stopifnot(validate()$status == 'passed')
+    document$info$termsOfService <- 'not a uri'
+    document$info$license$url <- 'not a uri'
+    jsonlite::write_json(document, schema, auto_unbox = TRUE)
+    invalid_info <- validate()
+    expected <- c(
+      '#/info/license/url',
+      if (version == '3.1.0') '#/info/termsOfService'
+    )
+    stopifnot(
+      invalid_info$status == 'invalid',
+      setequal(
+        vapply(invalid_info$findings, `[[`, character(1), 'source_location'),
+        expected
+      )
+    )
+  }
   make_schema('operation')
   hashes <- snapshot()
   planned <- plan(spec)
