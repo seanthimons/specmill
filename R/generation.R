@@ -3859,6 +3859,11 @@ print.specmill_generation <- function(x, ...) {
     cat('Schema validation\n')
     for (report in x$validation) {
       cat('  ', basename(report$source), ': ', report$status, '\n', sep = '')
+      for (finding in report$findings) {
+        if (identical(finding$level, 'warning')) {
+          cat('    warning: ', finding$message, '\n', sep = '')
+        }
+      }
     }
   }
   print_automatic_cases(x$automatic_tests)

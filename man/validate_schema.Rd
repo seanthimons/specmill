@@ -22,8 +22,10 @@ through \pkg{V8}, against the OpenAPI Initiative schemas bundled in
 default JSON Schema 2020-12 dialect of their version; a document declaring another
 \code{jsonSchemaDialect} is still checked against the default one.
 Empty strings in \code{info.termsOfService}, \code{info.contact.url},
-\code{info.contact.email} and \code{info.license.url} are treated as omitted during
-validation. Other values are checked normally.
+\code{info.contact.email} and \code{info.license.url} are treated as omitted when
+deciding validity. Findings of the strict check that only these placeholders
+cause are listed with \code{level = 'warning'}; warnings neither make the report
+invalid nor block generation. Other values are checked normally.
 
 Structural checks catch wrong types, missing required fields, unknown fields and
 invalid keywords. They do not cover rules the specification states only in
@@ -36,9 +38,9 @@ through its reviewed remote copies is validated instead, and any reference
 left unresolved keeps it unsupported. Reference detection is
 conservative: external \code{$ref} keys in example data also require review.
 
-Each finding carries a JSON pointer. Pointers under an operation block that
-operation; pointers under a path item block every operation on that path. Shared
-components and root-level errors block the whole document. The original schema
+Each finding carries a JSON pointer and a \code{level}. Errors under an operation
+block that operation; errors under a path item block every operation on that
+path. Shared components and root-level errors block the whole document. The original schema
 is neither repaired nor replaced. Passing this check does not establish generator
 support or live API compatibility.
 }

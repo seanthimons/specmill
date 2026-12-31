@@ -155,8 +155,9 @@ Generation requires validation by default. Each schema is checked locally
 against the official Swagger 2.0, OpenAPI 3.0, 3.1 or 3.2 JSON Schema;
 nothing is uploaded. `validate_schema()` returns a standalone report. Validation
 treats empty strings in `info.termsOfService`, `info.contact.url`,
-`info.contact.email` and `info.license.url` as omitted and leaves the source
-file intact. Other values are checked normally. Explicit
+`info.contact.email` and `info.license.url` as omitted when deciding validity
+and leaves the source file intact. Findings that only such placeholders cause
+are listed as warnings in the report and the plan, and block nothing. Other values are checked normally. Explicit
 `validation: false` bypasses the gate and should be a reviewed project decision:
 
 ```yaml

@@ -80,6 +80,7 @@ schema_validation_findings <- function(errors, operations, document) {
   references <- NULL
   for (error in errors) {
     pointer <- error$pointer
+    level <- error$level %or% 'error'
     parts <- strsplit(sub('^/', '', pointer), '/', fixed = TRUE)[[1L]]
     parts <- gsub(
       '~0',
@@ -87,8 +88,10 @@ schema_validation_findings <- function(errors, operations, document) {
       gsub('~1', '/', parts, fixed = TRUE),
       fixed = TRUE
     )
+    # Warnings block nothing, so they belong to no operation.
+    blocking <- level == 'error'
     keys <- character()
-    if (length(parts) >= 2L && identical(parts[[1L]], 'paths')) {
+    if (blocking && length(parts) >= 2L && identical(parts[[1L]], 'paths')) {
       matched <- Filter(
         function(op) identical(op$path, parts[[2L]]),
         operations
@@ -107,7 +110,7 @@ schema_validation_findings <- function(errors, operations, document) {
         if (length(by_method)) matched <- by_method
       }
       keys <- vapply(matched, `[[`, character(1), 'key')
-    } else if (nzchar(pointer)) {
+    } else if (blocking && nzchar(pointer)) {
       # Shared definitions block the operations that reference them, directly
       # or through other definitions. Unreferenced and root errors block the
       # document.
@@ -123,7 +126,7 @@ schema_validation_findings <- function(errors, operations, document) {
       keys <- vapply(operations[used], `[[`, character(1), 'key')
     }
     findings[[length(findings) + 1L]] <- list(
-      level = 'error',
+      level = level,
       message = paste0('#', pointer, ' ', error$message),
       source_location = paste0('#', pointer),
       scope = if (length(keys)) 'operation' else 'document',
@@ -198,8 +201,10 @@ schema_validator <- function() {
 #' default JSON Schema 2020-12 dialect of their version; a document declaring another
 #' `jsonSchemaDialect` is still checked against the default one.
 #' Empty strings in `info.termsOfService`, `info.contact.url`,
-#' `info.contact.email` and `info.license.url` are treated as omitted during
-#' validation. Other values are checked normally.
+#' `info.contact.email` and `info.license.url` are treated as omitted when
+#' deciding validity. Findings of the strict check that only these placeholders
+#' cause are listed with `level = 'warning'`; warnings neither make the report
+#' invalid nor block generation. Other values are checked normally.
 #'
 #' Structural checks catch wrong types, missing required fields, unknown fields and
 #' invalid keywords. They do not cover rules the specification states only in
@@ -212,9 +217,9 @@ schema_validator <- function() {
 #' left unresolved keeps it unsupported. Reference detection is
 #' conservative: external \code{$ref} keys in example data also require review.
 #'
-#' Each finding carries a JSON pointer. Pointers under an operation block that
-#' operation; pointers under a path item block every operation on that path. Shared
-#' components and root-level errors block the whole document. The original schema
+#' Each finding carries a JSON pointer and a `level`. Errors under an operation
+#' block that operation; errors under a path item block every operation on that
+#' path. Shared components and root-level errors block the whole document. The original schema
 #' is neither repaired nor replaced. Passing this check does not establish generator
 #' support or live API compatibility.
 #' @param file Existing local JSON or YAML OpenAPI document.
@@ -343,10 +348,16 @@ schema_validation_report <- function(file, document = NULL) {
     simplifyVector = FALSE
   )
   report$findings <- schema_validation_findings(errors, operations, document)
-  if (length(report$findings)) {
+  levels <- vapply(report$findings, `[[`, character(1), 'level')
+  if (any(levels == 'error')) {
     result(
       'invalid',
       'The schema does not conform to its OpenAPI specification.'
+    )
+  } else if (length(levels)) {
+    result(
+      'passed',
+      'The schema conforms to its OpenAPI specification; empty optional metadata is reported as warnings.'
     )
   } else {
     result('passed', 'The schema conforms to its OpenAPI specification.')

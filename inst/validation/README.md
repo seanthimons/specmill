@@ -44,7 +44,10 @@ guarded branches, so a failing instance reports only the branch it selects.
 The unmodified schema still decides validity; the copy only words the
 findings. OAS 3.1 and 3.2 already select branches with `if`/`then`.
 
-`validate_document()` removes empty-string `info.termsOfService`,
-`info.contact.url`, `info.contact.email` and `info.license.url` from the copy
-it validates, so publisher placeholders count as omitted. The source file and
-its hashes are unchanged.
+`validate_document()` decides validity with empty-string
+`info.termsOfService`, `info.contact.url`, `info.contact.email` and
+`info.license.url` removed, so publisher placeholders count as omitted. It also
+validates the document as published and returns each finding that omission
+resolves, such as a format check or a conflict on the parent object, with
+`level: "warning"`, which blocks nothing. The source file and its hashes are
+unchanged.
