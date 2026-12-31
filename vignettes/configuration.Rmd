@@ -1346,13 +1346,18 @@ services: [apis/catalogue.yml]
 | `config_version` | Required integer `1` |
 | `services` | Required nonempty sequence of distinct service YAML paths |
 | `package` | R package name; read from `DESCRIPTION` when omitted |
-| `formatter` | Optional `{name: air, version: '0.9.0'}`; the exact installed version is required |
+| `formatter` | Optional Air pin such as `{name: air, version: '0.12.0'}`. A different version warns during plan and check and blocks apply by default. |
 | `callback_files` | Optional sequence of development callback source paths to fingerprint, without sourcing them |
 | `authentication` | Map from schema security-scheme names to credential environment-variable names; never put tokens here |
 
 Use `specmill::load_project(root)` to validate and inspect the resolved service
 configuration before generating. Callback names require an explicit environment
 even for a read-only plan.
+
+For a local apply with a different Air version, set
+`SPECMILL_AIR_VERSION_CHECK=warn` for that run and review the diff. The
+warning reports both versions. The override leaves the project pin intact.
+Missing Air, formatting errors and stale output in check mode still fail.
 
 ## Service files
 

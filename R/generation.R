@@ -3587,7 +3587,7 @@ generate_client <- function(
     vapply(response_sources, `[[`, character(1), 'id')
   )
   if (!is.null(formatter)) {
-    desired <- format_output(root, desired, formatter)
+    desired <- format_output(root, desired, formatter, mode)
   }
   labels <- ifelse(
     startsWith(inputs, paste0(root, '/')),

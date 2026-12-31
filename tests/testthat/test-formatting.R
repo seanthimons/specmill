@@ -116,3 +116,45 @@ test_that('formatter output is stable under air', {
   formatting_acceptance()
   succeed()
 })
+
+test_that('Air version drift allows review and needs consent to apply', {
+  skip_if_not_installed('withr')
+  skip_if(!nzchar(Sys.which('air')), 'Air unavailable')
+  root <- file.path(withr::local_tempdir(), 'autotrial')
+  automatic_client(root)
+  cat(
+    '\nformatter: {name: air, version: "0.0.0"}\n',
+    file = file.path(root, 'specmill.yml'),
+    append = TRUE
+  )
+  hashes <- function() {
+    tools::md5sum(list.files(
+      root,
+      recursive = TRUE,
+      full.names = TRUE,
+      all.files = TRUE
+    ))
+  }
+  installed <- sub(
+    '^air ',
+    '',
+    system2(Sys.which('air'), '--version', stdout = TRUE)
+  )
+  versions <- paste0('installed ', installed, ', expected 0.0.0')
+  withr::local_envvar(c(SPECMILL_AIR_VERSION_CHECK = NA_character_))
+  before <- hashes()
+  expect_warning(automatic_generate(root, 'plan'), versions, fixed = TRUE)
+  expect_error(automatic_generate(root), versions, fixed = TRUE)
+  expect_identical(hashes(), before)
+  withr::with_envvar(c(SPECMILL_AIR_VERSION_CHECK = 'warn'), {
+    expect_warning(automatic_generate(root), 'formatting may drift')
+  })
+  before <- hashes()
+  expect_warning(automatic_generate(root, 'check'), 'formatting may drift')
+  expect_identical(hashes(), before)
+  cat('\n# edit\n', file = file.path(root, 'R/get_item.R'), append = TRUE)
+  expect_error(
+    expect_warning(automatic_generate(root, 'check'), 'formatting may drift'),
+    'stale or protected'
+  )
+})
