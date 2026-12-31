@@ -299,7 +299,7 @@ initialize_client <- function(
           name_case = name_case,
           companions = companions,
           naming_options = naming_options,
-          automatic_tests = if (proposal$openapi) {
+          automatic_tests = if (proposal$default_automatic_tests) {
             proposal$automatic_tests
           } else {
             automatic_tests

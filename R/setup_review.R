@@ -31,7 +31,8 @@ setup_review <- function(root, proposal, automatic_tests) {
         'automatic_tests'
       ]]
     } else if (
-      proposal$openapi && !file.exists(file.path(root, 'DESCRIPTION'))
+      proposal$default_automatic_tests &&
+        !file.exists(file.path(root, 'DESCRIPTION'))
     ) {
       automatic_tests <- TRUE
     }

@@ -38,7 +38,7 @@ multi_api_proposal <- function(
   services <- character()
   authentication <- setNames(list(), character())
   operations <- probe_inputs <- list()
-  openapi <- FALSE
+  default_automatic_tests <- FALSE
   diagnostics <- list()
   for (i in seq_len(nrow(apis))) {
     api <- apis$api[[i]]
@@ -60,7 +60,8 @@ multi_api_proposal <- function(
       naming_options = naming_options,
       api = api
     )
-    openapi <- openapi || proposal$openapi
+    default_automatic_tests <- default_automatic_tests ||
+      proposal$default_automatic_tests
     probe_inputs[[api]] <- proposal$probe_inputs[[1L]]
     probe_inputs[[api]]$override <- apis$base_url[[i]]
     # One lookup checks a format override and names the protocol companions.
@@ -218,7 +219,7 @@ multi_api_proposal <- function(
   )
   list(
     files = files,
-    openapi = openapi,
+    default_automatic_tests = default_automatic_tests,
     helpers = helpers,
     probe_inputs = probe_inputs,
     operations = operations,
@@ -315,7 +316,7 @@ initialize_apis <- function(
         companions = companions,
         naming_options = naming_options,
         approve_probes = approve_probes,
-        automatic_tests = if (proposal$openapi) {
+        automatic_tests = if (proposal$default_automatic_tests) {
           proposal$automatic_tests
         } else {
           automatic_tests

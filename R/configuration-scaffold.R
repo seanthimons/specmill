@@ -451,7 +451,7 @@ configuration_proposal <- function(
   }
   list(
     files = files,
-    openapi = isTRUE(source$openapi),
+    default_automatic_tests = isTRUE(source$default_automatic_tests),
     operations = records,
     diagnostics = diagnostics,
     probe_inputs = inputs
