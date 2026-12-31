@@ -131,7 +131,10 @@ configuration_proposal <- function(
         group <- 'group'
       }
       if (
-        grepl('^[0-9]|^(con|prn|aux|nul|com[0-9]|lpt[0-9]|api_request|api_sitrep|sitrep_checks)$', group)
+        grepl(
+          '^[0-9]|^(con|prn|aux|nul|com[0-9]|lpt[0-9]|api_request|api_sitrep|sitrep_checks)$',
+          group
+        )
       ) {
         group <- paste0('group_', group)
       }
@@ -576,8 +579,12 @@ configure_client <- function(
   automatic_tests = NULL
 ) {
   mode <- match.arg(mode)
-  if (!is.null(base_url) && (is.data.frame(schema) || !valid_server_url(base_url))) {
-    stop('Supply a valid base_url for one schema. Use the catalogue for multiple APIs.')
+  if (
+    !is.null(base_url) && (is.data.frame(schema) || !valid_server_url(base_url))
+  ) {
+    stop(
+      'Supply a valid base_url for one schema. Use the catalogue for multiple APIs.'
+    )
   }
   if (!is.null(origin) && !valid_server_url(origin)) {
     stop(
@@ -666,7 +673,13 @@ configure_client <- function(
       )
     }
   }
-  proposal <- configure_probe_review(proposal, package, root, base_url, approve_probes)
+  proposal <- configure_probe_review(
+    proposal,
+    package,
+    root,
+    base_url,
+    approve_probes
+  )
   proposal <- setup_review(root, proposal, automatic_tests)
   proposal$changes <- lapply(names(proposal$files), function(file) {
     path <- if (dir.exists(root)) {

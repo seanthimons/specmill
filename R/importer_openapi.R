@@ -1181,10 +1181,16 @@ openapi_read_records <- function(files, view) {
             # Preserve uncertainty before normalizing flags and dropping
             # reserved headers. A diagnostic request cannot assume omission
             # is safe just because a wrapper has no corresponding formal.
-            uncertain_inputs <- any(vapply(params, function(p) {
-              'required' %in% names(p) &&
-                !identical(p$required, TRUE) && !identical(p$required, FALSE)
-            }, logical(1)))
+            uncertain_inputs <- any(vapply(
+              params,
+              function(p) {
+                'required' %in%
+                  names(p) &&
+                  !identical(p$required, TRUE) &&
+                  !identical(p$required, FALSE)
+              },
+              logical(1)
+            ))
             if (!identical(version, '2.0')) {
               reserved <- vapply(
                 params,
@@ -1196,9 +1202,13 @@ openapi_read_records <- function(files, view) {
                 },
                 logical(1)
               )
-              if (any(vapply(
-                params[reserved], function(p) isTRUE(p$required), logical(1)
-              ))) {
+              if (
+                any(vapply(
+                  params[reserved],
+                  function(p) isTRUE(p$required),
+                  logical(1)
+                ))
+              ) {
                 uncertain_inputs <- TRUE
               }
               params <- params[!reserved]
@@ -3662,13 +3672,12 @@ openapi_to_spec <- function(
         # NEW: Body schema full information
         body_schema_full = list(body_props),
         # NEW: Body item type for array schemas
-        body_item_type = if (!is.null(body_props$item_type)) {
-          body_props$item_type
-        } else if (!is.null(body_props$item_schema)) {
-          body_props$item_schema$ref_type
-        } else {
-          NA
-        },
+        body_item_type = body_props$item_type %||%
+          if (!is.null(body_props$item_schema)) {
+            body_props$item_schema$ref_type
+          } else {
+            NA
+          },
         # Pagination detection (Phase 19)
         pagination_strategy = pagination_info$strategy,
         pagination_metadata = list(pagination_info)

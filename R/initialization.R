@@ -91,7 +91,9 @@ initialize_client <- function(
   }
   if (is.data.frame(schema)) {
     if (!is.null(origin)) {
-      stop('Record origins for multiple APIs as schemas.origin in each API file')
+      stop(
+        'Record origins for multiple APIs as schemas.origin in each API file'
+      )
     }
     return(initialize_apis(
       root,
@@ -237,7 +239,11 @@ initialize_client <- function(
     origin = origin
   )
   proposal <- configure_probe_review(
-    proposal, package, root, base_url_override, approve_probes
+    proposal,
+    package,
+    root,
+    base_url_override,
+    approve_probes
   )
   proposal <- setup_review(root, proposal, automatic_tests)
   if (

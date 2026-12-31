@@ -254,7 +254,13 @@ initialize_apis <- function(
     companions = companions,
     naming_options = naming_options
   )
-  proposal <- configure_probe_review(proposal, package, root, NULL, approve_probes)
+  proposal <- configure_probe_review(
+    proposal,
+    package,
+    root,
+    NULL,
+    approve_probes
+  )
   proposal <- setup_review(root, proposal, automatic_tests)
   first <- apis[apis$include, , drop = FALSE][1L, ]
   stage <- tempfile('multi-api-initialization-')
