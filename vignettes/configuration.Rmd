@@ -2561,6 +2561,9 @@ Apply only reviewed changes, then run `check` and [the client's tests](testing.h
 Select `companions = c('batching', 'pagination')` in `initialize_client()` to emit
 reusable helper-prefixed functions into the existing client-owned request helper.
 They use the same ownership baseline and manual-adoption rules as transport.
+When the request helper name starts with a dot, its batching and pagination
+companions stay internal. The scaffold records the helper name so inspection
+can reproduce the same visibility without editing the client file.
 Wrappers make a single request unless you opt in: `batch.fan_out` or
 `batch.split` loop over a wrapper's own input (see
 [Many inputs in one call](#many-inputs-in-one-call-fan_out-and-split)), and

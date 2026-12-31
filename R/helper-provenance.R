@@ -6,7 +6,7 @@ request_helper_scaffold <- function(
   dry_run,
   companions = character()
 ) {
-  template <- request_helper_template(companions)
+  template <- request_helper_template(companions, helper)
   settings <- list(
     helper = helper,
     base_url = base_url,
@@ -86,10 +86,10 @@ inspect_request_helpers <- function(root, helpers, definitions) {
       ) {
         stop('Invalid helper provenance: ', helper)
       }
-      template <- request_helper_template(as.character(unlist(
-        record$settings$companions,
-        use.names = FALSE
-      )))
+      template <- request_helper_template(
+        as.character(unlist(record$settings$companions, use.names = FALSE)),
+        helper
+      )
       current <- request_helper_substitute(template, record$settings)
       local <- file_text(path)
       # Keep all three texts: a diff viewer can compare each without touching source.
@@ -154,7 +154,10 @@ validate_companions <- function(companions) {
   )
 }
 
-request_helper_template <- function(companions = character()) {
+request_helper_template <- function(
+  companions = character(),
+  helper = 'api_request'
+) {
   companions <- validate_companions(companions)
   template <- file_text(system.file(
     'templates/request.R',
@@ -285,10 +288,10 @@ request_helper_template <- function(companions = character()) {
                 ' ',
                 unname(companion_argument_docs()[names(formals(fn))])
               ),
-              "#' @export"
+              if (startsWith(helper, '.')) "#' @noRd" else "#' @export"
             )
           },
-          deparse(expression, width.cutoff = 80L)
+          trimws(deparse(expression, width.cutoff = 80L), which = 'right')
         ),
         collapse = '\n'
       )
