@@ -189,10 +189,9 @@ replay_cassette <- function(
   query <- lapply(replay_query_credentials, function(name) {
     paste0('<<', name, '>>')
   })
-  extra <- if (is.null(replay_filters[[service]])) {
-    list()
-  } else {
-    replay_filters[[service]]
+  extra <- replay_filters[[service]]
+  if (is.null(extra)) {
+    extra <- list()
   }
   cassette <- file.path(dir, paste0(scenario, '.yml'))
   # Names (never values) of the credentials a recording used; header, bearer

@@ -55,11 +55,10 @@ api_login <- function(credential = NULL, origin = NULL) {
       envir = topenv(environment(api_login))
     )
     # Client-owned: returns any of auth_url, token_url and auth_params.
-    found <- discover(
-      setting$credential,
-      endpoints,
-      if (is.null(origin)) origins[[1L]] else origin
-    )
+    if (is.null(origin)) {
+      origin <- origins[[1L]]
+    }
+    found <- discover(setting$credential, endpoints, origin)
     if (
       !is.list(found) ||
         length(setdiff(names(found), c('auth_url', 'token_url', 'auth_params')))

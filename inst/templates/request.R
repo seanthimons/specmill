@@ -133,16 +133,17 @@ api_request <- function(
       controls[[name]] <- request_controls[[name]]
     }
   }
-  timeout <- if (base::is.null(controls$timeout)) 30 else controls$timeout
-  retries <- if (base::is.null(controls$max_retries)) {
-    0
-  } else {
-    controls$max_retries
+  timeout <- controls$timeout
+  if (base::is.null(timeout)) {
+    timeout <- 30
   }
-  writes <- if (base::is.null(controls$retry_writes)) {
-    FALSE
-  } else {
-    controls$retry_writes
+  retries <- controls$max_retries
+  if (base::is.null(retries)) {
+    retries <- 0
+  }
+  writes <- controls$retry_writes
+  if (base::is.null(writes)) {
+    writes <- FALSE
   }
   if (
     !base::is.numeric(timeout) ||
@@ -216,10 +217,9 @@ api_request <- function(
       call_error('throttle.realm must be one nonempty string')
     }
   }
-  preserve_errors <- if (base::is.null(controls$preserve_errors)) {
-    FALSE
-  } else {
-    controls$preserve_errors
+  preserve_errors <- controls$preserve_errors
+  if (base::is.null(preserve_errors)) {
+    preserve_errors <- FALSE
   }
   if (
     !base::is.logical(preserve_errors) ||
@@ -804,11 +804,13 @@ api_request <- function(
         enc <- base::list()
       }
       if (body_media == 'application/x-www-form-urlencoded') {
-        style <- if (base::is.null(enc$style)) 'form' else enc$style
-        explode <- if (base::is.null(enc$explode)) {
-          style == 'form'
-        } else {
-          enc$explode
+        style <- enc$style
+        if (base::is.null(style)) {
+          style <- 'form'
+        }
+        explode <- enc$explode
+        if (base::is.null(explode)) {
+          explode <- style == 'form'
         }
         if (!base::is.null(enc$collection_format)) {
           explode <- enc$collection_format == 'multi'
@@ -1471,7 +1473,11 @@ api_request_build <- function(
     values <- base::vapply(
       rows,
       function(row) {
-        if (base::is.null(row[[field]])) NA_character_ else row[[field]]
+        value <- row[[field]]
+        if (base::is.null(value)) {
+          base::return(NA_character_)
+        }
+        value
       },
       base::character(1)
     )
@@ -1667,7 +1673,12 @@ api_request_each <- function(
   run <- function(chunk, prepare = FALSE) {
     outer <- api_request_batch_state$active
     api_request_batch_state$active <- TRUE
-    base::on.exit(api_request_batch_state$active <- outer, add = TRUE)
+    base::on.exit(
+      {
+        api_request_batch_state$active <- outer
+      },
+      add = TRUE
+    )
     if (prepare) send(chunk, TRUE) else send(chunk)
   }
   pending <- NULL
@@ -1743,7 +1754,12 @@ api_request_each <- function(
     }
     outer <- api_request_batch_state$active
     api_request_batch_state$active <- TRUE
-    base::on.exit(api_request_batch_state$active <- outer, add = TRUE)
+    base::on.exit(
+      {
+        api_request_batch_state$active <- outer
+      },
+      add = TRUE
+    )
     item$complete(responses[[i]])
   }
   results <- base::lapply(base::seq_along(chunks), function(i) {
@@ -1850,7 +1866,12 @@ api_request_pages <- function(
   fetch <- function(...) {
     outer <- api_request_batch_state$active
     api_request_batch_state$active <- TRUE
-    base::on.exit(api_request_batch_state$active <- outer, add = TRUE)
+    base::on.exit(
+      {
+        api_request_batch_state$active <- outer
+      },
+      add = TRUE
+    )
     page <- send(base::lapply(base::list(...), function(x) {
       if (
         base::is.numeric(x) &&
@@ -1896,7 +1917,12 @@ api_request_pages <- function(
     start = start,
     size_parameter = size_parameter,
     page_size = page_size,
-    items = function(x) if (base::is.null(x$items)) base::list() else x$items,
+    items = function(x) {
+      if (base::is.null(x$items)) {
+        base::return(base::list())
+      }
+      x$items
+    },
     completed = function(x, state) {
       if (!base::is.null(prepared)) {
         TRUE

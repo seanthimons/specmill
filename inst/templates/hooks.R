@@ -27,8 +27,8 @@ run_hook <- function(fn_name, hook_type, data) {
       (!is.list(entry) ||
         is.null(names(entry)) ||
         anyDuplicated(names(entry)) ||
-        any(
-          !names(entry) %in% c('pre_request', 'post_response', 'post_combine')
+        !all(
+          names(entry) %in% c('pre_request', 'post_response', 'post_combine')
         ))
   ) {
     stop('Invalid hook stages for ', fn_name)

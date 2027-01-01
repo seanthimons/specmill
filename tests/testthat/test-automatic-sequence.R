@@ -29,14 +29,14 @@ test_that('per-wrapper HTTP sequences verify page, offset, cursor and batch poli
       'observed'
     ),
     c(
-      'max_pages = max_pages, max_items = NULL',
-      'max_pages = 1L, max_items = NULL',
+      'paged <- paginate(',
+      'max_pages <- 1L\n  paged <- paginate(',
       'pages pagination pages',
       'observed'
     ),
     c(
-      'else api_request_combine(results)',
-      'else api_request_combine(base::rev(results))',
+      'api_request_combine(results)',
+      'api_request_combine(base::rev(results))',
       'bulk batch over',
       'result'
     )

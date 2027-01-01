@@ -16,7 +16,10 @@ api_request_cache_dir <- function() {
 api_request_cache_store <- function(settings) {
   id <- rlang::hash(settings)
   if (base::is.null(api_request_cache_state[[id]])) {
-    age <- if (base::is.null(settings$max_age)) Inf else settings$max_age
+    age <- settings$max_age
+    if (base::is.null(age)) {
+      age <- Inf
+    }
     api_request_cache_state[[id]] <- if (
       base::identical(settings$store, 'disk')
     ) {

@@ -524,16 +524,14 @@ api_auth <- function(request, requirements) {
             if (scheme$type %in% c('apiKey', 'bearer')) {
               paste0(scheme$scheme, ' (', scheme$envvar, ')')
             } else if (scheme$type == 'oauth2_code') {
+              problem <- api_oauth_problem(scheme, request$url)
+              if (is.null(problem)) {
+                problem <- 'signed in'
+              }
               paste0(
                 scheme$scheme,
                 ' (',
-                if (
-                  is.null(problem <- api_oauth_problem(scheme, request$url))
-                ) {
-                  'signed in'
-                } else {
-                  problem
-                },
+                problem,
                 ')'
               )
             } else if (scheme$type == 'oauth2') {

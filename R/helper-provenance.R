@@ -159,11 +159,15 @@ request_helper_template <- function(
   helper = 'api_request'
 ) {
   companions <- validate_companions(companions)
-  template <- file_text(system.file(
-    'templates/request.R',
-    package = 'specmill',
-    mustWork = TRUE
-  ))
+  template <- paste(
+    '# jarl-ignore-file unused_function: The client selects a subset of these runtime helpers by name.',
+    file_text(system.file(
+      'templates/request.R',
+      package = 'specmill',
+      mustWork = TRUE
+    )),
+    sep = '\n'
+  )
   for (protocol in importer_protocol_companions(companions)) {
     template <- paste(
       template,

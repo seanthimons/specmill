@@ -68,7 +68,9 @@ CLIENT_PREFIX_sitrep <- function(
     base::sink(output, type = 'message')
     base::tryCatch(
       base::suppressMessages(base::suppressWarnings({
-        utils::capture.output(value <- expr)
+        utils::capture.output({
+          value <- expr
+        })
         value
       })),
       error = function(e) fallback

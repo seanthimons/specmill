@@ -56,8 +56,8 @@ test_that('auth, retry and cache policies run in isolation and identify their re
     ),
     c(
       'api_request.R',
-      '|| writes))',
-      '|| TRUE))',
+      'writes <- controls$retry_writes',
+      'writes <- TRUE',
       'write_once',
       'single attempt'
     ),
