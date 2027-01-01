@@ -122,10 +122,11 @@ test_that('loopback rejects foreign origins and redirects and stops on test erro
     c(
       "testthat::test_that('guard', {",
       "  server <- .specmill_server()",
-      "  case <- list(prefix = 'autotrial', helper = 'api_request')",
+      "  case <- list(prefix = 'autotrial_native', helper = 'api_request')",
       "  other <- 'http://127.0.0.1:1/'",
       "  replies <- list(.specmill_reply(302L, headers = list(Location = other)))",
       "  read <- .specmill_offline(case, replies)",
+      "  testthat::expect_identical(Sys.getenv('AUTOTRIAL_RECORD'), 'false')",
       "  testthat::expect_error(httr2::req_perform(httr2::request(other)), 'Blocked non-loopback')",
       "  url <- paste0(server$url, '/local')",
       "  testthat::expect_error(httr2::req_perform(httr2::request(url)), 'Blocked redirect')",

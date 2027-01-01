@@ -11,7 +11,7 @@ test_that('dot-prefixed companions keep HTTP coverage without exporting helpers'
       name,
       'https://api.example.org',
       NULL,
-      'AUTOTRIAL_DRY_RUN',
+      'AUTOTRIAL_NATIVE_DRY_RUN',
       companions = c('batching', 'pagination')
     )
   }

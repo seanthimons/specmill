@@ -104,7 +104,7 @@
   saveRDS(replies, script)
   vars <- c(
     VCR_OFF = 'true',
-    stats::setNames('false', paste0(toupper(case$prefix), '_RECORD'))
+    stats::setNames('false', REPLAY_RECORD_ENV)
   )
   if (length(case$env)) {
     vars <- c(vars, case$env)
