@@ -123,7 +123,9 @@ replay_scan <- function(
       }
       if (anyNA(raw)) {
         'a body that could not be decoded for checking'
-      } else if (any(vapply(secrets, found, logical(1), x = text, fixed = TRUE))) {
+      } else if (
+        any(vapply(secrets, found, logical(1), x = text, fixed = TRUE))
+      ) {
         'a credential value'
       } else if (any(tolower(headers) %in% tolower(dropped))) {
         'a response header that should have been dropped'
@@ -141,7 +143,9 @@ replay_scan <- function(
         'a filter placeholder in its request, which replay cannot match'
       }
     },
-    error = function(e) paste('content the scan could not check:', conditionMessage(e))
+    error = function(e) {
+      paste('content the scan could not check:', conditionMessage(e))
+    }
   )
   if (!is.null(problem)) {
     unlink(c(files, provenance_file))
@@ -230,10 +234,15 @@ replay_cassette <- function(
       )
     }
     prepare <- get0('api_oauth_prepare_recording', mode = 'function')
-    if (!is.null(prepare)) prepare()
+    if (!is.null(prepare)) {
+      prepare()
+    }
     present <- replay_credentials[nzchar(Sys.getenv(replay_credentials))]
     secrets <- unique(unlist(
-      lapply(c(Sys.getenv(present), replay_oauth_secrets()), replay_secret_forms),
+      lapply(
+        c(Sys.getenv(present), replay_oauth_secrets()),
+        replay_secret_forms
+      ),
       use.names = FALSE
     ))
     filters <- unlist(
@@ -405,4 +414,3 @@ replay_oauth_secrets <- function() {
   values <- get0('api_oauth_secrets', mode = 'function')
   if (is.null(values)) character() else values()
 }
-

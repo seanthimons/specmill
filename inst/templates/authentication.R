@@ -60,45 +60,102 @@ api_token <- function(scheme = NULL) {
 #' @details Saved credentials are plain text. Existing unrelated lines are preserved.
 #' No environment file is read or written when the package loads.
 #' @export
-set_api_token <- function(token, scheme = NULL, persist = FALSE,
-  file = Sys.getenv('R_ENVIRON_USER', unset = path.expand('~/.Renviron'))) {
+set_api_token <- function(
+  token,
+  scheme = NULL,
+  persist = FALSE,
+  file = Sys.getenv('R_ENVIRON_USER', unset = path.expand('~/.Renviron'))
+) {
   envvars <- AUTH_ENVVARS
-  if (is.null(scheme) && length(envvars) == 1L) scheme <- names(envvars)[[1L]]
-  if (!is.character(scheme) || length(scheme) != 1L || is.na(scheme) || !scheme %in% names(envvars)) {
-    stop('Choose a configured credential scheme: ', paste(names(envvars), collapse = ', '), call. = FALSE)
+  if (is.null(scheme) && length(envvars) == 1L) {
+    scheme <- names(envvars)[[1L]]
   }
-  if (!is.character(token) || length(token) != 1L || is.na(token) ||
-      !nzchar(trimws(token)) || grepl('[\r\n]', token)) stop('Supply one nonempty token without line breaks', call. = FALSE)
-  if (!is.logical(persist) || length(persist) != 1L || is.na(persist)) stop('persist must be TRUE or FALSE')
+  if (
+    !is.character(scheme) ||
+      length(scheme) != 1L ||
+      is.na(scheme) ||
+      !scheme %in% names(envvars)
+  ) {
+    stop(
+      'Choose a configured credential scheme: ',
+      paste(names(envvars), collapse = ', '),
+      call. = FALSE
+    )
+  }
+  if (
+    !is.character(token) ||
+      length(token) != 1L ||
+      is.na(token) ||
+      !nzchar(trimws(token)) ||
+      grepl('[\r\n]', token)
+  ) {
+    stop('Supply one nonempty token without line breaks', call. = FALSE)
+  }
+  if (!is.logical(persist) || length(persist) != 1L || is.na(persist)) {
+    stop('persist must be TRUE or FALSE')
+  }
   envvar <- envvars[[scheme]]
   if (persist) {
     # Reject values that R's startup-file expansion could change; session use is unrestricted.
-    if (grepl('["\'\\\\]', token) || grepl('${', token, fixed = TRUE) || nchar(token, type = 'bytes') > 90000L) {
-      stop('Token cannot be safely saved in .Renviron; use persist = FALSE', call. = FALSE)
+    if (
+      grepl('["\'\\\\]', token) ||
+        grepl('${', token, fixed = TRUE) ||
+        nchar(token, type = 'bytes') > 90000L
+    ) {
+      stop(
+        'Token cannot be safely saved in .Renviron; use persist = FALSE',
+        call. = FALSE
+      )
     }
-    if (!is.character(file) || length(file) != 1L || is.na(file) || !nzchar(file)) stop('Supply an environment file path')
+    if (
+      !is.character(file) || length(file) != 1L || is.na(file) || !nzchar(file)
+    ) {
+      stop('Supply an environment file path')
+    }
     file <- path.expand(file)
     existing <- file.exists(file)
     before <- if (existing) readLines(file, warn = FALSE) else character()
-    lines <- before[!grepl(paste0('^[[:space:]]*', envvar, '[[:space:]]*='), before)]
+    lines <- before[
+      !grepl(paste0('^[[:space:]]*', envvar, '[[:space:]]*='), before)
+    ]
     lines <- c(lines, paste0(envvar, '="', token, '"'))
     staged <- tempfile('.api-env-', tmpdir = dirname(file))
     backup <- tempfile('.api-env-backup-', tmpdir = dirname(file))
     keep_backup <- FALSE
-    on.exit({ unlink(staged); if (!keep_backup) unlink(backup) }, add = TRUE)
+    on.exit(
+      {
+        unlink(staged)
+        if (!keep_backup) unlink(backup)
+      },
+      add = TRUE
+    )
     writeLines(lines, staged, useBytes = TRUE)
     Sys.chmod(staged, '0600')
-    if (existing && !file.copy(file, backup)) stop('Cannot back up environment file')
-    if (existing && !identical(before, readLines(file, warn = FALSE))) stop('Environment file changed; retry')
+    if (existing && !file.copy(file, backup)) {
+      stop('Cannot back up environment file')
+    }
+    if (existing && !identical(before, readLines(file, warn = FALSE))) {
+      stop('Environment file changed; retry')
+    }
     if (!file.copy(staged, file, overwrite = TRUE)) {
       if (existing && !file.copy(backup, file, overwrite = TRUE)) {
         keep_backup <- TRUE
-        stop('Could not restore environment file; recover the backup at ', backup, call. = FALSE)
+        stop(
+          'Could not restore environment file; recover the backup at ',
+          backup,
+          call. = FALSE
+        )
       }
       stop('Cannot save environment file', call. = FALSE)
     }
-    if (!existing) Sys.chmod(file, '0600')
-    message('Credential saved to ', file, '. It is also available in this R session.')
+    if (!existing) {
+      Sys.chmod(file, '0600')
+    }
+    message(
+      'Credential saved to ',
+      file,
+      '. It is also available in this R session.'
+    )
   }
   do.call(Sys.setenv, stats::setNames(base::list(token), envvar))
   invisible(NULL)
@@ -155,13 +212,20 @@ api_oauth_read <- function(credential) {
 api_oauth_write <- function(credential, stored) {
   assign(credential, stored, envir = api_oauth_tokens)
   path <- api_oauth_file(credential)
-  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE, mode = '0700')
+  dir.create(
+    dirname(path),
+    recursive = TRUE,
+    showWarnings = FALSE,
+    mode = '0700'
+  )
   staged <- tempfile('.oauth-', tmpdir = dirname(path))
   on.exit(unlink(staged), add = TRUE)
   file.create(staged)
   Sys.chmod(staged, '0600')
   saveRDS(stored, staged)
-  if (!file.rename(staged, path)) api_oauth_stop('Cannot save the OAuth token')
+  if (!file.rename(staged, path)) {
+    api_oauth_stop('Cannot save the OAuth token')
+  }
   invisible(NULL)
 }
 
@@ -206,13 +270,21 @@ api_oauth_problem <- function(scheme, url) {
   origin <- api_oauth_origin(url)
   if (!isTRUE(stored$replay) && !origin %in% stored$origins) {
     return(paste0(
-      'the ', credential, ' token is not sent to ', origin,
-      '; to allow it, sign in with api_login("', credential,
-      '", origin = "', origin, '")'
+      'the ',
+      credential,
+      ' token is not sent to ',
+      origin,
+      '; to allow it, sign in with api_login("',
+      credential,
+      '", origin = "',
+      origin,
+      '")'
     ))
   }
   granted <- stored$token$scope
-  granted <- if (is.character(granted) && length(granted) == 1L && nzchar(granted)) {
+  granted <- if (
+    is.character(granted) && length(granted) == 1L && nzchar(granted)
+  ) {
     strsplit(trimws(granted), '[[:space:]]+')[[1L]]
   } else {
     stored$scopes
@@ -220,9 +292,13 @@ api_oauth_problem <- function(scheme, url) {
   missing <- setdiff(unlist(scheme$scopes), granted)
   if (length(missing)) {
     return(paste0(
-      'the ', credential, ' sign-in lacks scope ',
+      'the ',
+      credential,
+      ' sign-in lacks scope ',
       paste(missing, collapse = ', '),
-      '; sign in again with api_login("', credential, '")'
+      '; sign in again with api_login("',
+      credential,
+      '")'
     ))
   }
   NULL
@@ -239,16 +315,24 @@ api_oauth_refresh <- function(credential, stored, margin) {
   expired <- function() {
     api_oauth_forget(credential)
     api_oauth_stop(
-      'The ', credential, ' sign-in expired; sign in again with api_login("',
-      credential, '")'
+      'The ',
+      credential,
+      ' sign-in expired; sign in again with api_login("',
+      credential,
+      '")'
     )
   }
-  if (is.null(token$refresh_token)) expired()
+  if (is.null(token$refresh_token)) {
+    expired()
+  }
   client_id <- Sys.getenv(stored$client_id, unset = '')
   if (!nzchar(trimws(client_id))) {
     api_oauth_stop(
-      'Set ', stored$client_id, ' to the OAuth client ID to refresh the ',
-      credential, ' sign-in'
+      'Set ',
+      stored$client_id,
+      ' to the OAuth client ID to refresh the ',
+      credential,
+      ' sign-in'
     )
   }
   client <- httr2::oauth_client(
@@ -261,14 +345,18 @@ api_oauth_refresh <- function(credential, stored, margin) {
       httr2::oauth_flow_refresh(client, refresh_token = token$refresh_token),
       # A rotated refresh token is saved below.
       warning = function(w) {
-        if (grepl('Refresh token has changed', conditionMessage(w), fixed = TRUE)) {
+        if (
+          grepl('Refresh token has changed', conditionMessage(w), fixed = TRUE)
+        ) {
           invokeRestart('muffleWarning')
         }
       }
     ),
     httr2_oauth = function(e) NULL
   )
-  if (is.null(refreshed)) expired()
+  if (is.null(refreshed)) {
+    expired()
+  }
   if (is.null(refreshed$refresh_token)) {
     refreshed$refresh_token <- token$refresh_token
   }
@@ -281,7 +369,9 @@ api_oauth_refresh <- function(credential, stored, margin) {
 # expire.
 api_oauth_bearer <- function(scheme, url) {
   problem <- api_oauth_problem(scheme, url)
-  if (!is.null(problem)) api_oauth_stop('OAuth: ', problem)
+  if (!is.null(problem)) {
+    api_oauth_stop('OAuth: ', problem)
+  }
   stored <- api_oauth_refresh(scheme$scheme, api_oauth_read(scheme$scheme), 30)
   stored$token$access_token
 }
@@ -353,47 +443,120 @@ api_oauth_prepare_recording <- function() {
 }
 
 api_auth <- function(request, requirements) {
-  if (!length(requirements) || any(vapply(requirements, function(x) !length(x), logical(1)))) return(request)
+  if (
+    !length(requirements) ||
+      any(vapply(requirements, function(x) !length(x), logical(1)))
+  ) {
+    return(request)
+  }
   available <- function(scheme) {
-    if (identical(scheme$type, 'oauth2_code')) return(is.null(api_oauth_problem(scheme, request$url)))
-    scheme$type %in% c('apiKey', 'bearer') && nzchar(trimws(Sys.getenv(scheme$envvar, unset = '')))
+    if (identical(scheme$type, 'oauth2_code')) {
+      return(is.null(api_oauth_problem(scheme, request$url)))
+    }
+    scheme$type %in%
+      c('apiKey', 'bearer') &&
+      nzchar(trimws(Sys.getenv(scheme$envvar, unset = '')))
   }
   for (requirement in requirements) {
-    if (!all(vapply(requirement, available, logical(1)))) next
+    if (!all(vapply(requirement, available, logical(1)))) {
+      next
+    }
     for (scheme in requirement) {
       if (scheme$type == 'oauth2_code') {
-        request <- httr2::req_auth_bearer_token(request, api_oauth_bearer(scheme, request$url))
+        request <- httr2::req_auth_bearer_token(
+          request,
+          api_oauth_bearer(scheme, request$url)
+        )
         next
       }
       token <- api_token(scheme$scheme)
       if (scheme$type == 'bearer') {
         request <- httr2::req_auth_bearer_token(request, token)
       } else if (scheme$location == 'header') {
-        request <- do.call(httr2::req_headers, base::c(base::list(request, .redact = scheme$name), stats::setNames(base::list(token), scheme$name)))
+        request <- do.call(
+          httr2::req_headers,
+          base::c(
+            base::list(request, .redact = scheme$name),
+            stats::setNames(base::list(token), scheme$name)
+          )
+        )
       } else if (scheme$location == 'query') {
         # Rebuilding a query can turn an encoded slash into a path separator.
         # Keep the original target and take only the updated query from httr2.
         target <- sub('[?].*$', '', request$url)
-        request <- do.call(httr2::req_url_query, base::c(base::list(request), stats::setNames(base::list(token), scheme$name)))
+        request <- do.call(
+          httr2::req_url_query,
+          base::c(
+            base::list(request),
+            stats::setNames(base::list(token), scheme$name)
+          )
+        )
         request <- httr2::req_url(
           request,
           paste0(target, sub('^[^?]*', '', request$url))
         )
       } else {
-        cookie <- paste0(utils::URLencode(scheme$name, reserved = TRUE), '=', utils::URLencode(token, reserved = TRUE))
+        cookie <- paste0(
+          utils::URLencode(scheme$name, reserved = TRUE),
+          '=',
+          utils::URLencode(token, reserved = TRUE)
+        )
         prior <- request$headers[['Cookie']]
-        if (!is.null(prior)) cookie <- paste(prior, cookie, sep = '; ')
-        request <- httr2::req_headers(request, Cookie = cookie, .redact = 'Cookie')
+        if (!is.null(prior)) {
+          cookie <- paste(prior, cookie, sep = '; ')
+        }
+        request <- httr2::req_headers(
+          request,
+          Cookie = cookie,
+          .redact = 'Cookie'
+        )
       }
     }
     return(request)
   }
-  choices <- vapply(requirements, function(requirement) paste(vapply(requirement, function(scheme) {
-    if (scheme$type %in% c('apiKey', 'bearer')) paste0(scheme$scheme, ' (', scheme$envvar, ')')
-    else if (scheme$type == 'oauth2_code') paste0(scheme$scheme, ' (', if (is.null(problem <- api_oauth_problem(scheme, request$url))) 'signed in' else problem, ')')
-    else if (scheme$type == 'oauth2') paste0(scheme$scheme, ' [only the OAuth authorization-code flow with a reviewed oauth credential is supported]')
-    else paste0(scheme$scheme, ' [', scheme$type, ' authentication is not implemented]')
-  }, character(1)), collapse = ' + '), character(1))
+  choices <- vapply(
+    requirements,
+    function(requirement) {
+      paste(
+        vapply(
+          requirement,
+          function(scheme) {
+            if (scheme$type %in% c('apiKey', 'bearer')) {
+              paste0(scheme$scheme, ' (', scheme$envvar, ')')
+            } else if (scheme$type == 'oauth2_code') {
+              paste0(
+                scheme$scheme,
+                ' (',
+                if (
+                  is.null(problem <- api_oauth_problem(scheme, request$url))
+                ) {
+                  'signed in'
+                } else {
+                  problem
+                },
+                ')'
+              )
+            } else if (scheme$type == 'oauth2') {
+              paste0(
+                scheme$scheme,
+                ' [only the OAuth authorization-code flow with a reviewed oauth credential is supported]'
+              )
+            } else {
+              paste0(
+                scheme$scheme,
+                ' [',
+                scheme$type,
+                ' authentication is not implemented]'
+              )
+            }
+          },
+          character(1)
+        ),
+        collapse = ' + '
+      )
+    },
+    character(1)
+  )
   settable <- unique(unlist(lapply(requirements, function(requirement) {
     vapply(
       Filter(
