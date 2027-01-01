@@ -179,26 +179,27 @@ body_name_acceptance <- function() {
   service$defaults$batch <- list(max_items = 2L, split = TRUE)
   yaml::write_yaml(service, service_path)
   run()
-  code <- function(name) {
-    paste(readLines(file.path(root, 'R', paste0(name, '.R'))), collapse = '\n')
-  }
   stopifnot(
-    grepl('bulk <- function(body)', code('bulk'), fixed = TRUE),
+    grepl('bulk <- function(body)', wrapper_text(root, 'bulk'), fixed = TRUE),
     grepl(
       '@param body Request body. Arrays longer than 2',
-      code('bulk'),
+      wrapper_text(root, 'bulk'),
       fixed = TRUE
     ),
     grepl(
       'object_body <- function(body = NULL, body.1)',
-      code('object_body'),
+      wrapper_text(root, 'object_body'),
       fixed = TRUE
     ),
     # Documentation names the real argument, once each.
-    grepl('@param body.1 Request body.', code('object_body'), fixed = TRUE),
+    grepl(
+      '@param body.1 Request body.',
+      wrapper_text(root, 'object_body'),
+      fixed = TRUE
+    ),
     lengths(regmatches(
-      code('object_body'),
-      gregexpr('@param body ', code('object_body'), fixed = TRUE)
+      wrapper_text(root, 'object_body'),
+      gregexpr('@param body ', wrapper_text(root, 'object_body'), fixed = TRUE)
     )) ==
       1L
   )
@@ -229,7 +230,7 @@ body_name_acceptance <- function() {
     before,
     tools::md5sum(list.files(root, recursive = TRUE, full.names = TRUE))
   ))
-  bulk <- code('bulk')
+  bulk <- wrapper_text(root, 'bulk')
   stopifnot(
     grepl('bulk <- function(dtxsid)', bulk, fixed = TRUE),
     grepl(
@@ -314,10 +315,10 @@ body_name_acceptance <- function() {
   )
   run()
   stopifnot(
-    grepl('bulk <- function(body)', code('bulk'), fixed = TRUE),
+    grepl('bulk <- function(body)', wrapper_text(root, 'bulk'), fixed = TRUE),
     grepl(
       '@param body Identifiers to look up. Arrays longer than 2',
-      code('bulk'),
+      wrapper_text(root, 'bulk'),
       fixed = TRUE
     )
   )
@@ -335,10 +336,11 @@ body_name_acceptance <- function() {
   # Fixed-contract inputs use the renamed argument.
   operations <- specmill::read_operations(schema)$operations
   operations$bulk$body_name <- 'dtxsid'
-  fixtures <- specmill:::operation_fixtures(list(operations$bulk))
+  operation_fixtures <- getFromNamespace('operation_fixtures', 'specmill')
+  fixtures <- operation_fixtures(list(operations$bulk))
   stopifnot(identical(names(fixtures[[1L]]), 'dtxsid'))
   # Recorded contract inputs keyed by the default name follow the rename.
-  rendered <- specmill:::render_contract(
+  rendered <- getFromNamespace('render_contract', 'specmill')(
     operations$bulk,
     list(package = 'bodynameclient', response_fixture = 'x'),
     list(inputs = list(body = c('a', 'b')), request = list(), result = list())
@@ -348,7 +350,7 @@ body_name_acceptance <- function() {
     !grepl('"body" = ', rendered, fixed = TRUE)
   )
   # Without an override a colliding parameter makes the body argument body.1.
-  fixtures <- specmill:::operation_fixtures(list(operations$object_body))
+  fixtures <- operation_fixtures(list(operations$object_body))
   stopifnot(identical(names(fixtures[[1L]]), c('body', 'body.1')))
   # Minimal mode keeps the wrapper's real argument names when duplicates exist: the
   # optional query `x` is left out, but the required header `x` stays `x.1`.
@@ -381,9 +383,9 @@ body_name_acceptance <- function() {
   )
   dup <- specmill::read_operations(duplicates)$operations
   stopifnot(
-    identical(names(specmill:::operation_fixtures(dup)[[1L]]), c('x', 'x.1')),
+    identical(names(operation_fixtures(dup)[[1L]]), c('x', 'x.1')),
     identical(
-      names(specmill:::operation_fixtures(dup, mode = 'minimal')[[1L]]),
+      names(operation_fixtures(dup, mode = 'minimal')[[1L]]),
       'x.1'
     )
   )

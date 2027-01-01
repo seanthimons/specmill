@@ -28,11 +28,7 @@ response_cache_acceptance <- function() {
             return(json(counts))
           }
           path <- req$PATH_INFO
-          counts[[path]] <<- (if (is.null(counts[[path]])) {
-            0L
-          } else {
-            counts[[path]]
-          }) +
+          counts[[path]] <<- (counts[[path]] %||% 0L) +
             1L
           if (path == '/fail') {
             return(json(list(message = 'unavailable'), 503L))
@@ -191,9 +187,6 @@ response_cache_acceptance <- function() {
   yaml::write_yaml(project, project_path)
   yaml::write_yaml(service, service_path)
   generated <- generate(root)
-  code <- function(name) {
-    paste(readLines(file.path(root, 'R', paste0(name, '.R'))), collapse = '\n')
-  }
   stopifnot(
     grepl(
       'cachem, rlang',
@@ -206,27 +199,27 @@ response_cache_acceptance <- function() {
         service$id,
         ' GET /items", .settings = list(store = "memory", max_age = 3600), method = "GET"'
       ),
-      code('list_items'),
+      wrapper_text(root, 'list_items'),
       fixed = TRUE
     ),
     grepl(
       '.settings = list(store = "memory"), method',
-      code('search'),
+      wrapper_text(root, 'search'),
       fixed = TRUE
     ),
     grepl(
       '.settings = list(store = "disk", max_age = 3600)',
-      code('on_disk'),
+      wrapper_text(root, 'on_disk'),
       fixed = TRUE
     ),
     grepl(
       '.settings = list(store = "memory", max_age = 1)',
-      code('short_lived'),
+      wrapper_text(root, 'short_lived'),
       fixed = TRUE
     ),
     # A write is cached only by name, and null opts a read out.
-    !grepl('_cached(', code('write'), fixed = TRUE),
-    !grepl('_cached(', code('uncached_read'), fixed = TRUE)
+    !grepl('_cached(', wrapper_text(root, 'write'), fixed = TRUE),
+    !grepl('_cached(', wrapper_text(root, 'uncached_read'), fixed = TRUE)
   )
   load_client <- function(root) {
     env <- new.env(parent = baseenv())
@@ -422,8 +415,12 @@ response_cache_acceptance <- function() {
       'was not applied to .*GET /items \\(preserve_visibility\\)',
       warned
     )),
-    !grepl('_cached(', code('list_items'), fixed = TRUE),
-    grepl('list_items <- function', code('list_items'), fixed = TRUE)
+    !grepl('_cached(', wrapper_text(root, 'list_items'), fixed = TRUE),
+    grepl(
+      'list_items <- function',
+      wrapper_text(root, 'list_items'),
+      fixed = TRUE
+    )
   )
   # The skipped read still works, without the cache.
   uncached <- load_client(root)
