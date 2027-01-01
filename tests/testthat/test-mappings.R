@@ -156,14 +156,11 @@ mappings_acceptance <- function() {
       mode = 'apply',
       artifacts = 'wrappers'
     )
-    code <- unlist(lapply(
-      list.files(file.path(root, 'R'), full.names = TRUE),
-      readLines
-    ))
-    formal <- any(grepl('format = base::evalq(', code, fixed = TRUE))
+    code <- wrapper_text(root, 'get_item')
+    formal <- grepl('format = base::evalq(', code, fixed = TRUE)
     # Generated bodies follow the same flag (inlined functions always stay wrapped).
     stopifnot(identical(
-      any(grepl('base::evalq(list(', code, fixed = TRUE)),
+      grepl('base::evalq(list(', code, fixed = TRUE),
       formal
     ))
     formal
@@ -207,18 +204,15 @@ mappings_acceptance <- function() {
     mode = 'apply',
     artifacts = 'wrappers'
   )
-  code <- unlist(lapply(
-    list.files(file.path(constrained, 'R'), full.names = TRUE),
-    readLines
-  ))
+  code <- wrapper_text(constrained, 'get_item')
   stopifnot(
-    any(grepl(
+    grepl(
       'page = list(type = "integer", description = "page", minimum = 0L)',
       code,
       fixed = TRUE
-    )),
-    any(grepl('items = list(type = "string")', code, fixed = TRUE)),
-    any(grepl('page = "client"', code, fixed = TRUE))
+    ),
+    grepl('items = list(type = "string")', code, fixed = TRUE),
+    grepl('page = "client"', code, fixed = TRUE)
   )
   constrained_env <- new.env()
   for (path in list.files(file.path(constrained, 'R'), full.names = TRUE)) {
