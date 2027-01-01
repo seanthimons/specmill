@@ -570,7 +570,7 @@ test_that('customized helpers cannot silently opt into the scaffold target', {
   sitrep_probe_client(root, listener$url)
   sitrep_policy(root, list(ready = approved_probe('GET /ready')))
   path <- file.path(root, 'R/api_request.R')
-  writeLines(sub('^  dry <- .*', '  dry <- TRUE', readLines(path)), path)
+  writeLines(sub('^  dry <- ', '  dry <- TRUE || ', readLines(path)), path)
   sitrep_generate(root)
   runtime <- sitrep_runtime(root)
   withr::local_options(list(

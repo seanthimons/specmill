@@ -194,29 +194,28 @@ server_resolver_acceptance <- function() {
       logical(1)
     ))
   )
-  code <- function(file) {
-    paste(readLines(file.path(root, 'R', file)), collapse = '\n')
-  }
-  stopifnot(
-    grepl(
-      'server_resolver = list(name = "server_url", key = "chet_burl", relative = "/api/chet")',
-      code('reaction.R'),
-      fixed = TRUE
-    ),
-    # The key defaults to the service id.
-    grepl(
-      'server_resolver = list(name = "server_url", key = "chemi", relative = "/")',
-      code('lookup.R'),
-      fixed = TRUE
-    ),
-    # Services without a resolver keep the previous wrapper shape.
-    !grepl('server_resolver', code('item.R'), fixed = TRUE),
-    !grepl('relative', code('item.R'), fixed = TRUE)
-  )
   runtime <- new.env(parent = baseenv())
   for (file in list.files(file.path(root, 'R'), full.names = TRUE)) {
     sys.source(file, runtime)
   }
+  # Inspect actual wrapper arguments independently of source formatting.
+  request <- runtime$api_request
+  runtime$api_request <- function(...) list(...)
+  stopifnot(
+    identical(
+      runtime$reaction()$server_resolver,
+      list(name = 'server_url', key = 'chet_burl', relative = '/api/chet')
+    ),
+    # The key defaults to the service id.
+    identical(
+      runtime$lookup()$server_resolver,
+      list(name = 'server_url', key = 'chemi', relative = '/')
+    ),
+    # Services without a resolver keep the previous wrapper shape.
+    !'server_resolver' %in% names(runtime$item()),
+    !'relative' %in% names(runtime$item()$server)
+  )
+  runtime$api_request <- request
   seen <- function(result, i, path) {
     stopifnot(
       identical(result$port, ports[[i]]),
@@ -269,7 +268,7 @@ server_resolver_acceptance <- function() {
   helper_path <- file.path(root, 'R/api_request.R')
   helper <- readLines(helper_path)
   writeLines(
-    sub('server_resolver = NULL, ', '', helper, fixed = TRUE),
+    sub('server_resolver = NULL,', '', helper, fixed = TRUE),
     helper_path
   )
   fails(run('apply'), 'Unknown helper arguments')
