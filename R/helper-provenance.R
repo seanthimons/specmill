@@ -62,7 +62,9 @@ request_helper_substitute <- function(template, settings, root = NULL) {
   if (is.null(root)) {
     return(code)
   }
-  path <- paste0('R/', settings$helper, '.R')
+  # Air skips hidden files. A dot-prefixed function still lives in a visible
+  # R source file when the client installs it.
+  path <- paste0('R/', sub('^[.]', 'internal_', settings$helper), '.R')
   format_output(root, setNames(list(code), path))[[path]]
 }
 

@@ -49,3 +49,27 @@ test_that('dot-prefixed companions keep HTTP coverage without exporting helpers'
   cases <- automatic_generate(root, 'plan')$automatic_tests
   expect_match(subset(cases, layer == 'http')$reason, 'custom transport')
 })
+
+test_that('Air sees internal companions before their baseline is recorded', {
+  skip_if_not_installed('withr')
+  skip_if(!nzchar(Sys.which('air')), 'Air unavailable')
+  root <- withr::local_tempdir()
+  writeLines(
+    c('[format]', 'line-width = 120'),
+    file.path(root, 'air.toml')
+  )
+  scaffold <- getFromNamespace('request_helper_scaffold', 'specmill')
+  helper <- scaffold(
+    '.ct_request',
+    'https://example.invalid',
+    NULL,
+    'EXAMPLE_DRY_RUN',
+    companions = c('batching', 'pagination'),
+    root = root
+  )
+  record <- jsonlite::fromJSON(helper$provenance)
+  path <- file.path(root, 'z_specmill_request.R')
+  writeLines(helper$code, path)
+  expect_identical(system2('air', c('format', shQuote(path))), 0L)
+  expect_identical(paste(readLines(path), collapse = '\n'), record$baseline)
+})
