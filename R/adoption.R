@@ -362,8 +362,12 @@ verify_adoption <- function(
 #'   }
 #'   fields <- list()
 #'   for (statement in code[-1L]) {
-#'     assignment <- if (is.call(statement) && identical(statement[[1L]], as.name('if'))) statement[[3L]]
-#'     target <- if (is.call(assignment) && identical(assignment[[1L]], as.name('<-'))) assignment[[2L]]
+#'     assignment <- if (is.call(statement) && identical(statement[[1L]], as.name('if'))) {
+#'       statement[[3L]]
+#'     }
+#'     target <- if (is.call(assignment) && identical(assignment[[1L]], as.name('<-'))) {
+#'       assignment[[2L]]
+#'     }
 #'     value <- if (!is.null(target)) assignment[[3L]]
 #'     if (
 #'       !is.call(target) || !identical(target[[1L]], as.name('$')) ||
