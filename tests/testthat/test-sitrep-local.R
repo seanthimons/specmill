@@ -252,22 +252,26 @@ test_that('invalid and failing local checks cannot replace service results or le
 })
 
 test_that('late file creation does not overwrite or remove author code on rollback or recovery', {
-  root <- withr::local_tempdir()
+  # The caller and apply_files() can spell the same root differently on Windows.
+  root <- file.path(withr::local_tempdir(), '.')
   dir.create(file.path(root, 'R'))
-  path <- file.path(root, 'R/sitrep_checks.R')
+  scaffold <- 'R/sitrep_checks.R'
+  path <- file.path(root, scaffold)
   author <- '# Added during apply'
   desired <- list(
     'R/generated.R' = 'x <- TRUE',
     'R/sitrep_checks.R' = 'mine <- FALSE'
   )
-  attr(desired, 'create_only') <- 'R/sitrep_checks.R'
+  attr(desired, 'create_only') <- scaffold
   context <- new.env(parent = asNamespace('specmill'))
+  resolve <- getFromNamespace('project_path', 'specmill')
+  journals <- getFromNamespace('recovery_journals', 'specmill')
+  created <- FALSE
   context$project_path <- function(root, relative) {
-    destination <- specmill:::project_path(root, relative)
-    if (
-      identical(destination, path) && length(specmill:::recovery_journals(root))
-    ) {
-      writeLines(author, path)
+    destination <- resolve(root, relative)
+    if (identical(relative, scaffold) && length(journals(root))) {
+      writeLines(author, destination)
+      created <<- TRUE
     }
     destination
   }
@@ -278,6 +282,7 @@ test_that('late file creation does not overwrite or remove author code on rollba
     'sitrep_checks',
     fixed = TRUE
   )
+  expect_true(created)
   expect_identical(readLines(path), author)
   expect_false(file.exists(file.path(root, 'R/generated.R')))
   specmill::recover_client(root, 'apply')
