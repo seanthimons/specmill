@@ -1208,6 +1208,12 @@ generation in check mode. The request and authentication helpers suppress
 only Jarl's `unused_function` rule because service policy and replay select
 runtime functions by name. Templates retain support for R 4.1.
 
+If a development callback builds an R expression for a wrapper, fix lint
+findings in the callback and regenerate. For example, a callback can emit
+`!any(missing_fields)` to check that all required fields are present without
+triggering Jarl's `outer_negation` rule on `all(!missing_fields)`. Editing the
+wrapper directly would cause the next plan to protect it.
+
 ### Check generation and tests
 
 CI should install the project's reviewed toolkit and formatter, then run
