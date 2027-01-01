@@ -357,7 +357,7 @@ schema_validation_report <- function(file, document = NULL) {
   } else if (length(levels)) {
     result(
       'passed',
-      'The schema conforms to its OpenAPI specification; empty optional metadata is reported as warnings.'
+      'The schema passes validation when empty optional info metadata is omitted.'
     )
   } else {
     result('passed', 'The schema conforms to its OpenAPI specification.')

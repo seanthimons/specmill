@@ -238,10 +238,8 @@ function errors_for(version, document) {
 function validate_document(version, document) {
   var info = document.info, placeholders = [];
   if (info && typeof info === "object") {
-    [[info, "termsOfService", "/info/termsOfService"],
-      [info.contact, "url", "/info/contact/url"],
-      [info.contact, "email", "/info/contact/email"],
-      [info.license, "url", "/info/license/url"]].forEach(function (field) {
+    [[info, "termsOfService"], [info.contact, "url"],
+      [info.contact, "email"], [info.license, "url"]].forEach(function (field) {
       if (field[0] && typeof field[0] === "object" && field[0][field[1]] === "") {
         placeholders.push(field);
       }

@@ -260,6 +260,11 @@ schema_validation_acceptance <- function() {
   printed <- utils::capture.output(print(plan(spec)))
   stopifnot(
     placeholder$status == 'passed',
+    grepl(
+      'empty optional info metadata is omitted',
+      placeholder$reason,
+      fixed = TRUE
+    ),
     setequal(
       locations(placeholder, 'warning'),
       c('#/info/contact/email', '#/info/contact/url')
