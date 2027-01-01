@@ -185,7 +185,7 @@ test_that('request pagination and cache controls follow direct input bindings', 
   custom$operations[['GET /chemicals/detail']]$request$pagination$max_pages <-
     list(callback = 'page_cap')
   callbacks$page_cap <- function(operation) {
-    stop('inspection must not execute this callback')
+    fail('inspection must not execute this callback')
     quote(params[['cap']])
   }
   yaml::write_yaml(custom, file)
@@ -274,9 +274,10 @@ test_that('a query renamed to body keeps a separately named request body in both
   rule$names <- list('id')
   write_parameter_rules(root, list(query_id = rule))
   parameter_generate(root, 'apply')
-  code <- readLines(file.path(root, 'tests/testthat/test-descriptorsPost.R'))
-  expect_true(any(grepl('"body" = "QUERY"', code, fixed = TRUE)))
-  expect_true(any(grepl('"payload" = .*chemicals = list[(]"BODY"[)]', code)))
+  path <- file.path(root, 'tests/testthat/test-descriptorsPost.R')
+  code <- paste(readLines(path), collapse = ' ')
+  expect_match(code, '"body" = "QUERY"', fixed = TRUE)
+  expect_match(code, '"payload" = .*chemicals = list[(]"BODY"[)]')
   cfg$contracts <- NULL
   cfg$contracts_file <- 'tests/testthat/fixtures/names.rds'
   fixture <- file.path(root, cfg$contracts_file)
