@@ -23,8 +23,8 @@ test_that('per-wrapper HTTP sequences verify page, offset, cursor and batch poli
   expect_no_error(automatic_generate(root, 'check'))
   for (fault in list(
     c(
-      'base::ceiling(base::seq_along(items) / size)',
-      'base::ceiling(base::seq_along(items) / (size + 1L))',
+      'chunks <- if (base::length(items) > size)',
+      'size <- size + 1L\n  chunks <- if (base::length(items) > size)',
       'bulk batch over',
       'observed'
     ),

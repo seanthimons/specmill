@@ -13,8 +13,8 @@ test_that('generated alternatives and rejections detect fixed values and lost gu
   fixed <- automatic_fault(
     root,
     'get_item.R',
-    'params[["language"]]), body =',
-    '"en"), body ='
+    '"language" = params[["language"]]',
+    '"language" = "en"'
   )
   expect_detection(
     fixed,
@@ -98,8 +98,8 @@ test_that('same-type inputs, defaults and limited domains have distinct coverage
   failed <- automatic_fault(
     root,
     'pair.R',
-    '"left" = params[["left"]], "right" = params[["right"]]',
-    '"left" = params[["right"]], "right" = params[["left"]]'
+    'result <- api_request(',
+    'params[c("left", "right")] <- params[c("right", "left")]\n  result <- api_request('
   )
   for (side in c('left', 'right')) {
     expect_detection(

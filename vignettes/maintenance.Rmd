@@ -1176,6 +1176,40 @@ Never re-record to make a failing expectation pass, and never record in CI.
 
 ## 5. Add client-specific checks to CI
 
+### Format generated R files
+
+When Air is on `PATH`, specmill formats new R scaffolds and generated R
+output in a temporary directory before computing the helper baselines and
+ownership hashes. Set up `air.toml` or `.air.toml` in the client root before
+initialization. For example, use `line-width = 120` under `[format]` for a
+120-column project. Keep Air and its settings consistent in CI and locally.
+Without a formatter pin, a machine without Air uses the unformatted output.
+Switching tools or settings can produce a one-time diff.
+
+Pin Air in `specmill.yml` to make its presence and version explicit.
+
+```yaml
+formatter: {name: air, version: "0.12.0"}
+```
+
+Plan and check warn if the installed version differs. Apply requires the
+pinned version unless you set `SPECMILL_AIR_VERSION_CHECK=warn` for that run.
+Review the resulting diff before committing. The override leaves the pin
+unchanged. Check still fails if generated files are stale or protected.
+
+For an upgrade, run plan and review the changes before apply. A file already
+reformatted outside generation may be protected. Compare it with the last
+generated version and preserve any manual edits. Normal generation leaves
+client-owned helpers alone. Use `inspect_client(root)$helpers` to compare
+the local helper with its baseline and the current proposal.
+
+On a fresh client run `air format --check .` and `jarl check .`, then rerun
+generation in check mode. The request and authentication helpers suppress
+only Jarl's `unused_function` rule because service policy and replay select
+runtime functions by name. Templates retain support for R 4.1.
+
+### Check generation and tests
+
 CI should install the project's reviewed toolkit and formatter, then run
 generation checks before tests. For a client with no callbacks, an R CI step can be:
 

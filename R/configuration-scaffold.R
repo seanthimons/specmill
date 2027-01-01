@@ -327,8 +327,8 @@ configuration_proposal <- function(
     if (is.null(project$authentication)) {
       '# authentication: {} # Opt in to generated auth when the schema declares security.'
     },
-    '# Optional formatting: uncomment and use your exact installed air version.',
-    '# formatter: {name: air, version: "0.9.0"}',
+    '# Air formats generated R files when installed. Uncomment to require a version.',
+    '# formatter: {name: air, version: "0.12.0"}',
     '# Callback source files to fingerprint; pass their functions via callbacks, too.',
     'callback_files: []',
     sep = '\n'

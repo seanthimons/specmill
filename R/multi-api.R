@@ -102,7 +102,8 @@ multi_api_proposal <- function(
       apis$base_url[[i]],
       apis$base_url[[i]],
       dry_run_env(package),
-      union(companions, source_companions)
+      union(companions, source_companions),
+      root
     )
     helpers[[paste0('R/', helper, '.R')]] <- scaffold$code
     helpers[[paste0(
@@ -338,6 +339,5 @@ initialize_apis <- function(
       paste(conflicts, collapse = ', ')
     )
   }
-  result <- apply_files(root, files, mode = 'apply')
-  setup_result(result, proposal)
+  apply_initialization(root, files, proposal)
 }

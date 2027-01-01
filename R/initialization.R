@@ -227,7 +227,8 @@ initialize_client <- function(
     base_url,
     base_url_override,
     dry_run_env(package),
-    companions
+    companions,
+    root
   )
   proposal <- configuration_proposal(
     schema,
@@ -336,6 +337,5 @@ initialize_client <- function(
   if (!dir.exists(root) && !dir.create(root, recursive = TRUE)) {
     stop('Cannot create client root')
   }
-  result <- apply_files(root, output, mode = 'apply')
-  setup_result(result, proposal)
+  apply_initialization(root, output, proposal)
 }

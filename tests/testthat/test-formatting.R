@@ -158,3 +158,48 @@ test_that('Air version drift allows review and needs consent to apply', {
     'stale or protected'
   )
 })
+
+test_that('fresh clients pass Air and Jarl without breaking ownership', {
+  skip_if_not_installed('withr')
+  skip_if(!nzchar(Sys.which('air')), 'Air unavailable')
+  skip_if(!nzchar(Sys.which('jarl')), 'Jarl unavailable')
+  work <- withr::local_tempdir()
+  root <- file.path(work, 'autotrial')
+  dir.create(root)
+  writeLines(
+    c('[format]', 'line-width = 120', 'persistent-line-breaks = true'),
+    file.path(root, 'air.toml')
+  )
+  automatic_policy_client(work)
+  automatic_generate(root)
+  withr::local_dir(root)
+  check_tool <- function(command, args) {
+    output <- system2(command, args, stdout = TRUE, stderr = TRUE)
+    expect_null(attr(output, 'status'), info = paste(output, collapse = '\n'))
+  }
+  check_tool('air', c('format', '--check', '.'))
+  check_tool('jarl', c('check', '.', '--output-format', 'concise'))
+  files <- list.files('.', all.files = TRUE, recursive = TRUE)
+  before <- tools::md5sum(files)
+  check_tool('air', c('format', '.'))
+  plan <- automatic_generate(root, 'plan')
+  actions <- vapply(plan$files, `[[`, character(1), 'action')
+  expect_true(all(actions == 'unchanged'))
+  expect_false(specmill::inspect_client(root)$helpers$api_request$customized)
+  automatic_generate(root, 'check')
+  automatic_generate(root)
+  expect_identical(tools::md5sum(files), before)
+})
+
+test_that('an explicit pin requires Air and unpinned projects can run without it', {
+  skip_if_not_installed('withr')
+  format <- getFromNamespace('format_output', 'specmill')
+  root <- withr::local_tempdir()
+  files <- list('R/sample.R' = 'sample_value<-function() 1')
+  withr::local_envvar(c(PATH = root, SPECMILL_AIR_VERSION_CHECK = 'warn'))
+  expect_identical(format(root, files), files)
+  expect_error(
+    format(root, files, list(name = 'air', version = '0.12.0'), 'plan'),
+    'not installed'
+  )
+})

@@ -3488,11 +3488,7 @@ generate_client <- function(
     if ('R/api_auth.R' %in% names(desired)) {
       stop('Authentication helper file conflicts with wrappers')
     }
-    template <- file_text(system.file(
-      'templates/authentication.R',
-      package = 'specmill',
-      mustWork = TRUE
-    ))
+    template <- optional_runtime_template('authentication.R')
     oauth <- oauth_settings(authentication, configured_operations)
     if (length(oauth)) {
       # Sign-in functions are exported only when a credential uses OAuth.
@@ -3586,9 +3582,7 @@ generate_client <- function(
     lapply(response_sources, `[[`, 'response_sources'),
     vapply(response_sources, `[[`, character(1), 'id')
   )
-  if (!is.null(formatter)) {
-    desired <- format_output(root, desired, formatter, mode)
-  }
+  desired <- format_output(root, desired, formatter, mode)
   labels <- ifelse(
     startsWith(inputs, paste0(root, '/')),
     substring(inputs, nchar(root) + 2L),

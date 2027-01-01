@@ -4,7 +4,8 @@ request_helper_scaffold <- function(
   base_url,
   base_url_override,
   dry_run,
-  companions = character()
+  companions = character(),
+  root = '.'
 ) {
   template <- request_helper_template(companions, helper)
   settings <- list(
@@ -14,7 +15,7 @@ request_helper_scaffold <- function(
     dry_run = dry_run,
     companions = as.list(validate_companions(companions))
   )
-  code <- request_helper_substitute(template, settings)
+  code <- request_helper_substitute(template, settings, root)
   list(
     code = code,
     provenance = as.character(jsonlite::toJSON(
@@ -32,7 +33,7 @@ request_helper_scaffold <- function(
   )
 }
 
-request_helper_substitute <- function(template, settings) {
+request_helper_substitute <- function(template, settings, root = NULL) {
   code <- sub(
     'base_url_override <- NULL # Initialization override',
     paste0(
@@ -57,7 +58,12 @@ request_helper_substitute <- function(template, settings) {
     fixed = TRUE
   )
   code <- gsub('BASE_URL', r_literal(settings$base_url), code, fixed = TRUE)
-  gsub('DRY_RUN_ENV', r_literal(settings$dry_run), code, fixed = TRUE)
+  code <- gsub('DRY_RUN_ENV', r_literal(settings$dry_run), code, fixed = TRUE)
+  if (is.null(root)) {
+    return(code)
+  }
+  path <- paste0('R/', settings$helper, '.R')
+  format_output(root, setNames(list(code), path))[[path]]
 }
 
 inspect_request_helpers <- function(root, helpers, definitions) {
@@ -90,7 +96,7 @@ inspect_request_helpers <- function(root, helpers, definitions) {
         as.character(unlist(record$settings$companions, use.names = FALSE)),
         helper
       )
-      current <- request_helper_substitute(template, record$settings)
+      current <- request_helper_substitute(template, record$settings, root)
       local <- file_text(path)
       # Keep all three texts: a diff viewer can compare each without touching source.
       result$baseline <- 'known'
@@ -154,20 +160,25 @@ validate_companions <- function(companions) {
   )
 }
 
-request_helper_template <- function(
-  companions = character(),
-  helper = 'api_request'
-) {
-  companions <- validate_companions(companions)
-  template <- paste(
-    '# jarl-ignore-file unused_function: The client selects a subset of these runtime helpers by name.',
+optional_runtime_template <- function(file) {
+  paste(
+    '# jarl-ignore-file unused_function: Client policy and replay select optional helpers by name.',
     file_text(system.file(
-      'templates/request.R',
+      'templates',
+      file,
       package = 'specmill',
       mustWork = TRUE
     )),
     sep = '\n'
   )
+}
+
+request_helper_template <- function(
+  companions = character(),
+  helper = 'api_request'
+) {
+  companions <- validate_companions(companions)
+  template <- optional_runtime_template('request.R')
   for (protocol in importer_protocol_companions(companions)) {
     template <- paste(
       template,

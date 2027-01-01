@@ -76,12 +76,11 @@ tg_format_generated_text <- function(text) {
   paste(formatted, collapse = "\n")
 }
 
-# Format one staged tree in one subprocess, preserving the original file map.
-format_output <- function(root, desired, formatter, mode = 'apply') {
+# Only a project pin makes Air a required tool.
+check_air_version <- function(command, formatter, mode) {
   if (!identical(formatter$name, 'air')) {
     stop('Supported formatter is air')
   }
-  command <- Sys.which('air')
   if (!nzchar(command)) {
     stop('Configured Air formatter is not installed')
   }
@@ -111,6 +110,20 @@ format_output <- function(root, desired, formatter, mode = 'apply') {
     }
     warning(difference, call. = FALSE)
   }
+}
+
+# Format one staged tree in one subprocess, preserving the original file map.
+format_output <- function(root, desired, formatter = NULL, mode = 'apply') {
+  command <- Sys.which('air')
+  if (!is.null(formatter)) {
+    check_air_version(command, formatter, mode)
+  } else if (!nzchar(command)) {
+    return(desired)
+  }
+  sources <- names(desired)[endsWith(names(desired), '.R')]
+  if (!length(sources)) {
+    return(desired)
+  }
   stage <- tempfile('specmill-format-')
   dir.create(stage)
   on.exit(unlink(stage, recursive = TRUE), add = TRUE)
@@ -121,7 +134,6 @@ format_output <- function(root, desired, formatter, mode = 'apply') {
   if (length(settings) && !all(file.copy(file.path(root, settings), stage))) {
     stop('Cannot stage formatter settings')
   }
-  sources <- names(desired)[endsWith(names(desired), '.R')]
   for (name in sources) {
     path <- project_path(stage, name)
     dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)

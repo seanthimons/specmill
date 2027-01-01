@@ -74,8 +74,8 @@ test_that('the automatic gate requires current results for each case in a servic
   expect_false(lost$test_present[lost$test == target])
   expect_true(all(lost$test_present[lost$test != target]))
   expect_error(report(baseline, TRUE), 'vary language.*missing')
-  stale <- original
-  stale[start + 1L] <- '  testthat::expect_true(TRUE)'
+  # Keep the modified case syntactically valid when its call spans lines.
+  stale <- append(original, '  testthat::expect_true(TRUE)', after = start)
   writeLines(stale, path)
   expect_error(report(baseline, TRUE), 'vary language.*stale')
   writeLines(original, path)
