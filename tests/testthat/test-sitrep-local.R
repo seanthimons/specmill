@@ -18,7 +18,9 @@ test_that('author checks are scaffolded once outside generated ownership', {
   expect_false('R/sitrep_checks.R' %in% names(manifest$files))
   runtime <- sitrep_runtime(root)
   expect_identical(runtime$.sitrep_checks(), list())
-  capture.output(report <- runtime$Sample.Client_sitrep())
+  capture.output({
+    report <- runtime$Sample.Client_sitrep()
+  })
   expect_equal(nrow(report$local_checks), 0L)
   expect_false(any(grepl(
     'sitrep_checks',
@@ -53,7 +55,9 @@ test_that('author checks are scaffolded once outside generated ownership', {
   sitrep_generate(root)
   sitrep_generate(root, 'check')
   expect_identical(readLines(local), author)
-  capture.output(report <- sitrep_runtime(root)$Sample.Client_sitrep())
+  capture.output({
+    report <- sitrep_runtime(root)$Sample.Client_sitrep()
+  })
   expect_identical(report$local_checks$id, 'local.mine')
   expect_identical(report$local_checks$outcome, 'pass')
   suppressMessages(specmill::generate_client(
@@ -114,22 +118,30 @@ test_that('installed local database and environment checks resolve on each call 
       stopifnot(!'.sitrep_checks' %in% getNamespaceExports('Sample.Client'))
       Sys.unsetenv('EXTRA_CREDENTIAL')
       options(local.database = NULL)
-      capture.output(unset <- Sample.Client_sitrep())
+      capture.output({
+        unset <- Sample.Client_sitrep()
+      })
       path <- file.path(tempdir(), 'private-sentinel.sqlite')
       options(local.database = path)
-      capture.output(missing <- Sample.Client_sitrep())
+      capture.output({
+        missing <- Sample.Client_sitrep()
+      })
       Sys.setenv(EXTRA_CREDENTIAL = 'secret-sentinel')
       writeBin(as.raw(1:12), path)
       log <- tempfile()
-      lines <- capture.output(present <- Sample.Client_sitrep(log_file = log))
+      lines <- capture.output({
+        present <- Sample.Client_sitrep(log_file = log)
+      })
       stopifnot(identical(lines, readLines(log)))
-      visible <- capture.output(
+      visible <- capture.output({
         local <- Sample.Client_sitrep(show_paths = TRUE)
-      )
+      })
       if (.Platform$OS.type == 'unix') {
         Sys.chmod(path, mode = '0000')
         if (file.access(path, 4L) != 0L) {
-          capture.output(unreadable <- Sample.Client_sitrep())
+          capture.output({
+            unreadable <- Sample.Client_sitrep()
+          })
           stopifnot(
             identical(unreadable$local_checks$outcome, c('unreadable', 'set')),
             identical(unreadable$local_checks$size_bytes[[1L]], 12)
@@ -138,7 +150,9 @@ test_that('installed local database and environment checks resolve on each call 
         Sys.chmod(path, mode = '0600')
       }
       options(local.database = tempdir())
-      capture.output(directory <- Sample.Client_sitrep())
+      capture.output({
+        directory <- Sample.Client_sitrep()
+      })
       list(
         unset = unset,
         missing = missing,
@@ -188,6 +202,7 @@ test_that('invalid and failing local checks cannot replace service results or le
   runtime <- sitrep_runtime(root)
   runtime$.sitrep_checks <- function() {
     cat('secret-sentinel')
+    # jarl-ignore duplicated_arguments: Both duplicate author checks must be rejected.
     list(
       broken = function() {
         cat('secret-sentinel')
@@ -208,9 +223,9 @@ test_that('invalid and failing local checks cannot replace service results or le
     )
   }
   log <- withr::local_tempfile()
-  lines <- capture.output(
+  lines <- capture.output({
     report <- runtime$Sample.Client_sitrep(log_file = log)
-  )
+  })
   expect_identical(report$checks$id, 'service.Sample.Client')
   expect_identical(lines, readLines(log))
   expect_false(any(grepl('secret-sentinel', c(lines, deparse(report)))))
@@ -229,7 +244,9 @@ test_that('invalid and failing local checks cannot replace service results or le
   )
   expect_identical(readLines(log), lines)
   runtime$.sitrep_checks <- function() stop('secret-sentinel')
-  lines <- capture.output(report <- runtime$Sample.Client_sitrep())
+  lines <- capture.output({
+    report <- runtime$Sample.Client_sitrep()
+  })
   expect_identical(report$local_checks$outcome, 'error')
   expect_false(any(grepl('secret-sentinel', c(lines, deparse(report)))))
 })
@@ -287,9 +304,9 @@ test_that('named empty paths, database URIs and standard error are handled priva
   }
   messages <- capture.output(
     {
-      lines <- capture.output(
+      lines <- capture.output({
         report <- runtime$Sample.Client_sitrep(show_paths = TRUE)
-      )
+      })
       cat('restored', file = stderr())
     },
     type = 'message'
