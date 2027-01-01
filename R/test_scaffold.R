@@ -120,7 +120,9 @@ format_output <- function(root, desired, formatter = NULL, mode = 'apply') {
   } else if (!nzchar(command)) {
     return(desired)
   }
-  sources <- names(desired)[endsWith(names(desired), '.R')]
+  attr(desired, 'formatter') <- formatter
+  # A plan containing only deferrals can have an unnamed, empty file map.
+  sources <- grep('[.]R$', names(desired), value = TRUE)
   if (!length(sources)) {
     return(desired)
   }
@@ -153,7 +155,6 @@ format_output <- function(root, desired, formatter = NULL, mode = 'apply') {
   for (name in sources) {
     desired[[name]] <- file_text(project_path(stage, name))
   }
-  attr(desired, 'formatter') <- formatter
   desired
 }
 
