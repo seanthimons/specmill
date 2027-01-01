@@ -1,3 +1,93 @@
+## specmill 0.6.0 (2027-01-01)
+
+#### New features
+
+- keep generated clients formatted and reproducible (#402)
+  ([28cc77d](https://github.com/seanthimons/specmill/tree/28cc77d272ff4d44f105cc093acfbedf83d21ae4))
+- format staged R files before recording ownership (#393)
+  ([7d21398](https://github.com/seanthimons/specmill/tree/7d213980bbd4d258a2e39357aff2e4ce9ca8df9b))
+
+#### Bug fixes
+
+- use the request helper option prefix for offline tests (#398)
+  ([bcdfb18](https://github.com/seanthimons/specmill/tree/bcdfb18279a29067a87760ad882cff3c8d55506e))
+- format internal companions under a visible filename (#398)
+  ([1942a21](https://github.com/seanthimons/specmill/tree/1942a2114e1050f9ddd9bd8e640e42b3711b1cf2))
+- explain when optional metadata was omitted (#342)
+  ([08e209d](https://github.com/seanthimons/specmill/tree/08e209d48316bf5b1803b64ed9effba4506c615f))
+- preserve plans with no R files to format (#393)
+  ([2aa5c80](https://github.com/seanthimons/specmill/tree/2aa5c801088fa8a9f2c99ad1a9031756d930ce3a))
+- keep client runtimes lint-clean and compatible with R 4.1 (#393)
+  ([aa376d5](https://github.com/seanthimons/specmill/tree/aa376d521a3097c2d70c4cce60948e42648ec72f))
+- allow Air version drift during plan and check (#401)
+  ([2c62870](https://github.com/seanthimons/specmill/tree/2c6287013494474c2a6fc0f90fb590102220f3e2))
+- keep dot-prefixed companions internal and trim trailing spaces (#398)
+  ([9fb877c](https://github.com/seanthimons/specmill/tree/9fb877cad374a47786076de2027833b438790ac3))
+- reject missing required inputs before normalization (#399)
+  ([171e659](https://github.com/seanthimons/specmill/tree/171e659d012a41c38fd9dbecbdd0c03cf31d6913))
+- skip absent parameter exclusions in warning mode (#395)
+  ([91477c8](https://github.com/seanthimons/specmill/tree/91477c811d444059a38acf858a4c435b979e5796))
+- report empty info placeholders as non-blocking warnings (#342)
+  ([5b7cb83](https://github.com/seanthimons/specmill/tree/5b7cb83d04583acb3ce6e8bb5f6a18db4e4cefad))
+- treat empty license and terms URLs as omitted (#342)
+  ([f184e5d](https://github.com/seanthimons/specmill/tree/f184e5db188330ffb20408675f1cf756a15b9cb3))
+
+#### Refactorings
+
+- identify the automatic test default without a native schema key
+  ([2f44106](https://github.com/seanthimons/specmill/tree/2f441062add489c4c2aa446c5b653b61aa3b8796))
+
+#### Tests
+
+- exercise late author edits across normalized project paths
+  ([cb485d2](https://github.com/seanthimons/specmill/tree/cb485d267a58598080aa2b03699d685520a03198))
+- verify resolver calls and helper edits across line wraps (#393)
+  ([a190460](https://github.com/seanthimons/specmill/tree/a190460e214c78775d0c6b263c02639d404a76bd))
+- record the reviewed offline recording flag change (#398)
+  ([895ba80](https://github.com/seanthimons/specmill/tree/895ba803d7a97dc0c7c9833bfdae7e52f2a18997))
+- verify renamed payloads across formatted lines (#393)
+  ([1c47364](https://github.com/seanthimons/specmill/tree/1c47364872eb99f9497f5ebb635c25e2ef565952))
+- record 485 reviewed artifacts and check registry provenance (#400)
+  ([e9ee6ef](https://github.com/seanthimons/specmill/tree/e9ee6efd08570ae25062aeb579cec333a6530747))
+- check guarded literals in the configured wrapper (#393)
+  ([beb477f](https://github.com/seanthimons/specmill/tree/beb477fdaa3ca44c084eab74fd2a79e2562b4ea7))
+- check generated calls across Air line breaks (#393)
+  ([c948934](https://github.com/seanthimons/specmill/tree/c94893483ef62da3825e00df8a62309919430c17))
+
+#### Docs
+
+- wrap the mapping example to fit the PDF manual
+  ([872d2f7](https://github.com/seanthimons/specmill/tree/872d2f7a2d4039b250846aecb336ebd4a5228bc7))
+- explain helper prefixes and client callback lint fixes (#398)
+  ([a1852a6](https://github.com/seanthimons/specmill/tree/a1852a654eac4e94eff5a8e50377de4a63f41368))
+- explain downstream regeneration and helper ownership
+  ([b6e99a6](https://github.com/seanthimons/specmill/tree/b6e99a634f740985b4e6c9b35b782e179958074a))
+
+#### Style
+
+- format mapping and adoption helpers
+  ([13b6f8e](https://github.com/seanthimons/specmill/tree/13b6f8ef66b85d45e8881baac9232c1b1b46657a))
+- make local status capture and duplicate test data explicit
+  ([48b024a](https://github.com/seanthimons/specmill/tree/48b024aeba329f6a7b611771c5fe17161f99f5c9))
+- make assignments explicit inside captured probe output
+  ([59e36df](https://github.com/seanthimons/specmill/tree/59e36dfc95718a4dd058ecb5af7c9d58f6a7e68a))
+- format mapping setup and assertions
+  ([4ffbc88](https://github.com/seanthimons/specmill/tree/4ffbc884d628b1d5fab7848f167cd0d4e68a90ee))
+- format the batch authentication fixture lookup
+  ([b219806](https://github.com/seanthimons/specmill/tree/b2198066690fce144a8cbba7cc4d7d486ad71358))
+- format client scaffolds and make their headers visible to Air (#393)
+  ([911da8c](https://github.com/seanthimons/specmill/tree/911da8c24b99dd109eb6d74c3ae5b71542e92f3e))
+- format and lint the regeneration sources and formatter tests
+  ([8aca9af](https://github.com/seanthimons/specmill/tree/8aca9af8118cd140103d11fed2e1e9b0c39ccfde))
+
+#### Other changes
+
+- identify verified golden digest false positives (#400)
+  ([a636240](https://github.com/seanthimons/specmill/tree/a6362401cd07b897816456f13ed8491173488fd3))
+
+Full set of changes:
+[`v0.5.18...v0.6.0`](https://github.com/seanthimons/specmill/compare/v0.5.18...v0.6.0)
+
 ## specmill 0.5.18 (2026-12-30)
 
 #### New features
