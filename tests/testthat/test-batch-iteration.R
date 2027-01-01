@@ -331,7 +331,11 @@ batch_iteration_acceptance <- function() {
   auth <- new.env(parent = runtime)
   auth$AUTH_ENVVARS <- c(key = 'ITERATION_TEST_MISSING_KEY')
   sys.source(
-    system.file('templates/authentication.R', package = 'specmill', mustWork = TRUE),
+    system.file(
+      'templates/authentication.R',
+      package = 'specmill',
+      mustWork = TRUE
+    ),
     auth
   )
   requirements <- list(list(list(
