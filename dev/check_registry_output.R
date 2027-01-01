@@ -1,29 +1,32 @@
 # Source from the repository root, then call check_registry_output().
-# #230 deliberately adds importer provenance to ownership manifests. Every other
-# golden byte still has to match the #229 reference, plus the reviewed #4 OAuth
-# rows (see dev/audits/ir-golden/README.md); never rebaseline a mismatch.
+# The reviewed reference includes importer provenance (#230). Check the full
+# bytes first, then verify that removing provenance affects only seven manifests.
 check_registry_output <- function() {
   source('dev/golden_output.R', local = TRUE)
   baseline <- utils::read.csv(golden_baseline_path, stringsAsFactors = FALSE)
   keep <- tempfile('registry-golden-')
   on.exit(unlink(keep, recursive = TRUE), add = TRUE)
   current <- golden_snapshot(keep)
+  stopifnot(!nrow(golden_changes(baseline, current)))
   expected_changes <- with(
-    baseline,
+    current,
     kind == 'client' & item == '.specmill/manifest.json'
   )
-  changes <- golden_changes(baseline, current)
+  stopifnot(sum(expected_changes) == 7L)
   keys <- with(
-    baseline[expected_changes, ],
+    current[expected_changes, ],
     paste(kind, fixture, item, sep = '\t')
   )
-  stopifnot(setequal(changes$key, keys))
+  without_importers <- current
   for (i in which(expected_changes)) {
-    fixture <- baseline$fixture[[i]]
+    fixture <- current$fixture[[i]]
     path <- file.path(keep, 'clients', fixture, '.specmill/manifest.json')
     text <- rawToChar(readBin(path, 'raw', file.info(path)$size))
     manifest <- jsonlite::fromJSON(text, simplifyVector = FALSE)
-    stopifnot(length(manifest$importers) > 0L)
+    stopifnot(
+      length(manifest$importers) == 1L,
+      identical(names(manifest$importers), names(manifest$schema_inventory))
+    )
     expected_format <- if (startsWith(fixture, 'swagger2')) {
       'swagger'
     } else {
@@ -51,12 +54,19 @@ check_registry_output <- function() {
     # If the object is last, its preceding separator belongs to the additive
     # block as well. Preserve the original final newline.
     stripped <- sub(',\n\\}(\n?)$', '\n}\\1', stripped)
-    stopifnot(identical(golden_sha(stripped), baseline$sha256[[i]]))
+    manifest$importers <- NULL
+    stopifnot(identical(
+      jsonlite::fromJSON(stripped, simplifyVector = FALSE),
+      manifest
+    ))
+    without_importers$sha256[[i]] <- golden_sha(stripped)
   }
+  changes <- golden_changes(baseline, without_importers)
+  stopifnot(setequal(changes$key, keys))
   second <- golden_snapshot()
   stopifnot(!any(current$item == 'error'), identical(current, second))
   cli::cli_alert_success(
-    'All {nrow(baseline)} reference artifacts match apart from the verified additive importer provenance in seven manifests'
+    'All {nrow(baseline)} reference artifacts match. Only seven manifests change when importer provenance is removed.'
   )
   invisible(current)
 }

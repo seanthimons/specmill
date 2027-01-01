@@ -1,10 +1,10 @@
 # OpenAPI importer golden baseline
 
-Phase 0 of [#229](https://github.com/seanthimons/specmill/issues/229). The
-reference package source is the #228 IR contract applied to `main` at
-`v0.2.5`. No importer or generation behavior has changed in this phase.
+The original reference for [#229](https://github.com/seanthimons/specmill/issues/229)
+used the #228 IR contract on `v0.2.5`. The current reference is the reviewed
+generator at `08e209d` for [#400](https://github.com/seanthimons/specmill/issues/400).
 
-`manifest.csv` records 432 SHA-256 hashes across seven fixture variants:
+`manifest.csv` records 485 SHA-256 hashes across seven fixture variants,
 all four API documents shipped under `inst/`, a synthetic Swagger 2 YAML
 fixture, its JSON equivalent, and a YAML equivalent of the catalogue fixture.
 Origin metadata, validation metaschemas and IR examples are not API documents.
@@ -14,7 +14,8 @@ preserves both equivalent documents, including booleans and singleton arrays.
 The baseline includes operation records, unsupported-operation and transport
 metadata, validation reports, schema/operation comparisons, unfiltered generation
 diagnostics and inventory, and generated client files. Client files include
-wrappers, help, exports, configuration, helpers, schemas and ownership metadata.
+wrappers, help, exports, configuration, helpers, schemas, ownership metadata
+and automatic offline tests.
 Each fixture uses a fresh client; generation sends no HTTP requests. No request
 contracts are configured, so this baseline does not certify generated contract
 tests. A separate referenced-contract provenance baseline protects the raw
@@ -22,34 +23,37 @@ reference digests retained for [#279](https://github.com/seanthimons/specmill/is
 
 ## Reproduce
 
-Run from an interactive R session at the repository root:
+Put Air 0.12.0 on `PATH` and run these checks from an interactive R session at the
+repository root. Air formats the generated client files before hashing.
 
 ```r
+source('dev/check_golden_output.R')
+check_golden_output()
 source('dev/check_registry_output.R')
 check_registry_output()
 ```
 
 `pkgload::load_all()` loads this checkout, so an older installed package cannot
-silently supply the reference behavior. The check takes two fresh snapshots,
-compares them with each other and the baseline, and verifies the additive
-registry provenance described below. The strict pre-registry check also exercises
-changed, removed, added and duplicate artifact detection. Full normalized artifacts can be kept
-with `golden_snapshot(keep = 'artifacts/golden-current')` for inspection. Use a
-fresh output directory, since retained artifacts are not automatically cleaned.
-`golden_compare()` returns raw differing keys and expected/actual hashes,
-including the seven intended provenance additions. Use the registry gate for
-current revisions.
+silently supply the reference behavior. Each check takes two fresh snapshots
+and compares them with each other and the baseline. The golden check also
+exercises changed, removed, added and duplicate artifact detection. The registry
+check verifies the importer provenance described below.
 
-Only regenerate the baseline on an explicitly reviewed reference revision:
+Source `dev/golden_output.R` and use `golden_snapshot(keep = 'artifacts/golden-current')`
+to retain normalized artifacts for inspection. Use a fresh output directory
+since retained artifacts are not automatically cleaned. `golden_compare()` returns
+the differing keys and their expected and actual hashes.
+
+Only regenerate the baseline on an explicitly reviewed reference revision.
 
 ```r
 source('dev/golden_output.R')
 golden_write_baseline()
 ```
 
-Baseline environment: Linux, R 4.6.1, jsonlite 2.0.0, yaml12 0.2.0,
-roxygen2 8.1.0, jsonvalidate 1.5.0 and pkgload 1.5.3. Differences after dependency
-updates need inspection before accepting a new baseline.
+The reference used Linux, R 4.6.2, Air 0.12.0, jsonlite 2.1.0, yaml12 0.2.0,
+roxygen2 8.1.0, jsonvalidate 1.5.0 and pkgload 1.5.3. Inspect differences after
+dependency updates before accepting a new baseline.
 
 ## Existing blockers
 
@@ -97,29 +101,36 @@ check_ir_provenance()
 This protects the referenced-schema portion of cassette provenance. The ordinary
 package tests continue to cover recorded request and response review.
 
-## Registry provenance addition (#230)
+## Registry provenance (#230)
 
-The reference manifest is unchanged apart from the reviewed #4 rows described
-below. The registry intentionally adds an
-`importers` object to seven generated ownership manifests. The current gate in
-`dev/check_registry_output.R` requires exactly those seven differences, validates
-the new fields, and removes only that object from the original serialized bytes
-to recover each reference hash. All wrappers, helpers, schemas, documentation,
-operation records and other metadata still match the reference, apart from the
-#4 rows below.
+The reference includes the `importers` object in all seven ownership manifests.
+`check_registry_output()` first checks the complete bytes against the baseline.
+It verifies that each importer matches the schema inventory, source format and
+importer version. It then removes only the provenance object from the serialized
+bytes, compares the remaining data with the original manifest minus that object,
+and requires that exactly the seven manifest hashes change.
 
-`check_golden_output()` remains the strict pre-registry comparison and therefore
-reports the seven intended ownership-provenance additions on newer revisions.
+## Review history
 
-## OAuth authorization-code update (#4)
+The previous baseline at `9a7d31f` included the OAuth sign-in changes from #4
+in four fixtures. Its manifest hashes excluded registry provenance. Replaying
+the intervening changes through `dc1d6e7` (v0.5.18) accounted for 183 changed
+hashes and 53 new artifacts, with no removals.
 
-Generated OAuth sign-in (#4) intentionally changes two files in the four
-fixtures that declare security (`openapi3-petstore`, `openapi31-classifier`,
-`swagger2-json`, `swagger2-yaml`). `R/api_auth.R` gains the internal OAuth
-helpers and rewords the unsupported-OAuth message, and the `specmill.yml`
-authentication comment no longer calls OAuth deferred. Only those eight rows were
-re-recorded. Their ownership manifests record the two file hashes, so the four
-pre-registry manifest hashes were updated to the new manifests with the
-`importers` object removed, as `check_registry_output()` computes them. Every
-other row keeps its reviewed reference hash, and both
-`check_registry_output()` and `check_ir_provenance()` pass.
+- #328, #335 and #346 changed wrapper layout, throttling, batching, retry
+  behavior, integer identifiers, dependencies and request helper records.
+- #362, #364 and #365 added client status helpers, author checks, exports,
+  configuration and help.
+- #363 added parameter inventories and body locations and fields. #368 added
+  declared summaries to all 102 operation records. #370 added body media
+  examples to five records.
+- #373 added query baseline metadata to ownership manifests.
+- #394 added 18 automatic service test files, seven shared runners and seven
+  test entry points. It also updated dependencies, setup scripts, configuration,
+  literal path escaping and authentication helpers.
+
+Against that release, #393 and #399 changed 113 client artifacts. These cover
+formatted wrappers, helpers, scripts and automatic tests, lint fixes, earlier
+required-body checks and the resulting configuration and ownership records.
+The artifact keys, operation records, validation results and 102 referenced
+contract digests stayed unchanged.
