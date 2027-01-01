@@ -239,15 +239,12 @@ batch_iteration_acceptance <- function() {
   run()
   run('check')
   stopifnot(identical(before, hashes()))
-  code <- function(name) {
-    paste(readLines(file.path(root, 'R', paste0(name, '.R'))), collapse = '\n')
-  }
   stopifnot(
-    grepl('api_request_each(', code('get_item'), fixed = TRUE),
-    grepl('on_error = "drop"', code('get_item'), fixed = TRUE),
-    grepl('params[["body"]], 2L', code('bulk'), fixed = TRUE),
-    !grepl('api_request_each', code('object_body'), fixed = TRUE),
-    grepl('Accepts a vector', code('get_item'), fixed = TRUE)
+    grepl('api_request_each(', wrapper_text(root, 'get_item'), fixed = TRUE),
+    grepl('on_error = "drop"', wrapper_text(root, 'get_item'), fixed = TRUE),
+    grepl('params[["body"]], 2L', wrapper_text(root, 'bulk'), fixed = TRUE),
+    !grepl('api_request_each', wrapper_text(root, 'object_body'), fixed = TRUE),
+    grepl('Accepts a vector', wrapper_text(root, 'get_item'), fixed = TRUE)
   )
   runtime <- new.env(parent = baseenv())
   for (file in list.files(file.path(root, 'R'), full.names = TRUE)) {
@@ -331,7 +328,11 @@ batch_iteration_acceptance <- function() {
   auth <- new.env(parent = runtime)
   auth$AUTH_ENVVARS <- c(key = 'ITERATION_TEST_MISSING_KEY')
   sys.source(
-    system.file('templates/authentication.R', package = 'specmill', mustWork = TRUE),
+    system.file(
+      'templates/authentication.R',
+      package = 'specmill',
+      mustWork = TRUE
+    ),
     auth
   )
   requirements <- list(list(list(
@@ -911,7 +912,7 @@ batch_iteration_acceptance <- function() {
   yaml::write_yaml(warning_service, service_path)
   helper <- file.path(root, 'R/api_request.R')
   helper_text <- readLines(helper)
-  writeLines(sub(', warning = NULL', '', helper_text, fixed = TRUE), helper)
+  writeLines(sub('warning = NULL,', '', helper_text, fixed = TRUE), helper)
   error <- tryCatch(run(), error = identity)
   stopifnot(
     inherits(error, 'error'),

@@ -23,20 +23,20 @@ test_that('per-wrapper HTTP sequences verify page, offset, cursor and batch poli
   expect_no_error(automatic_generate(root, 'check'))
   for (fault in list(
     c(
-      'base::ceiling(base::seq_along(items) / size)',
-      'base::ceiling(base::seq_along(items) / (size + 1L))',
+      'chunks <- if (base::length(items) > size)',
+      'size <- size + 1L\n  chunks <- if (base::length(items) > size)',
       'bulk batch over',
       'observed'
     ),
     c(
-      'max_pages = max_pages, max_items = NULL',
-      'max_pages = 1L, max_items = NULL',
+      'paged <- paginate(',
+      'max_pages <- 1L\n  paged <- paginate(',
       'pages pagination pages',
       'observed'
     ),
     c(
-      'else api_request_combine(results)',
-      'else api_request_combine(base::rev(results))',
+      'api_request_combine(results)',
+      'api_request_combine(base::rev(results))',
       'bulk batch over',
       'result'
     )

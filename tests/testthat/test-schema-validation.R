@@ -248,13 +248,30 @@ schema_validation_acceptance <- function() {
   applied <- specmill::generate_client(root, spec, mode = 'apply')
   stopifnot(length(applied$operations) == 3L)
   specmill::generate_client(root, spec, mode = 'check')
+  locations <- function(report, level) {
+    found <- Filter(function(x) x$level == level, report$findings)
+    vapply(found, `[[`, character(1), 'source_location')
+  }
   document <- make_schema(version = '3.1.0')
   document$info$contact <- list(name = '', email = '', url = '')
   jsonlite::write_json(document, schema, auto_unbox = TRUE)
   applied <- specmill::generate_client(root, spec, mode = 'apply')
+  placeholder <- validate()
+  printed <- utils::capture.output(print(plan(spec)))
   stopifnot(
-    validate()$status == 'passed',
+    placeholder$status == 'passed',
+    grepl(
+      'empty optional info metadata is omitted',
+      placeholder$reason,
+      fixed = TRUE
+    ),
+    setequal(
+      locations(placeholder, 'warning'),
+      c('#/info/contact/email', '#/info/contact/url')
+    ),
+    !length(locations(placeholder, 'error')),
     length(applied$operations) == 3L,
+    sum(grepl('warning: #/info/contact/', printed, fixed = TRUE)) == 2L,
     identical(
       jsonlite::read_json(schema)$info$contact,
       document$info$contact
@@ -266,9 +283,64 @@ schema_validation_acceptance <- function() {
   stopifnot(
     invalid_contact$status == 'invalid',
     setequal(
-      vapply(invalid_contact$findings, `[[`, character(1), 'source_location'),
+      locations(invalid_contact, 'error'),
       c('#/info/contact/email', '#/info/contact/url')
+    ),
+    !length(locations(invalid_contact, 'warning'))
+  )
+  # OAS 3.1 checks termsOfService and license.url with format "uri";
+  # Swagger 2.0 checks only license.url. OAS 3.0 and 3.2 use "uri-reference",
+  # which accepts an empty string, so they report nothing.
+  for (version in c('2.0', '3.0.3', '3.1.0', '3.2.0')) {
+    document <- make_schema(version = version)
+    document$info$termsOfService <- ''
+    document$info$license <- list(name = 'MIT', url = '')
+    jsonlite::write_json(document, schema, auto_unbox = TRUE)
+    empty_info <- validate()
+    expected <- c(
+      if (version %in% c('2.0', '3.1.0')) '#/info/license/url',
+      if (version == '3.1.0') '#/info/termsOfService'
     )
+    stopifnot(
+      empty_info$status == 'passed',
+      setequal(locations(empty_info, 'warning'), expected),
+      !length(locations(empty_info, 'error'))
+    )
+    if (!length(expected)) {
+      next
+    }
+    document$info$termsOfService <- 'not a uri'
+    document$info$license$url <- 'not a uri'
+    jsonlite::write_json(document, schema, auto_unbox = TRUE)
+    invalid_info <- validate()
+    stopifnot(
+      invalid_info$status == 'invalid',
+      setequal(locations(invalid_info, 'error'), expected),
+      !length(locations(invalid_info, 'warning'))
+    )
+  }
+  # A conflict that only the placeholder causes is a warning too: OAS 3.2
+  # accepts '' as a uri-reference but forbids identifier together with url.
+  document <- make_schema(version = '3.2.0')
+  document$info$license <- list(name = 'MIT', identifier = 'MIT', url = '')
+  jsonlite::write_json(document, schema, auto_unbox = TRUE)
+  conflict <- validate()
+  stopifnot(
+    conflict$status == 'passed',
+    identical(locations(conflict, 'warning'), '#/info/license'),
+    !length(locations(conflict, 'error'))
+  )
+  # A placeholder warning beside an operation defect blocks only that
+  # operation, not the document.
+  document <- make_schema('operation', version = '3.1.0')
+  document$info$license <- list(name = 'MIT', url = '')
+  jsonlite::write_json(document, schema, auto_unbox = TRUE)
+  mixed <- validate()
+  stopifnot(
+    mixed$status == 'invalid',
+    identical(locations(mixed, 'warning'), '#/info/license/url'),
+    length(locations(mixed, 'error')) > 0L,
+    length(plan(spec)$operations) == 2L
   )
   make_schema('operation')
   hashes <- snapshot()

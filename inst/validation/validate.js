@@ -217,14 +217,7 @@ function clean(errors) {
   return out;
 }
 
-function validate_document(version, document) {
-  // Some publishers emit placeholders for optional contact fields.
-  // This document is a validation copy, so input hashes and parsing keep the source values.
-  var contact = document.info && document.info.contact;
-  if (contact) {
-    if (contact.url === "") delete contact.url;
-    if (contact.email === "") delete contact.email;
-  }
+function errors_for(version, document) {
   var official = validators[version][0], explain = validators[version][1];
   if (official(document)) return [];
   if (explain && !explain(document)) {
@@ -235,4 +228,33 @@ function validate_document(version, document) {
   // An invalid document always yields a finding; unlocated ones block it.
   return errors.length ? errors :
     [{pointer: "", message: "does not conform to the OpenAPI schema"}];
+}
+
+// Some publishers emit empty placeholders for optional info metadata. Validity
+// is decided with them omitted; every strict finding that omission resolves,
+// such as a format check or a conflict on the parent object, is reported as a
+// warning. `document` is a validation copy, so the source file and its hashes
+// keep the original values.
+function validate_document(version, document) {
+  var info = document.info, placeholders = [];
+  if (info && typeof info === "object") {
+    [[info, "termsOfService"], [info.contact, "url"],
+      [info.contact, "email"], [info.license, "url"]].forEach(function (field) {
+      if (field[0] && typeof field[0] === "object" && field[0][field[1]] === "") {
+        placeholders.push(field);
+      }
+    });
+  }
+  if (!placeholders.length) return errors_for(version, document);
+  var strict = errors_for(version, document);
+  placeholders.forEach(function (field) { delete field[0][field[1]]; });
+  var errors = errors_for(version, document);
+  var remaining = errors.map(function (e) { return e.pointer + " " + e.message; });
+  var warnings = strict.filter(function (e) {
+    return remaining.indexOf(e.pointer + " " + e.message) < 0;
+  }).map(function (e) {
+    return {pointer: e.pointer, level: "warning",
+      message: e.message + "; empty info metadata is treated as omitted"};
+  });
+  return errors.concat(warnings);
 }

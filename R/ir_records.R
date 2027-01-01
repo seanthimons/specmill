@@ -141,9 +141,13 @@ ir_request_records <- function(ir, view) {
       )
     })
     excluded <- review$setting('excluded_parameters')
-    if (
-      length(setdiff(excluded, vapply(parameters, `[[`, character(1), 'name')))
-    ) {
+    unmatched <- unmatched_exclusions(
+      op$key,
+      excluded,
+      vapply(parameters, `[[`, character(1), 'name'),
+      view$absent_override_mode
+    )
+    if (length(unmatched)) {
       result$exclusion_errors <- c(
         result$exclusion_errors,
         paste('Unknown parameter for', op$key)

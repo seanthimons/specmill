@@ -1,4 +1,5 @@
 helper_provenance_acceptance <- function() {
+  file_text <- getFromNamespace('file_text', 'specmill')
   root <- tempfile('helper-provenance-')
   schema <- system.file(
     'catalogue/schema.json',
@@ -43,14 +44,14 @@ helper_provenance_acceptance <- function() {
   record <- jsonlite::read_json(provenance, simplifyVector = TRUE)
   # Reconstruct the genuine earlier template's direct api_auth call.
   old <- sub(
-    "  if (!base::is.null(auth)) {\n    authenticate <- base::get0('api_auth', envir = base::environment(), mode = 'function', inherits = TRUE)\n    if (base::is.null(authenticate)) call_error('Authentication scaffolding is missing')\n    request <- authenticate(request, auth)\n  }",
+    '(?s)  if \\(!base::is.null\\(auth\\)\\) \\{\n.*?\n  \\}',
     '  if (!base::is.null(auth)) request <- api_auth(request, auth)',
     record$baseline,
-    fixed = TRUE
+    perl = TRUE
   )
   stopifnot(!identical(old, record$baseline))
   record$baseline <- old
-  record$baseline_hash <- specmill:::text_hash(old)
+  record$baseline_hash <- getFromNamespace('text_hash', 'specmill')(old)
   jsonlite::write_json(
     record,
     provenance,
@@ -150,7 +151,7 @@ helper_provenance_acceptance <- function() {
   stopifnot(
     result[[1L]]$action == 'retained',
     file.exists(file.path(root, 'R/independent.R')),
-    identical(specmill:::file_text(file.path(root, 'R/kept.R')), guarded)
+    identical(file_text(file.path(root, 'R/kept.R')), guarded)
   )
   for (status in c(
     'stable',
@@ -187,16 +188,16 @@ helper_provenance_acceptance <- function() {
   yaml::write_yaml(settings, api_file)
   run('apply')
   owned_file <- file.path(root, 'R/owned.R')
-  stopifnot(specmill:::has_protected_lifecycle(owned_file))
-  owned_before <- specmill:::file_text(owned_file)
+  stopifnot(getFromNamespace('has_protected_lifecycle', 'specmill')(owned_file))
+  owned_before <- file_text(owned_file)
   settings$defaults$docs$title <- 'Owned stable wrapper'
   yaml::write_yaml(settings, api_file)
   stale <- tryCatch(run('check'), error = identity)
   stopifnot(inherits(stale, 'error'))
   run('apply')
   stopifnot(
-    !identical(specmill:::file_text(owned_file), owned_before),
-    grepl('Owned stable wrapper', specmill:::file_text(owned_file))
+    !identical(file_text(owned_file), owned_before),
+    grepl('Owned stable wrapper', file_text(owned_file))
   )
   run('check')
   settings$defaults$docs <- NULL

@@ -287,16 +287,13 @@ pagination_wrapper_acceptance <- function() {
     before,
     tools::md5sum(list.files(root, recursive = TRUE, full.names = TRUE))
   ))
-  code <- function(name) {
-    paste(readLines(file.path(root, 'R', paste0(name, '.R'))), collapse = '\n')
-  }
   stopifnot(
-    grepl('api_request_pages(', code('get_items'), fixed = TRUE),
-    grepl('@param all_pages', code('get_items'), fixed = TRUE),
-    grepl('@param max_pages', code('get_items'), fixed = TRUE),
+    grepl('api_request_pages(', wrapper_text(root, 'get_items'), fixed = TRUE),
+    grepl('@param all_pages', wrapper_text(root, 'get_items'), fixed = TRUE),
+    grepl('@param max_pages', wrapper_text(root, 'get_items'), fixed = TRUE),
     # The service default only reaches operations that have the named parameter.
-    !grepl('api_request_pages', code('get_plain'), fixed = TRUE),
-    !grepl('all_pages', code('get_plain'), fixed = TRUE)
+    !grepl('api_request_pages', wrapper_text(root, 'get_plain'), fixed = TRUE),
+    !grepl('all_pages', wrapper_text(root, 'get_plain'), fixed = TRUE)
   )
   runtime <- new.env(parent = baseenv())
   for (file in list.files(file.path(root, 'R'), full.names = TRUE)) {
@@ -587,7 +584,11 @@ pagination_wrapper_acceptance <- function() {
   dry <- withr::with_envvar(c(PAGEWRAP_DRY_RUN = 'true'), plain$get_items('a'))
   stopifnot(
     inherits(dry, 'httr2_request'),
-    !grepl("attr(result, 'pagination')", code('get_items'), fixed = TRUE)
+    !grepl(
+      "attr(result, 'pagination')",
+      wrapper_text(root, 'get_items'),
+      fixed = TRUE
+    )
   )
   # Raw list results also retain exact classes and attributes after omission.
   raw_operation <- Filter(
@@ -621,8 +622,8 @@ pagination_wrapper_acceptance <- function() {
   yaml::write_yaml(service, service_path)
   run()
   stopifnot(
-    !grepl('api_request_pages', code('get_items'), fixed = TRUE),
-    !grepl('all_pages', code('get_items'), fixed = TRUE)
+    !grepl('api_request_pages', wrapper_text(root, 'get_items'), fixed = TRUE),
+    !grepl('all_pages', wrapper_text(root, 'get_items'), fixed = TRUE)
   )
 
   # --- Pagination inside fan-out (#111) ----------------------------------------------
@@ -811,12 +812,16 @@ pagination_wrapper_acceptance <- function() {
   yaml::write_yaml(service, service_path)
   run()
   stopifnot(
-    grepl('api_request_pages(', code('get_numbered'), fixed = TRUE),
-    grepl('all_pages = TRUE', code('get_numbered'), fixed = TRUE),
+    grepl(
+      'api_request_pages(',
+      wrapper_text(root, 'get_numbered'),
+      fixed = TRUE
+    ),
+    grepl('all_pages = TRUE', wrapper_text(root, 'get_numbered'), fixed = TRUE),
     # The schema default drives the wrapper when no start is configured.
     grepl(
       'get_numbered <- function(p = 1, all_pages',
-      code('get_numbered'),
+      wrapper_text(root, 'get_numbered'),
       fixed = TRUE
     )
   )
@@ -886,8 +891,9 @@ pagination_wrapper_acceptance <- function() {
     response_fixture = list()
   )
   contract <- list(inputs = list(kind = 'a'), request = list(), result = list())
+  render_contract <- getFromNamespace('render_contract', 'specmill')
   error <- tryCatch(
-    specmill:::render_contract(operation, spec, contract),
+    render_contract(operation, spec, contract),
     error = identity
   )
   stopifnot(
@@ -895,7 +901,7 @@ pagination_wrapper_acceptance <- function() {
     grepl('must set all_pages to false', conditionMessage(error))
   )
   contract$inputs$all_pages <- FALSE
-  stopifnot(is.character(specmill:::render_contract(operation, spec, contract)))
+  stopifnot(is.character(render_contract(operation, spec, contract)))
   cat(
     'Pagination wrapper: pages, typing, controls, stop reasons, hooks, contracts and configuration errors passed.\n'
   )

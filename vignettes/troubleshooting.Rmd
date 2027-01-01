@@ -360,7 +360,7 @@ full schema validity or live-service correctness.
 | `Purging all owned output needs confirm = TRUE` / `Purge cancelled` | `prune = 'all'` asks `Are you sure? [y/N]`; non-interactive sessions must pass `confirm = TRUE`. Nothing was written |
 | `Deferral enrollment needs exactly one selected operation` / `Cannot clear a deferral that is not enrolled` | Use the exact ID `<service id> <METHOD> <path>`: enroll a selected operation, and clear only an ID that is currently enrolled |
 | Generated output is stale or protected | Inspect a fresh plan; apply reviewed input changes or resolve ownership |
-| Formatter version mismatch | Install the exact Air version declared by the project; keep formatting policy consistent |
+| Formatter version mismatch | Plan and check warn with both Air versions. Install the pinned version for apply, or set `SPECMILL_AIR_VERSION_CHECK=warn` for a reviewed local apply. Check still fails on stale output. |
 | Unsafe documentation tag | Put executable/custom roxygen handlers in client code, and use `docs` fields for policy |
 | Plan/input changed during generation | Stop concurrent edits/writers, make callbacks deterministic, then replan |
 | HTTP failure | Diagnose authentication, input, request construction, schema drift, runtime behavior, and service status separately |

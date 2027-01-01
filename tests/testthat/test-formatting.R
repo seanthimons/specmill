@@ -58,12 +58,32 @@ formatting_acceptance <- function() {
     ))
   }
   before <- hashes()
-  specmill::generate_client(validation = FALSE, root, config = 'specmill.yml', mode = 'plan')
+  specmill::generate_client(
+    validation = FALSE,
+    root,
+    config = 'specmill.yml',
+    mode = 'plan'
+  )
   stopifnot(identical(before, hashes()))
-  specmill::generate_client(validation = FALSE, root, config = 'specmill.yml', mode = 'apply')
+  specmill::generate_client(
+    validation = FALSE,
+    root,
+    config = 'specmill.yml',
+    mode = 'apply'
+  )
   before <- hashes()
-  specmill::generate_client(validation = FALSE, root, config = 'specmill.yml', mode = 'check')
-  specmill::generate_client(validation = FALSE, root, config = 'specmill.yml', mode = 'apply')
+  specmill::generate_client(
+    validation = FALSE,
+    root,
+    config = 'specmill.yml',
+    mode = 'check'
+  )
+  specmill::generate_client(
+    validation = FALSE,
+    root,
+    config = 'specmill.yml',
+    mode = 'apply'
+  )
   stopifnot(
     identical(before, hashes()),
     identical(
@@ -75,7 +95,12 @@ formatting_acceptance <- function() {
   yaml::write_yaml(project, file.path(root, 'specmill.yml'))
   before <- hashes()
   error <- tryCatch(
-    specmill::generate_client(validation = FALSE, root, config = 'specmill.yml', mode = 'apply'),
+    specmill::generate_client(
+      validation = FALSE,
+      root,
+      config = 'specmill.yml',
+      mode = 'apply'
+    ),
     error = identity
   )
   stopifnot(
@@ -90,4 +115,91 @@ formatting_acceptance <- function() {
 test_that('formatter output is stable under air', {
   formatting_acceptance()
   succeed()
+})
+
+test_that('Air version drift allows review and needs consent to apply', {
+  skip_if_not_installed('withr')
+  skip_if(!nzchar(Sys.which('air')), 'Air unavailable')
+  root <- file.path(withr::local_tempdir(), 'autotrial')
+  automatic_client(root)
+  cat(
+    '\nformatter: {name: air, version: "0.0.0"}\n',
+    file = file.path(root, 'specmill.yml'),
+    append = TRUE
+  )
+  hashes <- function() {
+    tools::md5sum(list.files(
+      root,
+      recursive = TRUE,
+      full.names = TRUE,
+      all.files = TRUE
+    ))
+  }
+  installed <- sub(
+    '^air ',
+    '',
+    system2(Sys.which('air'), '--version', stdout = TRUE)
+  )
+  versions <- paste0('installed ', installed, ', expected 0.0.0')
+  withr::local_envvar(c(SPECMILL_AIR_VERSION_CHECK = NA_character_))
+  before <- hashes()
+  expect_warning(automatic_generate(root, 'plan'), versions, fixed = TRUE)
+  expect_error(automatic_generate(root), versions, fixed = TRUE)
+  expect_identical(hashes(), before)
+  withr::with_envvar(c(SPECMILL_AIR_VERSION_CHECK = 'warn'), {
+    expect_warning(automatic_generate(root), 'formatting may drift')
+  })
+  before <- hashes()
+  expect_warning(automatic_generate(root, 'check'), 'formatting may drift')
+  expect_identical(hashes(), before)
+  cat('\n# edit\n', file = file.path(root, 'R/get_item.R'), append = TRUE)
+  expect_error(
+    expect_warning(automatic_generate(root, 'check'), 'formatting may drift'),
+    'stale or protected'
+  )
+})
+
+test_that('fresh clients pass Air and Jarl without breaking ownership', {
+  skip_if_not_installed('withr')
+  skip_if(!nzchar(Sys.which('air')), 'Air unavailable')
+  skip_if(!nzchar(Sys.which('jarl')), 'Jarl unavailable')
+  work <- withr::local_tempdir()
+  root <- file.path(work, 'autotrial')
+  dir.create(root)
+  writeLines(
+    c('[format]', 'line-width = 120', 'persistent-line-breaks = true'),
+    file.path(root, 'air.toml')
+  )
+  automatic_policy_client(work)
+  automatic_generate(root)
+  withr::local_dir(root)
+  check_tool <- function(command, args) {
+    output <- system2(command, args, stdout = TRUE, stderr = TRUE)
+    expect_null(attr(output, 'status'), info = paste(output, collapse = '\n'))
+  }
+  check_tool('air', c('format', '--check', '.'))
+  check_tool('jarl', c('check', '.', '--output-format', 'concise'))
+  files <- list.files('.', all.files = TRUE, recursive = TRUE)
+  before <- tools::md5sum(files)
+  check_tool('air', c('format', '.'))
+  plan <- automatic_generate(root, 'plan')
+  actions <- vapply(plan$files, `[[`, character(1), 'action')
+  expect_true(all(actions == 'unchanged'))
+  expect_false(specmill::inspect_client(root)$helpers$api_request$customized)
+  automatic_generate(root, 'check')
+  automatic_generate(root)
+  expect_identical(tools::md5sum(files), before)
+})
+
+test_that('an explicit pin requires Air and unpinned projects can run without it', {
+  skip_if_not_installed('withr')
+  format <- getFromNamespace('format_output', 'specmill')
+  root <- withr::local_tempdir()
+  files <- list('R/sample.R' = 'sample_value<-function() 1')
+  withr::local_envvar(c(PATH = root, SPECMILL_AIR_VERSION_CHECK = 'warn'))
+  expect_identical(format(root, files), files)
+  expect_error(
+    format(root, files, list(name = 'air', version = '0.12.0'), 'plan'),
+    'not installed'
+  )
 })

@@ -31,7 +31,8 @@ setup_review <- function(root, proposal, automatic_tests) {
         'automatic_tests'
       ]]
     } else if (
-      proposal$openapi && !file.exists(file.path(root, 'DESCRIPTION'))
+      proposal$default_automatic_tests &&
+        !file.exists(file.path(root, 'DESCRIPTION'))
     ) {
       automatic_tests <- TRUE
     }
@@ -71,7 +72,11 @@ setup_review <- function(root, proposal, automatic_tests) {
   proposal
 }
 
-setup_result <- function(result, proposal) {
+apply_initialization <- function(root, files, proposal) {
+  # Request helpers are already formatted before their baselines are captured.
+  scripts <- c('R/api_options.R', 'dev/init.R', 'dev/generate.R')
+  files[scripts] <- format_output(root, files[scripts])
+  result <- apply_files(root, files, mode = 'apply')
   attr(result, 'configuration') <- proposal
   if (interactive()) {
     cli::cli_alert_success(

@@ -45,7 +45,11 @@ generate_client(
 
 \item{confirm}{Only for \code{prune = "all"}: \code{TRUE} skips the prompt (needed in non-interactive sessions), \code{FALSE} cancels, \code{NULL} (default) asks interactively and aborts when not interactive.}
 
-\item{absent_overrides}{\code{"error"} (default) stops when \code{names}, \code{operations}, \code{selection.include} or \code{routes} keys name an operation missing from the schema. \code{"warn"} lists those keys in a warning and skips them, for running a configuration against an older or staging schema without editing its YAML. See the maintenance vignette.}
+\item{absent_overrides}{\code{"error"} (default) rejects absent operations in
+\code{names}, \code{operations}, \code{selection.include} or \code{routes} and absent names in
+\code{exclude_parameters}. With \code{"warn"}, only the missing entries are skipped
+with a warning. Matching exclusions still apply and invalid parameter
+locations still fail. See the maintenance vignette.}
 
 \item{x}{A generation result.}
 

@@ -131,7 +131,10 @@ configuration_proposal <- function(
         group <- 'group'
       }
       if (
-        grepl('^[0-9]|^(con|prn|aux|nul|com[0-9]|lpt[0-9]|api_request|api_sitrep|sitrep_checks)$', group)
+        grepl(
+          '^[0-9]|^(con|prn|aux|nul|com[0-9]|lpt[0-9]|api_request|api_sitrep|sitrep_checks)$',
+          group
+        )
       ) {
         group <- paste0('group_', group)
       }
@@ -324,8 +327,8 @@ configuration_proposal <- function(
     if (is.null(project$authentication)) {
       '# authentication: {} # Opt in to generated auth when the schema declares security.'
     },
-    '# Optional formatting: uncomment and use your exact installed air version.',
-    '# formatter: {name: air, version: "0.9.0"}',
+    '# Air formats generated R files when installed. Uncomment to require a version.',
+    '# formatter: {name: air, version: "0.12.0"}',
     '# Callback source files to fingerprint; pass their functions via callbacks, too.',
     'callback_files: []',
     sep = '\n'
@@ -448,7 +451,7 @@ configuration_proposal <- function(
   }
   list(
     files = files,
-    openapi = isTRUE(source$openapi),
+    default_automatic_tests = isTRUE(source$default_automatic_tests),
     operations = records,
     diagnostics = diagnostics,
     probe_inputs = inputs
@@ -576,8 +579,12 @@ configure_client <- function(
   automatic_tests = NULL
 ) {
   mode <- match.arg(mode)
-  if (!is.null(base_url) && (is.data.frame(schema) || !valid_server_url(base_url))) {
-    stop('Supply a valid base_url for one schema. Use the catalogue for multiple APIs.')
+  if (
+    !is.null(base_url) && (is.data.frame(schema) || !valid_server_url(base_url))
+  ) {
+    stop(
+      'Supply a valid base_url for one schema. Use the catalogue for multiple APIs.'
+    )
   }
   if (!is.null(origin) && !valid_server_url(origin)) {
     stop(
@@ -666,7 +673,13 @@ configure_client <- function(
       )
     }
   }
-  proposal <- configure_probe_review(proposal, package, root, base_url, approve_probes)
+  proposal <- configure_probe_review(
+    proposal,
+    package,
+    root,
+    base_url,
+    approve_probes
+  )
   proposal <- setup_review(root, proposal, automatic_tests)
   proposal$changes <- lapply(names(proposal$files), function(file) {
     path <- if (dir.exists(root)) {

@@ -91,7 +91,9 @@ initialize_client <- function(
   }
   if (is.data.frame(schema)) {
     if (!is.null(origin)) {
-      stop('Record origins for multiple APIs as schemas.origin in each API file')
+      stop(
+        'Record origins for multiple APIs as schemas.origin in each API file'
+      )
     }
     return(initialize_apis(
       root,
@@ -225,7 +227,8 @@ initialize_client <- function(
     base_url,
     base_url_override,
     dry_run_env(package),
-    companions
+    companions,
+    root
   )
   proposal <- configuration_proposal(
     schema,
@@ -237,7 +240,11 @@ initialize_client <- function(
     origin = origin
   )
   proposal <- configure_probe_review(
-    proposal, package, root, base_url_override, approve_probes
+    proposal,
+    package,
+    root,
+    base_url_override,
+    approve_probes
   )
   proposal <- setup_review(root, proposal, automatic_tests)
   if (
@@ -293,7 +300,7 @@ initialize_client <- function(
           name_case = name_case,
           companions = companions,
           naming_options = naming_options,
-          automatic_tests = if (proposal$openapi) {
+          automatic_tests = if (proposal$default_automatic_tests) {
             proposal$automatic_tests
           } else {
             automatic_tests
@@ -330,6 +337,5 @@ initialize_client <- function(
   if (!dir.exists(root) && !dir.create(root, recursive = TRUE)) {
     stop('Cannot create client root')
   }
-  result <- apply_files(root, output, mode = 'apply')
-  setup_result(result, proposal)
+  apply_initialization(root, output, proposal)
 }

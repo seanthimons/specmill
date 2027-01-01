@@ -76,18 +76,55 @@ tg_format_generated_text <- function(text) {
   paste(formatted, collapse = "\n")
 }
 
-# Format one staged tree in one subprocess, preserving the original file map.
-format_output <- function(root, desired, formatter) {
+# Only a project pin makes Air a required tool.
+check_air_version <- function(command, formatter, mode) {
   if (!identical(formatter$name, 'air')) {
     stop('Supported formatter is air')
   }
-  command <- Sys.which('air')
   if (!nzchar(command)) {
     stop('Configured Air formatter is not installed')
   }
   version <- system2(command, '--version', stdout = TRUE)
-  if (!identical(version, paste('air', formatter$version))) {
-    stop('Configured Air version differs from installed formatter')
+  if (
+    length(version) != 1L ||
+      !is.null(attr(version, 'status')) ||
+      !grepl('^air [0-9]', version)
+  ) {
+    stop('Cannot determine the installed Air version')
+  }
+  installed <- sub('^air ', '', version)
+  if (!identical(installed, formatter$version)) {
+    difference <- paste0(
+      'Air version differs (installed ',
+      installed,
+      ', expected ',
+      formatter$version,
+      '), so formatting may drift.'
+    )
+    if (mode == 'apply' && Sys.getenv('SPECMILL_AIR_VERSION_CHECK') != 'warn') {
+      stop(
+        difference,
+        ' Install the pinned version or set SPECMILL_AIR_VERSION_CHECK=warn ',
+        'to apply with the installed version.'
+      )
+    }
+    warning(difference, call. = FALSE)
+  }
+}
+
+# Format one staged tree in one subprocess, preserving the original file map.
+format_output <- function(root, desired, formatter = NULL, mode = 'apply') {
+  command <- Sys.which('air')
+  if (!is.null(formatter)) {
+    check_air_version(command, formatter, mode)
+  } else if (!nzchar(command)) {
+    return(desired)
+  }
+  attr(desired, 'formatter') <- formatter
+  # A plan containing only deferrals can have an unnamed, empty file map.
+  sources <- grep('[.]R$', names(desired), value = TRUE)
+  if (!length(sources)) {
+    return(desired)
   }
   stage <- tempfile('specmill-format-')
   dir.create(stage)
@@ -99,7 +136,6 @@ format_output <- function(root, desired, formatter) {
   if (length(settings) && !all(file.copy(file.path(root, settings), stage))) {
     stop('Cannot stage formatter settings')
   }
-  sources <- names(desired)[endsWith(names(desired), '.R')]
   for (name in sources) {
     path <- project_path(stage, name)
     dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
@@ -119,7 +155,6 @@ format_output <- function(root, desired, formatter) {
   for (name in sources) {
     desired[[name]] <- file_text(project_path(stage, name))
   }
-  attr(desired, 'formatter') <- formatter
   desired
 }
 

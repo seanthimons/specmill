@@ -159,13 +159,10 @@ post_combine_acceptance <- function() {
     before,
     tools::md5sum(list.files(root, recursive = TRUE, full.names = TRUE))
   ))
-  code <- function(name) {
-    paste(readLines(file.path(root, 'R', paste0(name, '.R'))), collapse = '\n')
-  }
   stopifnot(
-    grepl('"post_combine"', code('get_item'), fixed = TRUE),
-    grepl('"post_combine"', code('bulk'), fixed = TRUE),
-    !grepl('post_combine', code('plain'), fixed = TRUE)
+    grepl('"post_combine"', wrapper_text(root, 'get_item'), fixed = TRUE),
+    grepl('"post_combine"', wrapper_text(root, 'bulk'), fixed = TRUE),
+    !grepl('post_combine', wrapper_text(root, 'plain'), fixed = TRUE)
   )
   runtime <- new.env(parent = baseenv())
   for (file in list.files(file.path(root, 'R'), full.names = TRUE)) {

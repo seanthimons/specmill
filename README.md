@@ -96,6 +96,14 @@ Use [maintenance](https://seanthimons.github.io/specmill/articles/maintenance.ht
 for the review loop, `regeneration_report()` for a read-only clean-regeneration
 and manual-code inventory, and explicit `prune` requests for reviewed removals.
 
+With Air on `PATH`, initialization and generation format staged R files before
+recording ownership. Put `air.toml` in the client root before setup and use the
+same Air version locally and in CI. To require a version, set
+`formatter: {name: air, version: "0.12.0"}` in `specmill.yml`. A mismatch warns
+during plan and check and blocks apply by default. See
+[formatting and CI](https://seanthimons.github.io/specmill/articles/maintenance.html#format-generated-r-files)
+for the local override and how to review an existing client.
+
 A failing operation can be deferred for its current contract revision while
 other operations continue. Deferral retries when that contract changes;
 selection exclusions deliberately stop generating an operation instead. Follow
@@ -134,6 +142,9 @@ For example, when an API declares its key both as authentication and as a requir
 query argument, map the security scheme directly to an existing environment
 variable, exclude the redundant argument, and correct missing security requirements
 on verified routes. Regeneration preserves that policy without hand-editing wrappers.
+If a query parameter later disappears, `absent_overrides = "warn"` skips just
+the missing exclusion. Matching exclusions still apply and invalid locations
+still fail. The default remains strict.
 See [adapt inconsistent authentication metadata](https://seanthimons.github.io/specmill/articles/configuration.html#adapt-inconsistent-authentication-metadata)
 for the combined recipe, compatibility checks, and query-secret limits.
 
@@ -310,6 +321,7 @@ specmill::initialize_client(
 
 This emits `api_request_batched()`, `api_request_paginated()`, and
 `api_request_paginated_links()` in the existing client-owned request helper.
+Scaffolds for dot-prefixed helpers keep their companions internal.
 Multi-API clients use their own helper prefixes. Generated clients need no
 specmill runtime dependency. Pagination declares `digest`; next-link retrieval
 requires httr2 1.3.0 or later. Ordinary wrappers still make one request.
@@ -523,10 +535,12 @@ selection, routing, generation and runtime pipeline used to debug wrapper behavi
 | [Function reference](https://seanthimons.github.io/specmill/reference/index.html) | Arguments, results, and examples for every exported function |
 
 Generation uses local JSON or YAML schemas and reports unsupported operations explicitly.
-Generation requires each schema to conform to the official Swagger 2.0,
-OpenAPI 3.0, 3.1 or 3.2 JSON Schema. Validation runs locally and uploads
-nothing. Inspect `plan$validation` and `plan$diagnostics`; apply and check refuse
-selected-operation and document validation blockers. OAS 3.1 and 3.2 Schema
+Validation checks each schema locally against the official Swagger 2.0,
+OpenAPI 3.0, 3.1 or 3.2 JSON Schema. It treats empty optional
+`info.contact.email`, `info.contact.url`, `info.license.url` and
+`info.termsOfService` strings as omitted and reports any findings this resolves
+as warnings. The source file stays intact. Inspect `plan$validation` and
+`plan$diagnostics` for errors that block generation. OAS 3.1 and 3.2 Schema
 Objects are checked against the default JSON Schema 2020-12 dialect of their
 version. Schemas with external
 references must be bundled into one document first.

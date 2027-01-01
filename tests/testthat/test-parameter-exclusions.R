@@ -72,7 +72,7 @@ parameter_exclusions_acceptance <- function() {
       list(exclude_parameters_overrides = exclusions)
     )
   }
-  `%or%` <- function(x, y) if (is.null(x)) y else x
+  `%or%` <- getFromNamespace('%or%', 'specmill')
   codes <- function(parsed) {
     stats::setNames(
       vapply(parsed$diagnostics, function(x) x$code %or% '', character(1)),
@@ -177,6 +177,62 @@ parameter_exclusions_acceptance <- function() {
     identical(call$query, list(mode = 'fast')),
     identical(call$body, list(chemicals = list('water')))
   )
+  # A corrected schema can drop either or both of the folded fields (#395).
+  generate <- function(mode, absent = 'warn') {
+    specmill::generate_client(
+      root,
+      config = 'specmill.yml',
+      mode = mode,
+      artifacts = 'wrappers',
+      absent_overrides = absent
+    )
+  }
+  original <- document$paths[['/api/hazard']]$post$parameters
+  for (removed in list(1L, 2L, 1:2)) {
+    document$paths[['/api/hazard']]$post$parameters <- original[-removed]
+    jsonlite::write_json(document, schema, auto_unbox = TRUE)
+    expect_error(generate('plan', 'error'), 'Invalid exclude_parameters')
+    missing <- vapply(original[removed], `[[`, character(1), 'name')
+    matched <- setdiff(c('files[]', 'request'), missing)
+    expect_warning(
+      plan <- generate('plan'),
+      paste0('POST /api/hazard: ', paste(missing, collapse = ', ')),
+      fixed = TRUE
+    )
+    op <- plan$operations[[1L]]
+    row <- Filter(function(x) x$key == op$key, plan$inventory)[[1L]]
+    expect_identical(op$excluded_parameters, if (length(matched)) matched)
+    expect_identical(row$excluded_parameters, op$excluded_parameters)
+    expect_identical(vapply(op$parameters, `[[`, character(1), 'name'), 'mode')
+    expect_true(op$body_required)
+    expect_warning(generate('apply'), 'exclude_parameters')
+    expect_warning(generate('check'), 'exclude_parameters')
+  }
+  # A present, ineligible name is never treated as absent, even alongside
+  # another name that disappeared.
+  document$paths[['/api/hazard']]$post$parameters <- list(
+    list(
+      name = 'request',
+      `in` = 'path',
+      required = TRUE,
+      schema = list(type = 'string')
+    )
+  )
+  names(document$paths)[1L] <- '/api/hazard/{request}'
+  jsonlite::write_json(document, schema, auto_unbox = TRUE)
+  writeLines(
+    gsub(
+      'POST /api/hazard',
+      '"POST /api/hazard/{request}"',
+      readLines(file.path(root, 'service.yml')),
+      fixed = TRUE
+    ),
+    file.path(root, 'service.yml')
+  )
+  expect_error(
+    suppressWarnings(generate('plan')),
+    'only query, header, and cookie parameters can be excluded'
+  )
   cat(
     'Parameter exclusions: listed folded upload parameters dropped and recorded; others stay blocked.\n'
   )
@@ -184,4 +240,24 @@ parameter_exclusions_acceptance <- function() {
 test_that('parameter exclusions drop only listed folded upload parameters', {
   parameter_exclusions_acceptance()
   succeed()
+})
+
+test_that('absent parameter exclusions respect warning mode in IR readers', {
+  schema <- test_path('fixtures', 'discovery', 'monitoring.json')
+  policy <- list(
+    exclude_parameters_overrides = list(
+      'GET /v1/readings:list' = c('pageSize', 'obsolete')
+    )
+  )
+  expect_error(specmill::read_operations(schema, policy), 'Unknown parameter')
+  policy$absent_override_mode <- 'warn'
+  expect_warning(
+    records <- specmill::read_operations(schema, policy),
+    'GET /v1/readings:list.*obsolete'
+  )
+  op <- records$operations$readings_list
+  expect_identical(op$excluded_inputs[[1L]]$name, 'pageSize')
+  expect_false(
+    'pageSize' %in% vapply(op$parameters, `[[`, character(1), 'name')
+  )
 })

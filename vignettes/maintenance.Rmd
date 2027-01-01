@@ -972,8 +972,10 @@ preview build, pass `absent_overrides = 'warn'`:
 specmill::generate_client(root, config = 'specmill.yml', mode = 'plan', absent_overrides = 'warn')
 ```
 
-Keys for absent operations then raise a warning that lists them and are
-otherwise ignored, while the YAML itself stays strict. If every
+The warning lists skipped operation keys. If an operation remains but the
+schema drops a parameter listed in `exclude_parameters`, the warning names the
+route and missing parameter. Matching exclusions still apply. An attempt to
+exclude a path parameter still fails. The YAML is unchanged. If every
 `selection.include` key of a service is absent, that service selects nothing.
 Wrappers already generated for dropped operations stay in place until you prune
 them.
@@ -1173,6 +1175,46 @@ helper or hook change. See the [testing guide](testing.html) for the details.
 Never re-record to make a failing expectation pass, and never record in CI.
 
 ## 5. Add client-specific checks to CI
+
+### Format generated R files
+
+When Air is on `PATH`, specmill formats new R scaffolds and generated R
+output in a temporary directory before computing the helper baselines and
+ownership hashes. Set up `air.toml` or `.air.toml` in the client root before
+initialization. For example, use `line-width = 120` under `[format]` for a
+120-column project. Keep Air and its settings consistent in CI and locally.
+Without a formatter pin, a machine without Air uses the unformatted output.
+Switching tools or settings can produce a one-time diff.
+
+Pin Air in `specmill.yml` to make its presence and version explicit.
+
+```yaml
+formatter: {name: air, version: "0.12.0"}
+```
+
+Plan and check warn if the installed version differs. Apply requires the
+pinned version unless you set `SPECMILL_AIR_VERSION_CHECK=warn` for that run.
+Review the resulting diff before committing. The override leaves the pin
+unchanged. Check still fails if generated files are stale or protected.
+
+For an upgrade, run plan and review the changes before apply. A file already
+reformatted outside generation may be protected. Compare it with the last
+generated version and preserve any manual edits. Normal generation leaves
+client-owned helpers alone. Use `inspect_client(root)$helpers` to compare
+the local helper with its baseline and the current proposal.
+
+On a fresh client run `air format --check .` and `jarl check .`, then rerun
+generation in check mode. The request and authentication helpers suppress
+only Jarl's `unused_function` rule because service policy and replay select
+runtime functions by name. Templates retain support for R 4.1.
+
+If a development callback builds an R expression for a wrapper, fix lint
+findings in the callback and regenerate. For example, a callback can emit
+`!any(missing_fields)` to check that all required fields are present without
+triggering Jarl's `outer_negation` rule on `all(!missing_fields)`. Editing the
+wrapper directly would cause the next plan to protect it.
+
+### Check generation and tests
 
 CI should install the project's reviewed toolkit and formatter, then run
 generation checks before tests. For a client with no callbacks, an R CI step can be:

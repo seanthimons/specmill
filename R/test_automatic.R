@@ -169,13 +169,17 @@ automatic_operation <- function(op, spec, definitions) {
     gaps <- list(automatic_gap(conditionMessage(minimal), case = 'minimal'))
     minimal <- NULL
   }
+  # A client can give its transport a separate option prefix. Read the same
+  # literal as the helper without evaluating any client code.
+  transport <- sitrep_transport(definitions[[spec$helper]])
+  dry_run <- transport$dry_env %or% dry_run_env(spec$package)
   data <- list(
     package = spec$package,
     wrapper = op$name,
     helper = spec$helper,
     inputs = inputs,
     request = automatic_request(op, inputs),
-    prefix = tolower(sub('_DRY_RUN$', '', dry_run_env(spec$package)))
+    prefix = tolower(sub('_DRY_RUN$', '', dry_run))
   )
   if (length(op$iterate) || length(op$paginate) || length(op$batch)) {
     cases <- tryCatch(automatic_sequences(op, data), error = function(e) {
@@ -382,6 +386,15 @@ automatic_outputs <- function(
       ),
       collapse = '\n\n'
     )
+    if (network) {
+      # Recording belongs to the package even when a helper has its own prefix.
+      files[[automatic_helper_file]] <- sub(
+        'REPLAY_RECORD_ENV',
+        r_literal(replay_record_env(package)),
+        files[[automatic_helper_file]],
+        fixed = TRUE
+      )
+    }
     if ('hooks' %in% runners) {
       source <- tg_deparse_expr(automatic_hook_executor()[[3L]])
       files[[automatic_helper_file]] <- paste0(

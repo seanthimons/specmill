@@ -311,7 +311,7 @@ importer_configuration_source <- function(path) {
     return(selected$importer$configuration(path))
   }
   source <- openapi_configuration_source(path)
-  source$openapi <- TRUE
+  source$default_automatic_tests <- TRUE
   source
 }
 

@@ -77,6 +77,13 @@ and review the change before updating it. For a known scaffold, both the
 original helper and the exact current template get HTTP checks. Custom
 transports and helpers with unknown origins need reviewed expectations.
 
+For a dot-prefixed request helper, the scaffold keeps batching and pagination
+companions internal. Leave its roxygen tags and formatting intact so the
+helper matches its recorded baseline. The offline suite sets the loopback
+address under the helper's own option prefix, even if it differs from the
+package name. Recording stays disabled through the package's
+`<PACKAGE>_RECORD` variable.
+
 To opt out at creation, pass `automatic_tests = FALSE` to
 `initialize_client()`. The initial choice is saved in `dev/init.R`. Later,
 change the key to `false` and preview and apply again. Generation removes

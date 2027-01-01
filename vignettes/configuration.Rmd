@@ -154,8 +154,10 @@ for the MeSH example, matching criteria and precedence.
 Generation requires validation by default. Each schema is checked locally
 against the official Swagger 2.0, OpenAPI 3.0, 3.1 or 3.2 JSON Schema;
 nothing is uploaded. `validate_schema()` returns a standalone report. Validation
-treats empty strings in `info.contact.url` and `info.contact.email` as omitted
-and leaves the source file intact. Other values are checked normally. Explicit
+treats empty strings in `info.termsOfService`, `info.contact.url`,
+`info.contact.email` and `info.license.url` as omitted when deciding validity
+and leaves the source file intact. Findings that only such placeholders cause
+are listed as warnings in the report and the plan, and block nothing. Other values are checked normally. Explicit
 `validation: false` bypasses the gate and should be a reviewed project decision:
 
 ```yaml
@@ -1344,13 +1346,18 @@ services: [apis/catalogue.yml]
 | `config_version` | Required integer `1` |
 | `services` | Required nonempty sequence of distinct service YAML paths |
 | `package` | R package name; read from `DESCRIPTION` when omitted |
-| `formatter` | Optional `{name: air, version: '0.9.0'}`; the exact installed version is required |
+| `formatter` | Optional Air pin such as `{name: air, version: '0.12.0'}`. A different version warns during plan and check and blocks apply by default. |
 | `callback_files` | Optional sequence of development callback source paths to fingerprint, without sourcing them |
 | `authentication` | Map from schema security-scheme names to credential environment-variable names; never put tokens here |
 
 Use `specmill::load_project(root)` to validate and inspect the resolved service
 configuration before generating. Callback names require an explicit environment
 even for a read-only plan.
+
+For a local apply with a different Air version, set
+`SPECMILL_AIR_VERSION_CHECK=warn` for that run and review the diff. The
+warning reports both versions. The override leaves the project pin intact.
+Missing Air, formatting errors and stale output in check mode still fail.
 
 ## Service files
 
@@ -1913,8 +1920,10 @@ operations:
 ```
 
 Quote names containing brackets; unquoted `[files[], request]` is not valid
-YAML. Only query, header, and cookie parameters can be excluded, and each name
-must exist on the operation. The setting is per operation, not a default; other
+YAML. Only query, header, and cookie parameters can be excluded. Each name
+must exist on the operation by default. With `absent_overrides = 'warn'`,
+`generate_client()` warns about missing names and excludes only the matches.
+Location restrictions still apply. The setting is per operation, so other
 operations keep their diagnostics, and real uploads declared as a multipart
 request body are unaffected. The operation's inventory record lists
 `excluded_parameters`. The direct reader accepts
@@ -2557,6 +2566,9 @@ Apply only reviewed changes, then run `check` and [the client's tests](testing.h
 Select `companions = c('batching', 'pagination')` in `initialize_client()` to emit
 reusable helper-prefixed functions into the existing client-owned request helper.
 They use the same ownership baseline and manual-adoption rules as transport.
+When the request helper name starts with a dot, its batching and pagination
+companions stay internal. The scaffold records the helper name so inspection
+can reproduce the same visibility without editing the client file.
 Wrappers make a single request unless you opt in: `batch.fan_out` or
 `batch.split` loop over a wrapper's own input (see
 [Many inputs in one call](#many-inputs-in-one-call-fan_out-and-split)), and
@@ -2935,9 +2947,13 @@ operations:
       fan_out: id
 ```
 
-Each function receives one input value and returns its replacement. Functions run
-once per wrapper call, in mapping order, before required/type/body checks,
-parameter capture, hooks, and iteration. They resolve in the client wrapper's
+The wrapper checks for an omitted required body or required native argument
+with a normalizer before calling any normalizer. An environment-bound argument
+can still use its configured fallback. Each function receives one supplied
+value and returns its replacement. Functions run once per wrapper call in
+mapping order. The wrapper checks the normalized values for requiredness,
+type and body constraints before sending a request.
+Functions resolve in the client wrapper's
 enclosing environment. The generated client does not depend on specmill at runtime.
 For example, `clean_identifiers` may deduplicate identifiers, remove blank or missing
 values, and reject an empty result with a client-specific error. The normalized

@@ -10,13 +10,30 @@ api_request_graphql_response <- function(response, context, decode) {
     # Error messages can echo variable values, so they are attached to the
     # condition instead of being copied into its message.
     base::stop(base::errorCondition(
-      base::paste0('GraphQL request failed with ', base::length(errors), ' error(s); inspect the errors field of this condition'),
-      class = 'specmill_call_error', errors = errors, call = NULL))
+      base::paste0(
+        'GraphQL request failed with ',
+        base::length(errors),
+        ' error(s); inspect the errors field of this condition'
+      ),
+      class = 'specmill_call_error',
+      errors = errors,
+      call = NULL
+    ))
   }
-  if (context$status >= 400L) base::return(decode())
+  if (context$status >= 400L) {
+    base::return(decode())
+  }
   if (!base::is.list(result) || base::is.null(result[['data']])) {
-    base::stop(base::errorCondition('GraphQL response has no data', class = 'specmill_call_error', call = NULL))
+    base::stop(base::errorCondition(
+      'GraphQL response has no data',
+      class = 'specmill_call_error',
+      call = NULL
+    ))
   }
   # A generated document selects one root field; a reviewed document may select several.
-  if (base::length(result[['data']]) == 1L) result[['data']][[1L]] else result[['data']]
+  if (base::length(result[['data']]) == 1L) {
+    result[['data']][[1L]]
+  } else {
+    result[['data']]
+  }
 }
