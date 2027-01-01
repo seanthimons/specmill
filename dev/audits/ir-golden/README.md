@@ -2,7 +2,7 @@
 
 The original reference for [#229](https://github.com/seanthimons/specmill/issues/229)
 used the #228 IR contract on `v0.2.5`. The current reference is the reviewed
-generator at `08e209d` for [#400](https://github.com/seanthimons/specmill/issues/400).
+generator at `bcdfb18` for [#400](https://github.com/seanthimons/specmill/issues/400).
 
 `manifest.csv` records 485 SHA-256 hashes across seven fixture variants,
 all four API documents shipped under `inst/`, a synthetic Swagger 2 YAML
@@ -129,8 +129,11 @@ hashes and 53 new artifacts, with no removals.
   test entry points. It also updated dependencies, setup scripts, configuration,
   literal path escaping and authentication helpers.
 
-Against that release, #393 and #399 changed 113 client artifacts. These cover
-formatted wrappers, helpers, scripts and automatic tests, lint fixes, earlier
-required-body checks and the resulting configuration and ownership records.
-The artifact keys, operation records, validation results and 102 referenced
-contract digests stayed unchanged.
+Against that release, #393, #398 and #399 changed 120 client artifacts.
+The first 113 at `08e209d` cover formatted wrappers, helpers, scripts and
+automatic tests, lint fixes, earlier required-body checks and the resulting
+configuration and ownership records. At `bcdfb18`, seven automatic test helpers
+also pin the package recording flag separately from the transport option
+prefix. Only those helpers and their seven ownership manifests differed from
+the first review. The artifact keys, operation records, validation results
+and 102 referenced contract digests stayed unchanged.
